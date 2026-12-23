@@ -47,6 +47,19 @@ import Testing
         #expect(read.inputDevice == nil)
     }
 
+    @Test("The Mac's own sound is taken out when asked for, and always for spoken replies")
+    func echoCancellation() {
+        let settings = VoiceSettings(defaults: makeDefaults())
+        #expect(!settings.cancelsEcho)
+        settings.ignoresMacSound = true
+        #expect(settings.cancelsEcho)
+        settings.speakReplies = true
+        settings.ignoresMacSound = false
+        #expect(settings.cancelsEcho)
+        settings.speakReplies = false
+        #expect(!settings.cancelsEcho)
+    }
+
     @Test("With history off nothing is added and nothing is lost")
     func historyOff() {
         let defaults = makeDefaults()

@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SkyfallCore
+import SkyfallL10n
 import Synchronization
 
 // ---------------------------------------------------------------------------
@@ -211,7 +212,8 @@ public final class DownloadManager: @unchecked Sendable {
     public func fetch(
         _ artifact: ModelArtifact, modelsRoot: URL,
         token: String? = nil,
-        space: VolumeSpaceProviding = FilesystemVolumeSpace()
+        space: VolumeSpaceProviding = FilesystemVolumeSpace(),
+        l10n: L10n = .english
     ) async throws {
         control.withLock { state in
             state.cancelRequested = false
@@ -248,7 +250,7 @@ public final class DownloadManager: @unchecked Sendable {
         // Everything arrived in an earlier run that stopped before the install.
         // Asking for the bytes after the last one is an error (416).
         if startOffset == artifact.bytes {
-            try verifyStaged(artifact, at: staging)
+            try verifyStaged(artifact, at: staging, l10n: l10n)
             return
         }
 
@@ -309,7 +311,7 @@ public final class DownloadManager: @unchecked Sendable {
             }
         }
 
-        try verifyStaged(artifact, at: staging)
+        try verifyStaged(artifact, at: staging, l10n: l10n)
     }
 
     private func streamOnce(
@@ -424,7 +426,7 @@ public final class DownloadManager: @unchecked Sendable {
         }
     }
 
-    private func verifyStaged(_ artifact: ModelArtifact, at staging: URL) throws {
+    private func verifyStaged(_ artifact: ModelArtifact, at staging: URL, l10n: L10n = .english) throws {
         // Verify the whole file (the streamed digest plus the partial hash
         // would do the same; re-hashing from disk keeps one code path).
         emitPhase(.verifying)
@@ -434,7 +436,10 @@ public final class DownloadManager: @unchecked Sendable {
             try? FileManager.default.removeItem(at: staging)
             emitPhase(
                 .failed(
-                    "checksum mismatch (expected \(artifact.sha256.prefix(12))…, got \(actual.prefix(12))…)"
+                    l10n.format(
+                        "error.checksum.detail", table: .onboarding,
+                        String(artifact.sha256.prefix(12)), String(actual.prefix(12))
+                    )
                 )
             )
             throw ManagerError.checksumMismatch(expected: artifact.sha256, actual: actual)
@@ -549,7 +554,9 @@ public final class DownloadManager: @unchecked Sendable {
 // SHA-256 streaming, throttles progress, resumes from the partial's offset.
 // ---------------------------------------------------------------------------
 
-private final class DownloadTaskDelegate: NSObject, URLSessionDataDelegate {
+// One delegate per task. After publication only URLSession's ordered
+// callbacks for that task access the mutable counters and continuation.
+private final class DownloadTaskDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let artifactID: String
     private let handle: FileHandle
     private var received: Int64

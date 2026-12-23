@@ -67,6 +67,25 @@ struct GrammarTests {
         #expect(parseRequest("scroll down then press cmd+t") == .compound([.scroll(.down, amount: 1), .press(KeyCombo(machine: "cmd+t")!)]))
     }
 
+    @Test("Text to type keeps its case and its beginning wherever it stands in the request")
+    func compoundText() {
+        let down = Command.scroll(.down, amount: 1)
+        #expect(parseRequest("scroll down and type Hello World") == .compound([down, .type(text: "Hello World")]))
+        #expect(parseRequest("Scroll down then type Hello World.") == .compound([down, .type(text: "Hello World.")]))
+        #expect(parseRequest("go back and undo and type Hello") == .compound([.back, .undo, .type(text: "Hello")]))
+    }
+
+    @Test("Short commands before the text do not push its start past the end")
+    func compoundShortParts() {
+        #expect(parseRequest("go back and undo and undo and type A") == .compound([.back, .undo, .undo, .type(text: "A")]))
+    }
+
+    @Test("A site is opened after another command too")
+    func compoundURL() {
+        #expect(parseRequest("scroll down and open amazon.com")
+            == .compound([.scroll(.down, amount: 1), .openURL(url: "https://amazon.com", browser: nil)]))
+    }
+
     @Test func compoundNeedsEveryPartToParse() {
         #expect(parseRequest("scroll down and do the dishes") == nil)
     }
@@ -78,6 +97,73 @@ struct GrammarTests {
         let calculator = try! parseTreeFile(repoRoot().appendingPathComponent("bench/everyday/calculator_tree.txt"))
         #expect(arithmeticInstantPlan("Add 2 and 2.", elements: calculator) != nil)
         #expect(arithmeticInstantPlan("add 2 and 2", elements: calculator) != nil)
+    }
+
+    @Test func arithmeticKnowsTheRealCalculatorKeyNames() {
+        // Calculator on macOS 27 calls its keys "Add" and "Equals".
+        let names = ["+": "Add", "=": "Equals"]
+        let calculator = try! parseTreeFile(repoRoot().appendingPathComponent("bench/everyday/calculator_tree.txt"))
+            .map { element in
+                var element = element
+                element.label = names[element.label] ?? element.label
+                return element
+            }
+        let plan = arithmeticInstantPlan("add 7 and 4", elements: calculator)
+        let keys = plan?.steps.map { step -> String? in
+            if case .press(let combo) = step { return combo.key }
+            return nil
+        }
+        #expect(keys == ["7", "+", "4", "="])
+        let withoutEquals = calculator.filter { $0.label != "Equals" }
+        #expect(arithmeticInstantPlan("add 7 and 4", elements: withoutEquals) == nil)
+    }
+
+    /// The keys "add ... and ..." presses in a calculator with these labels.
+    private func keysToAdd(_ task: String, clear: String = "All Clear") throws -> [String]? {
+        let names = ["+": "Add", "=": "Equals", "AC": clear]
+        let calculator = try parseTreeFile(repoRoot().appendingPathComponent("bench/everyday/calculator_tree.txt"))
+            .map { element in
+                var element = element
+                element.label = names[element.label] ?? element.label
+                return element
+            }
+        return arithmeticInstantPlan(task, elements: calculator)?.steps.compactMap { step in
+            switch step {
+            case .press(let combo): return combo.key
+            case .click(let element, _, _):
+                return needsConfirmationAction(task: task, action: step, frontAppName: "Calculator")
+                    ? "confirm \(element.label)" : "click \(element.label)"
+            default: return nil
+            }
+        }
+    }
+
+    @Test("An unfinished number on the display is cleared before adding")
+    func arithmeticClearsTheDisplay() throws {
+        #expect(try keysToAdd("add 7 and 4", clear: "Clear") == ["click Clear", "7", "+", "4", "="])
+        #expect(try keysToAdd("add 7 and 4", clear: "All Clear") == ["7", "+", "4", "="])
+    }
+
+    @Test("Numbers to add can be words", arguments: [
+        ("Add seven and four.", "7+4="),
+        ("add 7 and four", "7+4="),
+        ("add twenty-one and thirty five", "21+35="),
+        ("add ten and zero", "10+0="),
+        ("add a hundred and five and six", "105+6="),
+        ("add two and one hundred and five", "2+105="),
+        ("add one hundred and five", "100+5="),
+        ("add two thousand three hundred and a thousand", "2300+1000="),
+    ])
+    func arithmeticNumberWords(task: String, keys: String) throws {
+        #expect(try keysToAdd(task)?.joined() == keys)
+    }
+
+    @Test("What is not two numbers is left to the model", arguments: [
+        "add seven", "add seven and", "add seven and milk", "add one and two and three",
+        "add twenty eleven and four", "add a and four", "add hundred and four", "add seven four and two",
+    ])
+    func arithmeticNeedsTwoNumbers(task: String) throws {
+        #expect(try keysToAdd(task) == nil)
     }
 
     @Test func unrecognizedRequestsParseToNil() {

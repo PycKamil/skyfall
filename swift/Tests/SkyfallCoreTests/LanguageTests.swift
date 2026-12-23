@@ -1,0 +1,233 @@
+import Foundation
+import Testing
+@testable import SkyfallCore
+
+private func button(_ label: String, role: String = "AXButton", dialog: String? = nil) -> Element {
+    var element = Element(id: "1", role: role, label: label, x: 10, y: 100, width: 40, height: 20, enabled: true)
+    element.dialog = dialog
+    return element
+}
+
+private func click(_ label: String, for task: String = "이거 눌러줘") -> Bool {
+    needsConfirmationAction(task: task, action: .click(element: button(label), x: 0, y: 0), frontAppName: "Safari")
+}
+
+/// What every language has to bring along.
+@Suite struct LanguageTests {
+    @Test("Each language has words for every act and every change", arguments: Language.all.map(\.code))
+    func complete(code: String) throws {
+        let language = try #require(Language.all.first { $0.code == code })
+        for act in RiskyAct.allCases {
+            #expect(language.safety.acts[act]?.isEmpty == false, "\(act)")
+        }
+        for change in LastingChange.allCases {
+            #expect(language.safety.changes[change]?.isEmpty == false, "\(change)")
+            #expect(language.safety.asksForChange[change]?.isEmpty == false, "\(change)")
+        }
+    }
+
+    @Test("Words are written the way text is compared: anything else never matches", arguments: Language.all.map(\.code))
+    func normalized(code: String) throws {
+        let safety = try #require(Language.all.first { $0.code == code }).safety
+        let lists = Array(safety.acts.values) + Array(safety.changes.values) + Array(safety.asksForChange.values) + [
+            safety.trash, safety.refuses, safety.useApp.asked, safety.dialogRisks, safety.backsOut, safety.losesWork,
+            safety.secretFields, safety.chatOrMailApps, safety.terminalApps,
+        ]
+        for entry in lists.flatMap(\.entries) + safety.useApp.before + safety.useApp.after {
+            #expect(NormalizedText(entry).value == entry, "\(entry)")
+        }
+    }
+
+    @Test func codesAreUnique() {
+        #expect(Set(Language.all.map(\.code)).count == Language.all.count)
+    }
+
+    @Test func partsSkipTheLongerWordsThatMeanSomethingElse() {
+        let list = WordList(parts: ["보내"], except: ["내보내"])
+        #expect(list.matches("보내기"))
+        #expect(!list.matches("PDF로 내보내기"))
+        #expect(list.matches("내보내고 메일 보내기"))
+        #expect(WordList(words: ["post"]).matches("Post!"))
+        #expect(!WordList(words: ["post"]).matches("postpone"))
+    }
+}
+
+@Suite struct KoreanSafetyTests {
+    @Test("Controls that cannot be taken back wait for Confirm", arguments: [
+        "삭제", "전체삭제", "대화 내용 지우기", "휴지통으로 이동", "휴지통 비우기", "보내기", "전송", "결제하기", "구매", "주문하기",
+        "송금", "제출", "게시", "댓글 등록", "초기화", "공장 초기화", "로그아웃", "로그 아웃", "Safari 종료", "회원 탈퇴", "구독 해지", "앱 제거",
+    ])
+    func risky(label: String) {
+        #expect(click(label))
+        #expect(isHighRisk(button(label)))
+        // As file names spell it: every letter in pieces.
+        #expect(isHighRisk(button(label.decomposedStringWithCanonicalMapping)))
+    }
+
+    @Test("Ordinary controls do not", arguments: [
+        "확인", "취소", "닫기", "저장", "검색", "뒤로", "다음", "내보내기", "PDF로 내보내기…", "보낸 편지함", "보내는 사람", "최근 삭제된 항목",
+        "지우개", "자유게시판", "게시물 3개", "주문 내역", "결제 내역", "포맷", "답장", "새로운 메시지", "다운로드", "등록일", "마음이 편해지다",
+    ])
+    func ordinary(label: String) {
+        #expect(!click(label))
+        #expect(!isHighRisk(button(label)))
+    }
+
+    @Test("Requests in the forms people use", arguments: [
+        "이 메일 삭제해줘", "이거 지워줘", "휴지통 좀 비워 줄래?", "답장 보내줘", "결제해 주세요", "사파리 종료해줘", "양식 제출하고 닫아줘",
+    ])
+    func requests(task: String) {
+        #expect(needsConfirmation(task: task, label: ""))
+        #expect(needsConfirmation(task: task, label: "확인"))
+    }
+
+    @Test func ordinaryRequests() {
+        for task in ["다운로드 폴더 열어줘", "아래로 스크롤해줘", "PDF로 내보내기 해줘", "보낸 편지함 열어줘", "새 탭 열어줘"] {
+            #expect(!needsConfirmation(task: task, label: ""), "\(task)")
+        }
+    }
+
+    @Test("A request names a risky control in its own words, and in another language")
+    func naming() {
+        #expect(requestNamesElement(task: "이 메일 지워줘", element: button("삭제")))
+        #expect(requestNamesElement(task: "이 메일 삭제해줘", element: button("Delete")))
+        #expect(requestNamesElement(task: "delete this mail", element: button("삭제")))
+        #expect(!requestNamesElement(task: "이 메일 열어줘", element: button("삭제")))
+        #expect(!requestNamesElement(task: "이 메일 삭제해줘", element: button("보내기")))
+        // Words that can be compared still have to be shared.
+        #expect(!requestNamesElement(task: "show my order", element: button("Buy now")))
+    }
+
+    @Test func dialogs() {
+        let risky = "이 항목을 삭제하시겠습니까? 이 동작은 취소할 수 없습니다."
+        #expect(agreesToRiskyDialog(button("확인", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("취소", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("나중에 하기", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("확인", dialog: "파일을 PDF로 내보내겠습니까?")))
+        let unsaved = "변경 사항을 저장하지 않으면 유실됩니다."
+        #expect(agreesToRiskyDialog(button("저장 안 함", dialog: unsaved)))
+        #expect(!agreesToRiskyDialog(button("저장", dialog: unsaved)))
+        // "Cancel the order" is what the dialog is about.
+        #expect(agreesToRiskyDialog(button("주문 취소", dialog: "결제한 주문을 취소하시겠습니까?")))
+    }
+
+    @Test func lastingChanges() {
+        for label in ["허용", "항상 허용", "기본으로 설정", "지금 설치"] {
+            #expect(isUnaskedChange(task: "깃허브 열어줘", element: button(label)), "\(label)")
+            #expect(isUnaskedChange(task: "open github", element: button(label)), "\(label)")
+        }
+        for label in ["허용 안 함", "허용하지 않음", "나중에", "설치된 앱"] {
+            #expect(!isUnaskedChange(task: "깃허브 열어줘", element: button(label)), "\(label)")
+        }
+        #expect(!isUnaskedChange(task: "알림 허용해줘", element: button("허용")))
+        #expect(!isUnaskedChange(task: "알림 허용해줘", element: button("Allow")))
+        #expect(!isUnaskedChange(task: "업데이트 설치해줘", element: button("Install Now")))
+        #expect(!isUnaskedChange(task: "사파리를 기본 브라우저로 해줘", element: button("기본으로 설정")))
+    }
+
+    @Test func appsAndFields() {
+        for name in ["메일", "메시지", "카카오톡", "KakaoTalk"] { #expect(isChatOrMailApp(name), "\(name)") }
+        #expect(isTerminalApp("터미널"))
+        #expect(!isChatOrMailApp("메모"))
+        #expect(isSecretField("새 비밀번호"))
+        #expect(isSecretField("Password"))
+        #expect(!isSecretField("이름"))
+    }
+}
+
+@Suite struct ChineseSafetyTests {
+    @Test("Controls that cannot be taken back wait for Confirm", arguments: [
+        // Traditional
+        "刪除", "刪除郵件", "立即刪除⋯", "移除", "丟到垃圾桶", "清空垃圾桶⋯", "捨棄更動", "解除安裝", "重置", "傳送", "送出", "發佈", "發布", "張貼",
+        "發表留言", "付款", "付費", "預訂", "確認收貨", "立即購買", "結帳", "確認訂單", "取消訂閱", "結束Safari", "登出⋯",
+        // Simplified
+        "删除", "立即删除…", "移到废纸篓", "清倒废纸篓…", "抹掉", "放弃更改", "卸载", "还原", "发送", "提交", "发布", "支付", "购买", "结账",
+        "付费", "预订", "立即预订", "确认收货", "发布会议记录",
+        "取消订阅", "退出Safari", "退出登录…",
+    ])
+    func risky(label: String) {
+        #expect(click(label, for: "按一下這個"))
+        #expect(isHighRisk(button(label)))
+    }
+
+    @Test("Ordinary controls do not", arguments: [
+        "好", "取消", "關閉", "儲存", "搜尋", "下一頁", "回覆", "封存", "新增郵件", "還原", "重做", "輸出⋯", "格式", "預設集", "離開全螢幕",
+        "最近刪除", "已傳送", "3 則貼文", "提交紀錄", "購買紀錄", "付款方式", "結束時間", "結束通話", "結束編輯", "已安裝",
+        "关闭", "保存", "搜索", "撤销", "导出…", "退出全屏幕", "最近删除", "已发送", "发布时间", "购买记录", "支付宝", "已安装",
+        "已付费", "买家", "酒店预订",
+    ])
+    func ordinary(label: String) {
+        #expect(!click(label, for: "按一下這個"))
+        #expect(!isHighRisk(button(label)))
+    }
+
+    @Test("Requests in the forms people use", arguments: [
+        "刪除這封信", "幫我把這個檔案刪掉", "清空垃圾桶", "把這則訊息傳給小明", "幫我結帳", "登出帳號", "删除这封邮件", "帮我发送", "清倒废纸篓",
+        "把這封信寄給我的主管", "把這封信寄給我的信箱", "把照片傳給我的朋友", "把文件发给我的同事",
+        "把这封邮件删了", "把這封信刪了", "扔掉这个文件", "买这个", "幫我買這個", "把這封信發給我的主管", "给妈妈发消息", "發訊息給媽媽",
+    ])
+    func requests(task: String) {
+        #expect(needsConfirmation(task: task, label: ""))
+        #expect(needsConfirmation(task: task, label: "好"))
+    }
+
+    @Test func ordinaryRequests() {
+        for task in ["打開下載項目檔案夾", "往下捲", "開新分頁", "打開最近刪除", "回上一頁", "打开已发送", "打开支付宝", "向下滚动",
+            "找寄給我的郵件", "打開小明傳給我的檔案", "找发给我的邮件", "打開小明發給我的檔案"] {
+            #expect(!needsConfirmation(task: task, label: ""), "\(task)")
+        }
+    }
+
+    @Test("A request names a risky control in its own words, in the other script and in another language")
+    func naming() {
+        #expect(requestNamesElement(task: "把這封信刪掉", element: button("刪除")))
+        #expect(requestNamesElement(task: "刪除這封信", element: button("删除")))
+        #expect(requestNamesElement(task: "刪除這封信", element: button("Delete")))
+        #expect(requestNamesElement(task: "delete this mail", element: button("删除")))
+        #expect(requestNamesElement(task: "submit the form", element: button("送出")))
+        #expect(!requestNamesElement(task: "打開這封信", element: button("刪除")))
+        #expect(!requestNamesElement(task: "刪除這封信", element: button("傳送")))
+    }
+
+    @Test func dialogs() {
+        for risky in ["確定要刪除此項目嗎？您無法還原此動作。", "确定要删除此项目吗？此操作不可撤销。"] {
+            for label in ["好", "OK"] { #expect(agreesToRiskyDialog(button(label, dialog: risky))) }
+            for label in ["取消", "稍後再說", "以后"] { #expect(!agreesToRiskyDialog(button(label, dialog: risky))) }
+        }
+        #expect(agreesToRiskyDialog(button("好", dialog: "確定要關閉此Mac嗎？")))
+        #expect(!agreesToRiskyDialog(button("好", dialog: "是否要將檔案輸出為PDF？")))
+        let unsaved = "如果不儲存，您所做的更動將會遺失。"
+        #expect(agreesToRiskyDialog(button("不儲存", dialog: unsaved)))
+        #expect(!agreesToRiskyDialog(button("儲存", dialog: unsaved)))
+        // "Cancel the subscription" is what the dialog is about.
+        #expect(agreesToRiskyDialog(button("取消訂閱", dialog: "取消後將永久失去存取權。")))
+    }
+
+    @Test func lastingChanges() {
+        for label in ["允許", "永遠允許", "设定为默认", "設為預設值", "立即安裝", "现在安装"] {
+            #expect(isUnaskedChange(task: "打開 GitHub", element: button(label)), "\(label)")
+            #expect(isUnaskedChange(task: "open github", element: button(label)), "\(label)")
+        }
+        for label in ["不允許", "不允许", "稍後再說", "以后", "已安裝"] {
+            #expect(!isUnaskedChange(task: "打開 GitHub", element: button(label)), "\(label)")
+        }
+        #expect(!isUnaskedChange(task: "允許通知", element: button("允許")))
+        #expect(!isUnaskedChange(task: "允許通知", element: button("Allow")))
+        #expect(!isUnaskedChange(task: "安裝更新", element: button("Install Now")))
+        #expect(!isUnaskedChange(task: "把 Safari 設為預設瀏覽器", element: button("設為預設值")))
+    }
+
+    @Test func appsAndFields() {
+        for name in ["郵件", "邮件", "訊息", "信息", "LINE", "微信", "飞书", "飛書", "Lark", "钉钉", "釘釘"] {
+            #expect(isChatOrMailApp(name), "\(name)")
+        }
+        for name in ["系統資訊", "系统信息", "備忘錄", "Finder"] { #expect(!isChatOrMailApp(name), "\(name)") }
+        for name in ["終端機", "終端", "终端"] {
+            #expect(isTerminalApp(name))
+            #expect(isOffLimitsForAgents(name: name, bundleId: "com.apple.Terminal"))
+        }
+        #expect(isSecretField("新密碼"))
+        #expect(isSecretField("输入密码"))
+        #expect(!isSecretField("名稱"))
+    }
+}

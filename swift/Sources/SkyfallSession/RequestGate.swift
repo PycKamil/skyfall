@@ -29,11 +29,9 @@ enum RequestGate {
     /// A yes/no answer to a pending confirmation or ask.
     /// Single-word affirmations and negations only — multi-word phrases like
     /// "go ahead" are handled separately in the confirmation path.
-    static let answerWords: Set<String> = [
-        "yes", "yeah", "yep", "yup", "no", "nope", "nah",
-        "ok", "okay", "sure", "confirm", "confirmed", "approve", "approved",
-        "correct",
-    ]
+    static let answerWords = Language.all.reduce(into: Set<String>()) {
+        $0.formUnion($1.answers.yes.union($1.answers.no))
+    }
 
     /// Words a final can end on and still be mid-phrase ("Show me", "And
     /// then", "Open the"). Particles that can legitimately end a request
@@ -155,7 +153,7 @@ enum RequestGate {
             .contains(text.lowercased().trimmingCharacters(in: .punctuationCharacters))
     }
 
-    private static let negativeWords: Set<String> = ["no", "nope", "nah", "cancel", "dont"]
+    private static let negativeWords = Language.all.reduce(into: Set(["cancel", "dont"])) { $0.formUnion($1.answers.no) }
     /// Tokens of "don't", "do not", "never mind" and "not now".
     private static let negativePairs = [["don", "t"], ["do", "not"], ["never", "mind"], ["not", "now"]]
 
