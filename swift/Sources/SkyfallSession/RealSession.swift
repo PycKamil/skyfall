@@ -1229,8 +1229,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return
         }
         withLock { self.mic = mic }
-        send(.state(.listening))
+        // First, or the bar takes the phrase for said and opens for a moment.
         stayAwake(forMs: 0)
+        send(.state(.listening))
     }
 
     /// Load the voice session once; false when the assets are missing.

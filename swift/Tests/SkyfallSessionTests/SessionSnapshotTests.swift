@@ -113,4 +113,29 @@ import SkyfallSession
         #expect(snapshot.isActive())
         #expect(abs((snapshot.elapsedSeconds() ?? 0) - 28) < 1)
     }
+
+    @Test("The bar attends to speech and to a microphone that needs help, not to a quiet room")
+    func attending() {
+        var snapshot = SessionSnapshot()
+        #expect(!snapshot.isAttending(wakes: false))
+        snapshot.apply(.state(.listening))
+        #expect(!snapshot.isAttending(wakes: false))
+        snapshot.apply(.transcriptPartial("open"))
+        #expect(snapshot.isAttending(wakes: false))
+        // It came to nothing: no final transcript follows.
+        #expect(!snapshot.isAttending(wakes: false, now: Date().addingTimeInterval(4)))
+        snapshot.heardAt = nil
+
+        snapshot.apply(.error("No sound"))
+        #expect(snapshot.isAttending(wakes: false))
+        // The error of a request goes with its card.
+        snapshot.apply(.requestStarted(id: "1", text: "Open Mail"))
+        snapshot.apply(.error("Failed"))
+        snapshot.apply(.responseDone(.failed))
+        #expect(!snapshot.isAttending(wakes: false))
+
+        snapshot.apply(.state(.micMuted))
+        snapshot.apply(.transcriptPartial("open"))
+        #expect(!snapshot.isAttending(wakes: true))
+    }
 }

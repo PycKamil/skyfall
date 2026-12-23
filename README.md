@@ -150,6 +150,11 @@ It also has the update check: at launch and once a day Skyfall asks GitHub for a
 newer release, and installs it only after a click on Update and Relaunch. During a request
 the card has a Stop button, and Undo when the last action can be undone.
 
+While nothing goes on, the bar is folded to a small icon; it opens when Skyfall hears
+you, when you type, and for a request. Settings → General can hide the icon too, or
+keep the whole bar open. "Show/Hide bar" in the menu bar menu does so until Skyfall
+quits.
+
 The bar and the card never take focus: showing, updating and clicking keeps
 the user's frontmost app frontmost, and Skyfall never appears in its own screen
 captures. Muting the microphone, clicking the folded orb or "Type a request…"

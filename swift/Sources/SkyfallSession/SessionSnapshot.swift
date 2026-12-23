@@ -17,6 +17,8 @@ public struct SessionSnapshot: Sendable {
     public var inputLevel: Double = 0
     /// Latest partial transcript (live speech).
     public var transcript: String = ""
+    /// When speech meant for Skyfall was last heard.
+    public var heardAt: Date?
 
     // Request lifecycle.
     /// The current (or just-finished) request; nil when nothing has run.
@@ -79,6 +81,18 @@ public struct SessionSnapshot: Sendable {
         return now.timeIntervalSince(responseDoneAt) < linger
     }
 
+    /// True while the bar has something to say that is not a request: speech is
+    /// coming in, or the microphone needs attention. `wakes`: only what follows
+    /// "Hey Skyfall" counts, and it was just said.
+    public func isAttending(wakes: Bool, now: Date = Date()) -> Bool {
+        guard micEnabled else { return false }
+        if wakes, state == .listening, !awaitsPhrase { return true }
+        // By time: speech that turns out to be nothing gets no final transcript.
+        if let heardAt, now.timeIntervalSince(heardAt) < 3 { return true }
+        // A failed request's error goes with its card.
+        return statusIsError && response != .failed
+    }
+
     /// Fold one event in. The single place events mutate state, shared by the
     /// live session and the snapshot tests.
     public mutating func apply(_ event: SessionEvent) {
@@ -103,6 +117,7 @@ public struct SessionSnapshot: Sendable {
             inputLevel = level
         case let .transcriptPartial(text):
             transcript = text
+            heardAt = Date()
         case .transcriptFinal:
             transcript = ""
         case let .requestStarted(id, text):

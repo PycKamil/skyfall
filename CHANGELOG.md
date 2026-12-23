@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The bar keeps out of the way:** it folds to its small icon while nothing goes on,
+  also with the microphone on or all apps allowed, and opens when you speak or type.
+  Settings › General hides the icon too, or keeps the whole bar open as before.
+- **Fix:** "Show/Hide bar" in the menu bar menu did not keep the bar hidden while the
+  microphone was on.
+
 ## 0.3.0 — 2026-12-23
 
 - **"This" is what's under the mouse:** point at a button and say "click this" or

@@ -152,6 +152,8 @@ final class PanelController {
     private var barExpanded = false
     /// Folding: the panel keeps the bar's size until the orb is all that is left.
     private var foldTask: Task<Void, Never>?
+    /// The orb goes too, once the bar has folded.
+    private var hidesFolded = false
     static let foldTime: Duration = .milliseconds(600)
     private let cardHost: EventForwardingHostingView<LiveCardView>
     /// Never shown: measures the card as it will be.
@@ -286,6 +288,7 @@ final class PanelController {
                 guard !Task.isCancelled, let self else { return }
                 self.foldTask = nil
                 self.relayout()
+                if self.hidesFolded { self.barPanel.orderOut(nil) }
             }
         } else if foldTask == nil {
             self.bar = bar
@@ -517,8 +520,16 @@ final class PanelController {
         return NSPoint(x: proposedBarOrigin.x + dx, y: proposedBarOrigin.y + dy)
     }
 
-    func showBar() { barPanel.orderFrontRegardless() }
-    func hideBar() { barPanel.orderOut(nil) }
+    func showBar() {
+        hidesFolded = false
+        barPanel.orderFrontRegardless()
+    }
+
+    /// Now, or as soon as it has folded.
+    func hideBar() {
+        hidesFolded = true
+        if foldTask == nil { barPanel.orderOut(nil) }
+    }
 
     /// The card comes out of the bar.
     func showCard() {
@@ -1093,6 +1104,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Hands-free would hear the room while a request is typed.
             if activation != .holdToTalk, self?.typing.isOn == true { self?.muteForTyping() }
         }
+        settings.onIdleBarChange = { [weak self] in
+            guard let self else { return }
+            self.showsIdleBar = nil
+            self.renderPanels(snapshot: self.store.snapshot)
+        }
         settings.onTypeShortcutChange = { [weak self] _ in self?.installTypeShortcut() }
         settings.onVoiceEngineChange = { [weak self] _ in
             guard let self, !self.demo else { return }
@@ -1169,7 +1185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] snapshot in self?.renderPanels(snapshot: snapshot) }
             .store(in: &subscriptions)
 
-        panels.showBar()
+        renderPanels(snapshot: store.snapshot)
 
         if focusTest {
             let runner = FocusTest(delegate: self)
@@ -1466,6 +1482,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         bar.typing = typing.takesStatusLine(snapshot)
         bar.onType = { [weak self] in self?.beginTyping() }
+        bar.idle = settings.idleBar
+        bar.wakes = settings.activation == .wakePhrase
         let unfolding = !panels.isBarUnfolded
         var card = SkyfallCardView(
             snapshot: snapshot,
@@ -1492,8 +1510,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bar: bar, card: card, pointer: pointer,
             targetPid: snapshot.target?.pid ?? 0, hasPointer: hasPointer
         )
-        if bar.isExpanded {
-            panels.showBar()
+        if bar.isBusy || (showsIdleBar ?? (settings.idleBar != .hidden)) {
+            // The orb is not brought in front of other panels again and again.
+            if bar.isExpanded || !panels.barPanel.isVisible { panels.showBar() }
+        } else {
+            panels.hideBar()
         }
         if bar.typing, !typing.sent {
             field.show(over: panels, unfolding: unfolding)
@@ -1712,13 +1733,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// The last choice of "Show/Hide bar"; nil follows the settings.
+    private var showsIdleBar: Bool?
+
     @objc private func toggleBar() {
-        if panels.barPanel.isVisible {
-            endTyping()
-            panels.hideBar()
-        } else {
-            panels.showBar()
-        }
+        // Kept: the next update, 30 times a second while Skyfall listens,
+        // would bring it back.
+        showsIdleBar = !panels.barPanel.isVisible
+        if showsIdleBar == false { typing = TypingMode() }
+        renderPanels(snapshot: store.snapshot)
     }
 
     @objc private func resetHUDPosition() {
