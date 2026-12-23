@@ -1165,7 +1165,7 @@ public func typingPayload(_ task: String) -> String? {
 
 /// Roles a typing or focus request can land in.
 public func isTextField(_ role: String) -> Bool {
-    role == "AXTextField" || role == "AXTextArea" || role == "AXSearchField"
+    role == "AXTextField" || role == "AXTextArea" || role == "AXSearchField" || role == "AXComboBox"
 }
 
 /// The field a typing or focus request lands in: the text-role element whose

@@ -63,6 +63,19 @@ final class SilentModel: Model, @unchecked Sendable {
         #expect(fieldTarget([bar, city], task: "focus the smart search field")?.label == "smart search field")
     }
 
+    @Test("ARIA combobox search inputs beat the browser address bar")
+    func comboboxSearchField() {
+        #expect(isTextField("AXComboBox"))
+        #expect(!isTextField("AXPopUpButton"))
+        let addressBar = item("Address and search bar", "AXTextField")
+        let ytSearch = item("Search", "AXComboBox")
+        #expect(searchFieldTarget([addressBar, ytSearch])?.label == "Search")
+        #expect(searchFieldTarget([addressBar, ytSearch])?.role == "AXComboBox")
+        #expect(fieldNamed("search", in: [addressBar, ytSearch])?.label == "Search")
+        #expect(fieldTarget([addressBar, ytSearch], task: "type hello")?.label == "Search")
+        #expect(fieldTarget([addressBar, ytSearch], task: "focus the address bar")?.label == "Address and search bar")
+    }
+
     @Test("Two fields are filled in turn, and an unknown one is asked about")
     func twoFields() throws {
         let goal = "Type Oak Road in the street field and Berlin in the city field"
