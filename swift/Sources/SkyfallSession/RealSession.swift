@@ -3903,7 +3903,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             )
         case .openURL(let url, let browser):
             if let browser {
-                let opened = liveAppOpener != nil ? await liveAppOpener!(browser) : await openApplication(browser)
+                let opened = liveAppOpener != nil ? await liveAppOpener!(browser) : await openApplication(browser, reopen: false)
                 if opened.ok, let openedPid = opened.pid, openedPid > 0 {
                     if screenProbeOverride == nil {
                         _ = AXActions.waitForWindow(pid: pid_t(openedPid), cancelled: { active.cancelled.isSet })
@@ -3929,34 +3929,48 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
-    private func openApplication(_ app: AppRef) async -> LiveOpenedApp {
+    /// `reopen` brings back the main window of a running app that has none.
+    /// Pass false when the caller opens a window itself, as a web address
+    /// does: the app would make an empty one first.
+    private func openApplication(_ app: AppRef, reopen: Bool = true) async -> LiveOpenedApp {
         if let running = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleIdentifier == app.bundleId
         }) {
             // AppKit activation must run on the main thread: this path is
             // invoked from a detached task, and activating off the main
             // thread is flaky and can silently fail to switch apps.
-            let ok = await MainActor.run {
-                running.activate(options: [.activateAllWindows])
+            let activate: @Sendable () async -> Bool = {
+                await MainActor.run { running.activate(options: [.activateAllWindows]) }
             }
-            if ok {
+            if !reopen, await activate() {
                 return LiveOpenedApp(ok: true, pid: running.processIdentifier, message: "activated")
             }
-            // Fallback: activate the running instance through LaunchServices.
+            // Reopen through LaunchServices so an already-running app with no
+            // open windows receives the reopen event and brings back its main
+            // window (like clicking its Dock icon). Activation alone only
+            // raises the menu bar in that case.
             if let url = running.bundleURL
-                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId) {
+                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId)
+            {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = true
                 do {
                     let launched = try await NSWorkspace.shared.openApplication(
                         at: url, configuration: configuration
                     )
-                    return LiveOpenedApp(ok: true, pid: launched.processIdentifier, message: "activated")
+                    return LiveOpenedApp(
+                        ok: true, pid: launched.processIdentifier, message: "activated"
+                    )
                 } catch {
-                    // Fall through to the failure below.
+                    // Fall through to AppKit activation below.
                 }
             }
-            return LiveOpenedApp(ok: false, pid: running.processIdentifier, message: "could not activate")
+            let ok = await activate()
+            return LiveOpenedApp(
+                ok: ok,
+                pid: running.processIdentifier,
+                message: ok ? "activated" : "could not activate"
+            )
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
