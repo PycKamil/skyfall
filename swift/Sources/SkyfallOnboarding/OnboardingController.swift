@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SkyfallCore
+import SkyfallL10n
 import SkyfallSession
 import SwiftUI
 
@@ -37,6 +38,7 @@ public enum DownloadStartError: Error, Equatable {
 @MainActor
 public final class OnboardingController {
     public let state: OnboardingState
+    public let l10n: L10n
     public let permissions = Permissions()
     public let manager: DownloadManager
     private let preparer = ModelPreparer()
@@ -77,9 +79,11 @@ public final class OnboardingController {
     public init(
         state: OnboardingState = OnboardingState(),
         lock: ModelsLock? = nil,
-        manager: DownloadManager? = nil
+        manager: DownloadManager? = nil,
+        l10n: L10n = .english
     ) throws {
         self.state = state
+        self.l10n = l10n
         self.lock = try lock ?? ModelsLock.bundledOrRepo()
         self.manager = manager ?? DownloadManager()
         let (onProgress, onPhase) = (self.manager.onProgress, self.manager.onPhase)
@@ -140,20 +144,23 @@ public final class OnboardingController {
                 styleMask: [.titled, .closable, .resizable],
                 backing: .buffered, defer: false
             )
-            window.title = "Set up Skyfall"
+            window.title = l10n.string("window.title", table: .onboarding)
             window.titlebarAppearsTransparent = false
             window.isReleasedWhenClosed = false
             window.minSize = NSSize(width: 640, height: 500)
             window.maxSize = NSSize(width: 820, height: 760)
             window.contentView = NSHostingView(
-                rootView: OnboardingRootView(state: state, controller: self, startingStep: starting)
+                rootView: OnboardingRootView(
+                    state: state, controller: self, startingStep: starting, l10n: l10n
+                )
+                .skyfallLocalization(l10n)
             )
             window.center()
             self.window = window
         }
         // A real app while setup is open: Dock icon, ⌘Tab, focus returns
         // here from the privacy prompts and System Settings.
-        if let window { WindowPresence.track(window) }
+        if let window { WindowPresence.track(window, l10n: l10n) }
         window?.makeKeyAndOrderFront(nil)
     }
 
@@ -219,7 +226,7 @@ public final class OnboardingController {
                manager.isPresent(artifact, modelsRoot: modelsRoot) { continue }
             state.setDownloadStatus(.running(progress: nil), for: artifact.id)
             do {
-                try await manager.fetch(artifact, modelsRoot: modelsRoot, token: token)
+                try await manager.fetch(artifact, modelsRoot: modelsRoot, token: token, l10n: l10n)
                 // Extracting the voice archive takes seconds: off the main actor.
                 let (manager, root) = (manager, modelsRoot)
                 try await Task.detached(priority: .userInitiated) {
@@ -233,7 +240,7 @@ public final class OnboardingController {
                 state.setDownloadStatus(.running(progress: nil), for: artifact.id)
                 return DownloadRunResult(verified: false, error: nil)
             } catch {
-                state.setDownloadStatus(.failed(describe(error)), for: artifact.id)
+                state.setDownloadStatus(.failed(Self.describe(error, l10n: l10n)), for: artifact.id)
                 lastError = error
             }
         }
@@ -242,24 +249,33 @@ public final class OnboardingController {
         return DownloadRunResult(verified: verified, error: lastError)
     }
 
-    private func describe(_ error: any Error) -> String {
+    /// The artifact card, footer and preparation step share the same messages.
+    nonisolated static func describe(_ error: any Error, l10n: L10n = .english) -> String {
+        if let error = error as? DownloadStartError {
+            switch error {
+            case .termsNotAccepted:
+                return l10n.string("error.license", table: .onboarding)
+            case .alreadyRunning:
+                return l10n.string("error.busy", table: .onboarding)
+            }
+        }
         if let error = error as? DownloadManager.ManagerError {
             switch error {
             case .insufficientSpace(let free, let required):
-                return "Not enough disk space: \(freeLabel(free)) free, \(freeLabel(required)) needed."
+                return l10n.format(
+                    "error.space", table: .onboarding,
+                    l10n.format("size.gb", table: .onboarding, Double(free) / 1_000_000_000),
+                    l10n.format("size.gb", table: .onboarding, Double(required) / 1_000_000_000)
+                )
             case .checksumMismatch:
-                return "The downloaded file didn't match its checksum; it was removed. Press Download to try again."
+                return l10n.string("error.checksum", table: .onboarding)
             case .unexpectedStatus(let code):
-                return "The server responded with status \(code)."
+                return l10n.format("error.status", table: .onboarding, String(code))
             case .extractionFailed(let code):
-                return "Extracting the archive failed (tar exit \(code))."
+                return l10n.format("error.extraction", table: .onboarding, String(code))
             }
         }
-        return (error as any CustomStringConvertible).description
-    }
-
-    private func freeLabel(_ bytes: Int64) -> String {
-        String(format: "%.1f GB", Double(bytes) / 1_000_000_000)
+        return String(describing: error)
     }
 
     // MARK: Installed scan
@@ -328,7 +344,7 @@ public final class OnboardingController {
     public func prepare(
         progress: @escaping @Sendable (String) -> Void
     ) async throws -> ModelPreparer.Result {
-        try await preparer.prepare(modelsRoot: modelsRoot, progress: progress)
+        try await preparer.prepare(modelsRoot: modelsRoot, l10n: l10n, progress: progress)
     }
 
     // MARK: Remove models (Settings)
@@ -346,10 +362,7 @@ public final class OnboardingController {
     /// Delete every downloaded artifact; returns the freed space label.
     public func removeDownloadedModels() -> String {
         let freed = removeFiles(of: lock.artifacts)
-        if freed >= 1_000_000_000 {
-            return String(format: "%.1f GB freed", Double(freed) / 1_000_000_000)
-        }
-        return String(format: "%.0f MB freed", Double(freed) / 1_000_000)
+        return l10n.format("removal.freed", table: .onboarding, DownloadFooter.sizeLabel(freed, l10n: l10n))
     }
 
     /// Each artifact's real paths: the installed file, or the directory its
