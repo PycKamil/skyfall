@@ -227,6 +227,7 @@ layer, a router, and the route's turn:
    A request that says the exact name of a command in the app's menus ("export
    as PDF") is answered here too: the items of closed menus are read through
    Accessibility and pressed without opening the menu (`ClosedMenus.swift`).
+   "Put this window on the left half" chooses the macOS window command the same way.
 2. **Router (one short model call).** The cascade builds a screen summary
    (app name plus a capped element list) and the model scores eight routes —
    click, press, type, scroll, open, answer, decline, ask. The best route

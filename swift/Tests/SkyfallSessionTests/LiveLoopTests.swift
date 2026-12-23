@@ -149,9 +149,9 @@ import Testing
 
     /// A harness whose app has these commands in its closed menus, and the
     /// commands it was told to choose.
-    private func menuHarness(_ labels: [String]) throws -> (LiveHarness, Chosen) {
+    private func menuHarness(_ labels: [String], in menu: [String] = ["File"]) throws -> (LiveHarness, Chosen) {
         let (harness, _) = try harness()
-        let chosen = Chosen(labels)
+        let chosen = Chosen(labels, in: menu)
         harness.driver.menuCommandsProvider = { _ in chosen.offered }
         harness.driver.menuChooser = { chosen.choose($0); return true }
         return (harness, chosen)
@@ -160,8 +160,12 @@ import Testing
     private final class Chosen: @unchecked Sendable {
         private let lock = NSLock()
         private var labels: [String]
+        private let menu: [String]
         private var names: [String] = []
-        init(_ labels: [String]) { self.labels = labels }
+        init(_ labels: [String], in menu: [String]) {
+            self.labels = labels
+            self.menu = menu
+        }
         var all: [String] { lock.withLock { names } }
         func choose(_ command: Element) { lock.withLock { names.append(command.shownName) } }
         func offer(_ labels: [String]) { lock.withLock { self.labels = labels } }
@@ -170,7 +174,7 @@ import Testing
                 var command = Element(
                     id: "?", role: "AXMenuItem", label: $0, x: 40, y: 0, width: 40, height: 24, enabled: true
                 )
-                command.menu = ["File"]
+                command.menu = menu
                 return command
             }
         }
@@ -183,6 +187,14 @@ import Testing
         #expect(chosen.all == ["File › Export as PDF…"])
         #expect(!harness.postedAnything())
         #expect(statuses(harness).contains("Choosing File › Export as PDF…"))
+    }
+
+    @Test("The window is moved once, without the pointer")
+    func windowIsMoved() async throws {
+        let (harness, chosen) = try menuHarness(["Left", "Right"], in: ["Window", "Move & Resize"])
+        #expect(try await run(harness, "Put this window on the left half of the screen") == .completed)
+        #expect(chosen.all == ["Window › Move & Resize › Left"])
+        #expect(!harness.postedAnything())
     }
 
     @Test("A menu command that is gone when its turn comes is not chosen")

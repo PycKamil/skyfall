@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Move the window:** "put this window on the left half", "snap to the top right",
+  "maximize this window", "center the window" and "put the window back" choose the
+  command macOS has for it in the Window menu, without asking the model. English only,
+  and only in apps that have those commands.
+
 ## 0.3.0 — 2026-12-23
 
 - **"This" is what's under the mouse:** point at a button and say "click this" or

@@ -81,4 +81,74 @@ import Testing
         guard case .click(let element) = planned.step else { Issue.record("\(planned.step)"); return }
         #expect(element.shownName == "File › Export As › PDF…")
     }
+
+    /// The Window menu of macOS 27, with a "Left" and a "Center" of other menus.
+    private var windowMenus: [Element] {
+        [
+            "Window > Fill", "Window > Center", "Window > Zoom", "Format > Text > Center", "Format > Text > Left",
+            "Window > Full Screen Tile > Left of Screen", "Window > Move & Resize > Left & Right",
+            "Window > Move & Resize > Return to Previous Size",
+        ].map { command($0) }
+            + ["Left", "Right", "Top", "Bottom", "Top Left", "Top Right", "Bottom Left", "Bottom Right"]
+            .map { command("Window > Move & Resize > \($0)") }
+    }
+
+    @Test("Everyday words for moving the window", arguments: [
+        ("Put this window on the left half of the screen, please.", "Move & Resize › Left"),
+        ("move the window to the right", "Move & Resize › Right"),
+        ("move the window to the top right corner of the screen", "Move & Resize › Top Right"),
+        ("snap to the bottom left", "Move & Resize › Bottom Left"),
+        ("tile the window left", "Move & Resize › Left"),
+        ("maximize this window", "Fill"),
+        ("fill the screen with this window", "Fill"),
+        ("center the window", "Center"),
+        ("put the window in the middle of the screen", "Center"),
+        ("put the window back how it was", "Move & Resize › Return to Previous Size"),
+        ("restore the window", "Move & Resize › Return to Previous Size"),
+    ])
+    func windowPlace(request: String, expected: String) throws {
+        let found = try #require(menuCommand(request, screen: [], menus: { windowMenus }))
+        #expect(found.shownName == "Window › " + expected)
+        // No earlier rule takes the request for something else.
+        #expect(parseRequest(request) == nil)
+        let tree = try parseTreeFile(repoRoot().appendingPathComponent("bench/everyday/textedit_tree.txt"))
+        var timings = Timings()
+        let args = ActArgs(
+            task: request, treeFile: nil, image: nil, threshold: 0.5, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/none"), litertLib: nil, dispatchDir: nil
+        )
+        #expect(cascadeRules(args, elements: tree, frontApp: nil, timings: &timings, totalStarted: .now()) == nil)
+    }
+
+    @Test("Not about the front window", arguments: [
+        "move this to the left", "put the picture on the left of the screen", "move the window to the other screen",
+        "center the text", "center this", "fill the form", "restore the file", "put the window title on the left",
+        "don't move the window to the left", "move the left window", "snap a photo of the screen",
+        "move the window to the left and then close it",
+    ])
+    func notTheWindow(request: String) {
+        #expect(windowCommand(request) == nil)
+    }
+
+    @Test("An app without the command leaves it to the model")
+    func noWindowMenu() {
+        #expect(menuCommand("maximize this window", screen: [], menus: { menus }) == nil)
+    }
+
+    @Test("Moving the window is done after one step, also as part of a longer request")
+    func windowStepEnds() throws {
+        func next(_ goal: String, _ done: [String]) throws -> NextStep {
+            try planNextStep(
+                goal: goal, done: done, elements: [], appName: "Test", model: SilentModel(), menus: { windowMenus }
+            ).step
+        }
+        let alone = try next("put this window on the left half of the screen", ["click Left"])
+        guard case .complete = alone else { Issue.record("\(alone)"); return }
+        let goal = "open the budget and then put the window on the right half"
+        let second = try next(goal, ["click Budget"])
+        guard case .click(let element) = second else { Issue.record("\(second)"); return }
+        #expect(element.shownName == "Window › Move & Resize › Right")
+        let end = try next(goal, ["click Budget", "click Right"])
+        guard case .complete = end else { Issue.record("\(end)"); return }
+    }
 }

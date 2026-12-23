@@ -139,6 +139,8 @@ private func hasTyped(_ text: String, _ done: [String]) -> Bool {
 
 /// True when the steps done finish this part of the request.
 func isFinished(part: String, payload: String?, done: [String], appName: String?) -> Bool {
+    // "Left" says less than "the left half of the screen".
+    if let command = windowCommand(part) { return hasClicked(command.label, done) }
     if let named = namedFieldText(part) { return hasTyped(named.text, done) }
     let mail = mailFieldTexts(part)
     if !mail.isEmpty {
