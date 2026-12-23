@@ -324,10 +324,10 @@ struct CascadeTests {
 
     @Test
     func containsPhraseIsWordBoundary() {
-        #expect(containsPhrase(haystack: "please submit now", needle: "submit"))
-        #expect(!containsPhrase(haystack: "submits and submitted", needle: "submit"))
-        #expect(containsPhrase(haystack: "empty trash it", needle: "empty trash"))
-        #expect(!containsPhrase(haystack: "postage", needle: "post"))
+        #expect(WordList(words: ["submit"]).matches("please submit now"))
+        #expect(!WordList(words: ["submit"]).matches("submits and submitted"))
+        #expect(WordList(words: ["empty trash"]).matches("empty trash it"))
+        #expect(!WordList(words: ["post"]).matches("postage"))
     }
 }
 

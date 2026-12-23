@@ -688,33 +688,9 @@ public func displayElementMatch(_ elements: [Element], task: String) -> Int? {
 // Irreversible-action check
 // ---------------------------------------------------------------------------
 
-let IRREVERSIBLE = [
-    "delete", "remove", "erase", "send", "pay", "buy", "purchase", "order",
-    "checkout", "submit", "confirm", "transfer", "publish", "post",
-    "empty trash", "uninstall", "format", "sign out", "log out", "quit",
-    "discard", "overwrite", "reset",
-]
-
-/// Word-boundary, case-insensitive phrase containment (punctuation is space).
-public func containsPhrase(haystack: String, needle: String) -> Bool {
-    let normalized = String(haystack.lowercased().map { character -> Character in
-        character.isLetter || character.isNumber ? character : " "
-    })
-    .split(separator: " ", omittingEmptySubsequences: true)
-    .joined(separator: " ")
-    return " \(normalized) ".contains(" \(needle) ")
-}
-
 /// True when the task or the picked label names an irreversible action.
 public func needsConfirmation(task: String, label: String) -> Bool {
-    if isHarmlessLabel(label),
-        !IRREVERSIBLE.contains(where: { containsPhrase(haystack: task, needle: $0) })
-    {
-        return false
-    }
-    return IRREVERSIBLE.contains { word in
-        containsPhrase(haystack: task, needle: word) || containsPhrase(haystack: label, needle: word)
-    }
+    Language.namesRiskyAct(task) || (!isHarmlessLabel(label) && Language.namesRiskyAct(label))
 }
 
 // ---------------------------------------------------------------------------
