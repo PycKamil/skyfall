@@ -182,6 +182,64 @@ struct LocalizationTests {
         #expect(!display.spokenConfirmation(action).contains("private"))
     }
 
+    /// A phrase reworded in the session would quietly stay English in every other language.
+    @Test func matchedPhrasesAreStillWhatTheSessionSays() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        // SkyfallApp only shows them. Its demo and the steps it adds are the exception.
+        let own = ["SkyfallCore", "SkyfallSession"].map { sources.appendingPathComponent($0) }
+        var said = ""
+        for directory in own {
+            let files = try #require(FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil))
+            for case let file as URL in files where file.pathExtension == "swift" {
+                said += templates(try String(contentsOf: file, encoding: .utf8))
+            }
+        }
+        // Put together from parts: what has to be there instead of the whole.
+        let parts: [String: [String]] = [
+            "live.choose": ["\"Choosing\""],
+            "live.down": ["Scrolling %@…"], "live.up": ["Scrolling %@…"],
+            "proposal.down": ["Proposed: scroll %@"], "proposal.up": ["Proposed: scroll %@"],
+        ]
+        for key in SessionDisplay.matchedKeys.sorted() {
+            let phrase = L10n.english.string(key, table: .session)
+            for part in parts[key] ?? [phrase] {
+                #expect(said.contains(part), "\(key): the session no longer says \(part)")
+            }
+        }
+    }
+
+    /// Swift source with each interpolation as %@, escapes resolved and
+    /// literals joined that are only split over lines.
+    private func templates(_ source: String) -> String {
+        var result = ""
+        var rest = source[...]
+        while let start = rest.range(of: "\\(") {
+            result += rest[..<start.lowerBound] + "%@"
+            var depth = 1
+            var index = start.upperBound
+            while index < rest.endIndex, depth > 0 {
+                if rest[index] == "(" { depth += 1 } else if rest[index] == ")" { depth -= 1 }
+                index = rest.index(after: index)
+            }
+            rest = rest[index...]
+        }
+        result += rest
+        return result
+            .replacing(#/"\s*\+\s*"/#, with: "")
+            .replacing(#/\\u\{([0-9A-Fa-f]+)\}/#) { match in
+                UInt32(match.output.1, radix: 16).flatMap(Unicode.Scalar.init).map { String(Character($0)) } ?? ""
+            }
+            .replacing("\\\"", with: "\"")
+    }
+
+    @MainActor @Test func repliesAreSpokenInEnglish() {
+        #expect(AppDelegate.spokenDisplay.l10n == .english)
+        let action = ProposedAction(kind: .open, p: nil, needsConfirmation: false, stage: .rule, app: "Safari")
+        #expect(AppDelegate.spokenDisplay.spokenConfirmation(action) == "Done — opened Safari")
+    }
+
     @Test func languagePrecedenceAndScript() {
         #expect(L10n.resolved(
             override: .english, preference: .simplifiedChinese, preferredLocalizations: ["zh-Hans"]

@@ -16,10 +16,12 @@ struct SessionDisplay {
     /// Index the English event vocabulary once. A single %@ marks a payload
     /// which must pass through intact, including any quotes or percent signs.
     private struct Phrases: Sendable {
+        let keys: [String]
         private var literals: [String: String] = [:]
         private var patterns: [(prefix: String, suffix: String, key: String)] = []
 
         init(_ keys: [String]) {
+            self.keys = keys
             for key in keys {
                 let english = L10n.english.string(key, table: .session)
                 if let slot = english.range(of: "%@") {
@@ -87,6 +89,13 @@ struct SessionDisplay {
         "verb.highlight", "verb.complete",
     ])
     private static let drawing = Phrases(["confirm.in"])
+
+    /// Every phrase found by its English text. LocalizationTests checks that the
+    /// session still says it that way.
+    static let matchedKeys = Set(
+        [statuses, errors, explanations, reasons, questions, steps, verbs, drawing].flatMap(\.keys)
+            + ["status.confirm", "question.twins"]
+    )
 
     func status(_ snapshot: SessionSnapshot) -> String? {
         guard let raw = snapshot.statusText, l10n.language != .english else { return snapshot.statusText }

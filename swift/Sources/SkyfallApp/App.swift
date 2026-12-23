@@ -1358,7 +1358,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// request gets a short spoken confirmation so enabling the setting is
     /// audible for action requests too.
     private func speakEvent(_ event: SessionEvent) {
-        let display = SessionDisplay(l10n)
+        let display = Self.spokenDisplay
         switch event {
         case .proposedAction(let proposed):
             switch proposed.kind {
@@ -1384,12 +1384,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Skyfall speaks English in every interface language: the chosen voice may
+    /// not know another one, and ReplyEcho tells a reply from a request by its
+    /// words, which nothing separates in Chinese.
+    static let spokenDisplay = SessionDisplay(.english)
+
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.
     private func previewReplyVoice() {
         voicePreview?.cancel()
         if settings.micEnabled { session?.setMicEnabled(false) }
-        replySpeaker.speak(l10n.string("voice.preview", table: .app))
+        replySpeaker.speak(Self.spokenDisplay.l10n.string("voice.preview", table: .app))
         voicePreview = Task { [weak self] in
             // It takes a moment to start, and the room a moment to be quiet.
             repeat {
