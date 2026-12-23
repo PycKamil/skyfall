@@ -169,8 +169,14 @@ final class AgentTask: @unchecked Sendable {
         }
     }
 
+    /// What the agent hears when the person clicked something themselves
+    /// during its step. Not what it was: that may be in an app the agent
+    /// must not know of.
+    static let personClickedNotice =
+        "The person clicked something themselves during this step: `look` again before you go on."
+
     /// `changed` is false when the last step had no visible effect.
-    func end(_ response: ResponseStatus, performed: [String], changed: Bool?) {
+    func end(_ response: ResponseStatus, performed: [String], changed: Bool?, personClicked: Bool) {
         let result = withLock { () -> AgentReply in
             var parts = performed.isEmpty ? [] : ["Done: " + performed.joined(separator: "; ") + "."]
             if !performed.isEmpty, changed == false { parts.append("Nothing on the screen changed.") }
@@ -185,9 +191,9 @@ final class AgentTask: @unchecked Sendable {
             if response == .failed || (response == .cancelled && said == nil) {
                 parts.append("Not finished: \(status ?? "stopped").")
             }
-            return AgentReply(
-                parts.isEmpty ? "Nothing was done." : parts.joined(separator: "\n"), isError: response != .completed || refused
-            )
+            if parts.isEmpty { parts.append("Nothing was done.") }
+            if personClicked { parts.append(Self.personClickedNotice) }
+            return AgentReply(parts.joined(separator: "\n"), isError: response != .completed || refused)
         }
         end(with: result)
     }
