@@ -244,7 +244,9 @@ public final class OnboardingController {
                 lastError = error
                 // Stop once a connectivity failure exhausted its retries so
                 // remaining artifacts don't each repeat the full backoff.
+                // Queued packages would too: they go back to Download.
                 if DownloadManager.isTransientNetworkError(error) {
+                    state.queued = []
                     break
                 }
             }
@@ -279,6 +281,9 @@ public final class OnboardingController {
             case .extractionFailed(let code):
                 return l10n.format("error.extraction", table: .onboarding, String(code))
             }
+        }
+        if DownloadManager.isTransientNetworkError(error) {
+            return l10n.string("error.connection", table: .onboarding)
         }
         return String(describing: error)
     }

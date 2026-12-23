@@ -210,6 +210,43 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertNil(subject.state.downloadStatuses["second"])
     }
 
+    func testTransientNetworkFailureDropsQueuedPackages() async throws {
+        let body = Data(repeating: 7, count: 1000)
+        let sha = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+        StubDownloadProtocol.reset()
+        func item(_ id: String, _ group: String, faults: [StubDownloadProtocol.Fault]) -> ModelArtifact {
+            let url = "http://127.0.0.1:1/\(id).bin"
+            StubDownloadProtocol.install(.init(url: url, body: body, faults: faults))
+            return ModelArtifact(
+                id: id, group: group, name: id, dest: "\(id).bin", archive: nil, url: url,
+                sha256: sha, bytes: 1000, license: "MIT", licenseURL: "https://example.com", gated: false
+            )
+        }
+        let offline = StubDownloadProtocol.Fault(bytesBeforeError: 0, error: URLError(.notConnectedToInternet))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubDownloadProtocol.self]
+        let subject = try controller(
+            [item("lang", "model", faults: [offline, offline]), item("speech", "voice", faults: [])],
+            manager: DownloadManager(
+                session: URLSession(configuration: configuration), maxRetries: 1,
+                retryBaseDelay: .milliseconds(50)
+            )
+        )
+        subject.state.setAcceptedTerms(true)
+        let language = subject.packages[0], voice = subject.packages[1]
+        async let first = subject.runDownloads(artifacts: language.artifacts)
+        while !subject.state.isDownloading { await Task.yield() }
+        subject.startDownload(voice)
+        XCTAssertEqual(subject.status(of: voice), .queued)
+        let result = await first
+        XCTAssertFalse(result.verified)
+        // Time for a wrongly started download to reach the server.
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(subject.state.isDownloading)
+        XCTAssertEqual(subject.status(of: voice), .notInstalled)
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: "http://127.0.0.1:1/speech.bin"), 0)
+    }
+
     func testVoiceOnlySelectionNeedsNoTerms() async throws {
         // The gate belongs to the model license: a model artifact requires
         // it, a voice-only selection does not.
