@@ -154,7 +154,7 @@ private func splitCompound(_ text: String, lowered: String, separator: String) -
         parts.append((String(lowered[searchStart..<range.lowerBound]), headOriginal))
         let consumed = lowered.distance(from: lowered.startIndex, to: range.upperBound)
         searchStart = range.upperBound
-        textStart = text.index(textStart, offsetBy: consumed - headLen, limitedBy: text.endIndex) ?? text.endIndex
+        textStart = text.index(text.startIndex, offsetBy: consumed, limitedBy: text.endIndex) ?? text.endIndex
     }
     parts.append((String(lowered[searchStart...]), String(text[textStart...])))
     return parts
