@@ -54,7 +54,17 @@ struct LocalizationTests {
         let resources = swift.appendingPathComponent("Sources/SkyfallL10n/Resources")
         let info = swift.deletingLastPathComponent().appendingPathComponent("config/Localization")
 
+        let bundled = UILanguage.available
+        #expect(bundled.first == .english)
+        #expect(bundled.contains(.simplifiedChinese))
+
         func check(_ root: URL, _ name: String, table: L10nTable? = nil) throws {
+            let lprojDirs = try FileManager.default.contentsOfDirectory(
+                at: root, includingPropertiesForKeys: nil
+            ).filter { $0.pathExtension == "lproj" }
+            let languages = lprojDirs.map { UILanguage(rawValue: $0.deletingPathExtension().lastPathComponent) }
+            #expect(Set(languages) == Set(bundled), "\(name) localizations should match bundled languages")
+
             func entries(_ l10n: L10n) throws -> [String: String] {
                 let url = root.appendingPathComponent("\(l10n.language.rawValue).lproj/\(name).strings")
                 let values = try read(url)
@@ -66,11 +76,13 @@ struct LocalizationTests {
                 return values
             }
             let en = try entries(.english)
-            let zh = try entries(.chinese)
-            #expect(Set(en.keys) == Set(zh.keys), "\(name)")
-            for (key, value) in en {
-                let translated = try #require(zh[key], "\(name) \(key)")
-                #expect(specifiers(value) == specifiers(translated), "\(name) \(key)")
+            for language in bundled where language != .english {
+                let translatedEntries = try entries(L10n(language: language))
+                #expect(Set(en.keys) == Set(translatedEntries.keys), "\(name) (\(language.rawValue))")
+                for (key, value) in en {
+                    let translated = try #require(translatedEntries[key], "\(name) (\(language.rawValue)) \(key)")
+                    #expect(specifiers(value) == specifiers(translated), "\(name) (\(language.rawValue)) \(key)")
+                }
             }
         }
 
@@ -81,7 +93,7 @@ struct LocalizationTests {
         try check(info, "InfoPlist")
     }
 
-    @MainActor @Test(arguments: [L10n.english, .chinese])
+    @MainActor @Test(arguments: UILanguage.available.map(L10n.init))
     func settingsToolbarFits(_ l10n: L10n) throws {
         _ = NSApplication.shared
         let settings = SettingsController(l10n: l10n)
@@ -183,5 +195,16 @@ struct LocalizationTests {
         #expect(L10n.resolved(preference: .system, preferredLocalizations: ["en", "zh-Hans"]) == .english)
         #expect(L10n.resolved(preference: .system, preferredLocalizations: ["zh-Hant", "zh-TW"]) == .english)
         #expect(L10n.resolved(preference: .system, preferredLocalizations: []) == .english)
+
+        // Adding another localization works without changing Swift enums.
+        let ja = UILanguage(rawValue: "ja")
+        let zhHant = UILanguage(rawValue: "zh-Hant")
+        let extended = [UILanguage.english, .simplifiedChinese, ja, zhHant]
+        #expect(L10n.resolved(preference: .system, preferredLocalizations: ["ja-JP"], available: extended).language == ja)
+        #expect(L10n.resolved(preference: .system, preferredLocalizations: ["zh-TW"], available: extended).language == zhHant)
+        #expect(L10n.resolved(preference: .language(ja), preferredLocalizations: ["en"], available: extended).language == ja)
+        #expect(!UILanguage.english.nativeName.isEmpty)
+        #expect(!UILanguage.simplifiedChinese.nativeName.isEmpty)
+        #expect(!ja.nativeName.isEmpty)
     }
 }

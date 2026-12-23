@@ -26,27 +26,23 @@ public struct L10n: Sendable, Equatable {
     /// 1. Explicit override (e.g. `--snapshot-language`)
     /// 2. User in-app language preference (`skyfall.interfaceLanguage`)
     /// 3. macOS negotiated localization (`Bundle.main.preferredLocalizations`)
+    ///    matched against `available` bundled localizations
     /// 4. English fallback
     public static func resolved(
         override: UILanguage? = nil,
         preference: UILanguagePreference = .load(),
-        preferredLocalizations: [String] = Bundle.main.preferredLocalizations
+        preferredLocalizations: [String] = Bundle.main.preferredLocalizations,
+        available: [UILanguage] = UILanguage.available
     ) -> L10n {
         if let override {
             return L10n(language: override)
         }
-        if let explicit = preference.explicitLanguage {
+        if let explicit = preference.explicitLanguage, available.contains(explicit) {
             return L10n(language: explicit)
         }
         for loc in preferredLocalizations {
-            if let matched = UILanguage.parse(loc) {
+            if let matched = UILanguage.parse(loc, available: available) {
                 return L10n(language: matched)
-            }
-            if loc.lowercased().hasPrefix("zh-hans") {
-                return .chinese
-            }
-            if loc.lowercased().hasPrefix("en") {
-                return .english
             }
         }
         return .english
@@ -94,7 +90,7 @@ public struct L10n: Sendable, Equatable {
     public func joinList(_ items: [String]) -> String {
         let formatter = ListFormatter()
         formatter.locale = language.locale
-        return formatter.string(from: items) ?? items.joined(separator: language == .simplifiedChinese ? "、" : ", ")
+        return formatter.string(from: items) ?? items.joined(separator: ", ")
     }
 }
 

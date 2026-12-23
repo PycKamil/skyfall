@@ -459,8 +459,9 @@ private struct SettingsPane: View {
                 }
             )) {
                 Text(l10n.string("language.system", table: .settings)).tag(UILanguagePreference.system)
-                Text(l10n.string("language.zhHans", table: .settings)).tag(UILanguagePreference.simplifiedChinese)
-                Text(l10n.string("language.english", table: .settings)).tag(UILanguagePreference.english)
+                ForEach(UILanguage.available, id: \.self) { language in
+                    Text(language.nativeName).tag(UILanguagePreference.language(language))
+                }
             }
             .pickerStyle(.menu)
             if languagePreference != launchPreference

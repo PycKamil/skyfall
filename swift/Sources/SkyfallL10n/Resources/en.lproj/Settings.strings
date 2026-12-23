@@ -39,12 +39,10 @@
 "duration.milliseconds" = "%.0f ms";
 "duration.seconds" = "%.1f s";
 "history.title" = "History";
-"language.english" = "English";
 "language.notice" = "Relaunch Skyfall to apply the language change.";
 "language.relaunch" = "Relaunch";
 "language.system" = "Follow System";
 "language.title" = "Interface Language";
-"language.zhHans" = "简体中文";
 "models.accept" = "I accept the %@ license";
 "models.cancel.label" = "Cancel the %@ download";
 "models.checking" = "Checking %@";

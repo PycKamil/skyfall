@@ -132,6 +132,16 @@ for lproj in "$root/config/Localization/"*.lproj; do
 	cp -R "$lproj" "$app/Contents/Resources/"
 done
 
+# Discover shipped localizations from SkyfallL10n resources (English first).
+bundle_localizations=$'\t\t<string>en</string>\n'
+for lproj in "$root/swift/Sources/SkyfallL10n/Resources/"*.lproj; do
+	[[ -d "$lproj" ]] || continue
+	lang="$(basename "$lproj" .lproj)"
+	[[ "$lang" == "en" ]] && continue
+	bundle_localizations+=$'\t\t<string>'"$lang"$'</string>\n'
+done
+bundle_localizations="${bundle_localizations%$'\n'}"
+
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
@@ -142,8 +152,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 	<string>en</string>
 	<key>CFBundleLocalizations</key>
 	<array>
-		<string>en</string>
-		<string>zh-Hans</string>
+$bundle_localizations
 	</array>
 	<key>CFBundleName</key>
 	<string>Skyfall</string>

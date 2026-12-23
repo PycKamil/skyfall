@@ -75,8 +75,9 @@ while index < arguments.count {
         }
     case "--snapshot-language":
         index += 1
-        guard index < arguments.count, let language = UILanguage(rawValue: arguments[index]) else {
-            let message = l10n.string("snapshot.languageUsage", table: .app)
+        guard index < arguments.count, let language = UILanguage.parse(arguments[index]) else {
+            let list = UILanguage.available.map(\.rawValue).joined(separator: ", ")
+            let message = l10n.format("snapshot.languageUsage", table: .app, list)
             FileHandle.standardError.write(Data("\(message)\n".utf8))
             exit(2)
         }

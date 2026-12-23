@@ -48,7 +48,7 @@
 "snapshot.wroteSize" = "wrote %@ (%@×%@)";
 "sample.finder" = "Finder";
 "sample.pizza" = "pizza";
-"snapshot.languageUsage" = "--snapshot-language requires en or zh-Hans";
+"snapshot.languageUsage" = "--snapshot-language requires one of: %@";
 "snapshot.failed" = "snapshots failed: %@";
 "sample.request" = "Put the Q3 receipts in a folder named Finance";
 "sample.desktop" = "Desktop";

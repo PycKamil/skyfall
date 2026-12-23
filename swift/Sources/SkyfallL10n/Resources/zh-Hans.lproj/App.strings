@@ -48,7 +48,7 @@
 "snapshot.wroteSize" = "已写入 %@（%@×%@）";
 "sample.finder" = "访达";
 "sample.pizza" = "披萨";
-"snapshot.languageUsage" = "--snapshot-language 的参数必须为 en 或 zh-Hans";
+"snapshot.languageUsage" = "--snapshot-language 的参数必须为以下之一：%@";
 "snapshot.failed" = "生成快照失败，%@";
 "sample.request" = "把第三季度的收据放进名为 Finance 的文件夹";
 "sample.desktop" = "桌面";

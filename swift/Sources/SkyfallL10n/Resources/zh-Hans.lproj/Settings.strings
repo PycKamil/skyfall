@@ -39,12 +39,10 @@
 "duration.milliseconds" = "%.0f 毫秒";
 "duration.seconds" = "%.1f 秒";
 "history.title" = "历史记录";
-"language.english" = "English";
 "language.notice" = "重新启动 Skyfall 以应用语言更改。";
 "language.relaunch" = "立即重启";
 "language.system" = "跟随系统";
 "language.title" = "界面语言";
-"language.zhHans" = "简体中文";
 "models.accept" = "我接受 %@ 许可协议";
 "models.cancel.label" = "取消下载 %@";
 "models.checking" = "正在检查 %@";
