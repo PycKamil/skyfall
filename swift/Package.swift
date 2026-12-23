@@ -1,10 +1,10 @@
-// swift-tools-version: 6.4
+// swift-tools-version: 6.2
 import PackageDescription
 
 let package = Package(
     name: "skyfall",
     defaultLocalization: "en",
-    platforms: [.macOS(.v27)],
+    platforms: [.macOS(.v26)],
     products: [
         .executable(name: "skyfall", targets: ["skyfall"]),
         .library(name: "SkyfallVoice", targets: ["SkyfallVoice"]),
@@ -69,7 +69,7 @@ let package = Package(
         // permissions, prepare step).
         .target(
             name: "SkyfallOnboarding",
-            dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallL10n", "SkyfallVoice"],
+            dependencies: ["SkyfallCore", "SkyfallLiteRT", "SkyfallSession", "SkyfallL10n", "SkyfallVoice"],
             resources: [.copy("Resources/app_icon_mark.png")]
         ),
         // Round 7: the session layer and the agent app.
