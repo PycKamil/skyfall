@@ -3455,38 +3455,32 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                         )
                     }
                 }
-                // Electron/Chromium controls often return `.success` from AXPress
-                // without firing web click handlers. When AXPress produced zero
-                // AX notifications and no visible screen change, fall back once to
-                // a real mouse CGEvent click (skipping confirmed irreversible steps).
-                if result.usedAXPress, ackMs == nil, changed == false, confirmed == nil {
-                    let fallbackBefore = probe.notificationCount
-                    let fallbackPostedAt = LiveClock.nowMs()
-                    let fallback = await performMouseClickFallback(
-                        action, active: active, generation: generation
-                    )
-                    if fallback.interrupted {
-                        let after = active.withLock {
-                            (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
-                        }
-                        let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
-                        logLiveAction(action, active: active, appName: expectedName, result: status, confirmed: confirmed)
-                        if after.generation != generation { return .superseded }
-                        if after.cancelled { return .stopped }
-                        if after.paused { return .paused }
-                        return .superseded
-                    }
-                    if fallback.ok {
-                        let fallbackSettle = await waitForSettle(
-                            active, generation: generation, probe: probe,
-                            notificationsBefore: fallbackBefore, postedAt: fallbackPostedAt,
-                            betweenKeys: false, pagePid: pagePid
+                // Electron/Chromium controls and web views often return `.success`
+                // from AXPress without firing web click handlers. When AXPress
+                // produced zero AX notifications and no visible screen change on
+                // a safe, non-risky walked click, re-verify the screen and fall
+                // back once to a real mouse CGEvent click.
+                var fallbackRefusal: String?
+                if result.usedAXPress,
+                   ackMs == nil,
+                   changed == false,
+                   !irreversible,
+                   !prefConfirm,
+                   confirmed == nil,
+                   doubt == nil,
+                   shouldRetrySilentAXPress(action, pid: expectedPid)
+                {
+                    var verifiedAction: PlannedAction?
+                    do {
+                        let verified = try await verifyLiveAction(
+                            action, active: active, expectedName: expectedName,
+                            expectedPid: expectedPid, generation: generation,
+                            waitMs: 0
                         )
-                        switch fallbackSettle {
-                        case .interrupted(let retryAckMs):
-                            if let retryAckMs {
-                                withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
-                            }
+                        verifiedAction = verified.action
+                    } catch let error as LiveVerifyError {
+                        switch error {
+                        case .interrupted:
                             let after = active.withLock {
                                 (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
                             }
@@ -3496,22 +3490,78 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                             if after.cancelled { return .stopped }
                             if after.paused { return .paused }
                             return .superseded
-                        case .settled(let retryAckMs, _):
-                            if let retryAckMs {
-                                withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
-                                changed = true
-                            } else {
-                                changed = screenChanged(
-                                    since: treeBefore, expectedPid: expectedPid, moved: false
-                                )
+                        case .failed(let reason):
+                            fallbackRefusal = reason
+                        }
+                    } catch {
+                        fallbackRefusal = "could not read the current screen"
+                    }
+
+                    if let verifiedAction {
+                        action = verifiedAction
+                        let fallbackBefore = probe.notificationCount
+                        let fallbackPostedAt = LiveClock.nowMs()
+                        let fallback = await performMouseClickFallback(
+                            verifiedAction, active: active,
+                            expectedName: expectedName, expectedPid: expectedPid,
+                            generation: generation
+                        )
+                        if fallback.interrupted {
+                            let after = active.withLock {
+                                (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
                             }
+                            let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
+                            logLiveAction(verifiedAction, active: active, appName: expectedName, result: status, confirmed: confirmed)
+                            if after.generation != generation { return .superseded }
+                            if after.cancelled { return .stopped }
+                            if after.paused { return .paused }
+                            return .superseded
+                        }
+                        if fallback.ok {
+                            let fallbackSettle = await waitForSettle(
+                                active, generation: generation, probe: probe,
+                                notificationsBefore: fallbackBefore, postedAt: fallbackPostedAt,
+                                betweenKeys: false, pagePid: pagePid
+                            )
+                            switch fallbackSettle {
+                            case .interrupted(let retryAckMs):
+                                if let retryAckMs {
+                                    withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
+                                }
+                                let after = active.withLock {
+                                    (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
+                                }
+                                let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
+                                logLiveAction(verifiedAction, active: active, appName: expectedName, result: status, confirmed: confirmed)
+                                if after.generation != generation { return .superseded }
+                                if after.cancelled { return .stopped }
+                                if after.paused { return .paused }
+                                return .superseded
+                            case .settled(let retryAckMs, _):
+                                if let retryAckMs {
+                                    withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
+                                    changed = true
+                                } else {
+                                    changed = screenChanged(
+                                        since: treeBefore, expectedPid: expectedPid, moved: false
+                                    )
+                                }
+                            }
+                        } else {
+                            fallbackRefusal = fallback.message
                         }
                     }
                 }
                 active.withLock { $0.lastStepChanged = changed }
+                let logResult: String
+                if let fallbackRefusal {
+                    logResult = "done (no visible change; fallback refused: \(fallbackRefusal))"
+                } else {
+                    logResult = changed == false ? "done (no visible change)" : "done"
+                }
                 logLiveAction(
                     action, active: active, appName: expectedName,
-                    result: changed == false ? "done (no visible change)" : "done", confirmed: confirmed
+                    result: logResult, confirmed: confirmed
                 )
             }
         }
@@ -3669,7 +3719,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// `targetWaitMs` to appear; a target that merely moved is followed.
     private func verifyLiveAction(
         _ action: PlannedAction, active: ActiveRequest,
-        expectedName: String, expectedPid: Int32, generation: Int
+        expectedName: String, expectedPid: Int32, generation: Int,
+        waitMs: Double? = nil
     ) async throws -> (action: PlannedAction, tree: [Element]?) {
         func checkInterrupted() throws {
             let state = active.withLock {
@@ -3688,7 +3739,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         default:
             break
         }
-        let deadline = LiveClock.nowMs() + targetWaitMs
+        let deadline = LiveClock.nowMs() + (waitMs ?? targetWaitMs)
         while true {
             let failure: String
             if !liveFrontAppMatches(expectedName: expectedName, expectedPid: expectedPid) {
@@ -3786,18 +3837,41 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return result
     }
 
+    /// Whether a silent `AXPress` (`.success` with no AX notification and no
+    /// visible tree change) should be followed by a `CGEvent` mouse click.
+    ///
+    /// Restricted to walked `.click` targets in Chromium/Electron apps or
+    /// inside an `AXWebArea`, so native controls whose side effects are
+    /// invisible to `treeFingerprint` (such as play/pause or "+1") are not
+    /// pressed twice.
+    private func shouldRetrySilentAXPress(_ action: PlannedAction, pid: Int32) -> Bool {
+        guard case .click(let element, _, _) = action, element.menu == nil else { return false }
+        if SkyfallCore.isInWebArea(element) { return true }
+        if let bundleId = bundleIdentifier(pid: pid),
+           WebAccessibility.isChromiumOrElectron(bundleId: bundleId) {
+            return true
+        }
+        let live = screenProbeOverride == nil && pid > 0
+        return live && WebAccessibility.isChromiumOrElectron(pid: pid_t(pid))
+    }
+
     /// Fallback mouse `CGEvent` click when `AXPress` returned `.success` but
     /// produced no AX notification and no visible tree change.
     private func performMouseClickFallback(
-        _ action: PlannedAction, active: ActiveRequest, generation: Int
+        _ action: PlannedAction, active: ActiveRequest,
+        expectedName: String, expectedPid: Int32, generation: Int
     ) async -> LivePostResult {
-        let result = await performMouseClickFallbackStep(action, active: active, generation: generation)
+        let result = await performMouseClickFallbackStep(
+            action, active: active,
+            expectedName: expectedName, expectedPid: expectedPid, generation: generation
+        )
         await returnMouse(active)
         return result
     }
 
     private func performMouseClickFallbackStep(
-        _ action: PlannedAction, active: ActiveRequest, generation: Int
+        _ action: PlannedAction, active: ActiveRequest,
+        expectedName: String, expectedPid: Int32, generation: Int
     ) async -> LivePostResult {
         let input = liveInput()
         let goesOn = {
@@ -3805,25 +3879,25 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 !$0.cancelled.isSet && !$0.paused && $0.executionGeneration == generation
             }
         }
-        let pid = active.withLock { $0.expectedPid }
-        let liveAX = screenProbeOverride == nil && pid > 0
-        let point: CGPoint
-        let targetElement: Element?
-        switch action {
-        case .click(let element, let x, let y) where element.menu == nil:
-            point = CGPoint(x: x, y: y)
-            targetElement = element
-        case .clickPoint(let x, let y, _):
-            point = CGPoint(x: x, y: y)
-            targetElement = nil
-        default:
+        let liveAX = screenProbeOverride == nil && expectedPid > 0
+        if let refusal = protectedInputRefusal(action, pid: expectedPid) {
+            return LivePostResult(ok: false, message: refusal)
+        }
+        guard case .click(let element, let x, let y) = action, element.menu == nil else {
             return LivePostResult(ok: false, message: "not clickable")
         }
+        let point = CGPoint(x: x, y: y)
         guard await borrowMouse(active, while: goesOn) else { return .interrupted }
-        if active.agent != nil, liveAX, let targetElement, !AXActions.isInView(targetElement, pid: pid_t(pid)) {
+        if !liveFrontAppMatches(expectedName: expectedName, expectedPid: expectedPid) {
+            return LivePostResult(ok: false, message: "the front app changed")
+        }
+        if let refusal = protectedInputRefusal(action, pid: expectedPid) {
+            return LivePostResult(ok: false, message: refusal)
+        }
+        if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(expectedPid)) {
             return Self.outOfView
         }
-        if let refusal = coveredRefusal(point, pid: pid, element: targetElement) { return refusal }
+        if let refusal = coveredRefusal(point, pid: expectedPid, element: element) { return refusal }
         guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
         return LivePostResult(ok: true, message: "clicked")
     }
@@ -3882,13 +3956,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             clickFeedback?(point)
             if liveAX {
                 guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
-                switch AXActions.pressOutcome(at: point, pid: pid_t(pid), label: target) {
-                case .pressed:
-                    return LivePostResult(ok: true, message: "pressed", usedAXPress: true)
-                case .timedOut:
+                if AXActions.press(at: point, pid: pid_t(pid), label: target) {
                     return LivePostResult(ok: true, message: "pressed")
-                case .unsupported:
-                    break
                 }
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }

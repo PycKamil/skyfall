@@ -94,6 +94,12 @@ func field(of element: Element) -> FocusedField {
     )
 }
 
+/// True when `element` lives inside an `AXWebArea` (a browser page or an
+/// embedded web view such as Electron or WKWebView).
+public func isInWebArea(_ element: Element) -> Bool {
+    element.ref.map { isInPage($0.element) } ?? false
+}
+
 /// True when a web area is among the elements around this one.
 private func isInPage(_ element: AXUIElement) -> Bool {
     var current = element
