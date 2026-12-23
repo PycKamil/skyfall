@@ -59,6 +59,88 @@ import Testing
         #expect(panels.barPanel.frame == unfolded)
     }
 
+    @Test func theBarFoldsWhileNothingGoesOn() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.awaitsPhrase(true))
+        snapshot.apply(.state(.listening))
+        snapshot.apply(.actingPolicy(.always))
+        func isExpanded(_ idle: IdleBar) -> Bool {
+            var bar = SkyfallBarView(snapshot: snapshot)
+            bar.idle = idle
+            bar.wakes = true
+            return bar.isExpanded
+        }
+        #expect(isExpanded(.open))
+        #expect(!isExpanded(.icon))
+        #expect(!isExpanded(.hidden))
+        // "Hey Skyfall", and then a pause.
+        snapshot.apply(.awaitsPhrase(false))
+        #expect(isExpanded(.icon))
+        snapshot.apply(.awaitsPhrase(true))
+        snapshot.apply(.requestStarted(id: "1", text: "Open Mail"))
+        #expect(isExpanded(.hidden))
+        snapshot.apply(.responseDone(.completed))
+        snapshot.responseDoneAt = Date(timeIntervalSinceNow: -60)
+        #expect(!isExpanded(.hidden))
+    }
+
+    @Test func aHiddenBarGoesAfterItHasFolded() async throws {
+        _ = NSApplication.shared
+        let panels = PanelController()
+        update(panels, listening: true)
+        panels.showBar()
+        update(panels, listening: false)
+        panels.hideBar()
+        #expect(panels.barPanel.isVisible)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while panels.barPanel.isVisible, .now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(!panels.barPanel.isVisible)
+        // Needed again while it folds: it stays.
+        update(panels, listening: true)
+        panels.showBar()
+        update(panels, listening: false)
+        panels.hideBar()
+        update(panels, listening: true)
+        panels.showBar()
+        try await Task.sleep(for: PanelController.foldTime + .milliseconds(300))
+        #expect(panels.barPanel.isVisible)
+        panels.hideBar()
+        #expect(!panels.barPanel.isVisible)
+    }
+
+    @Test func anIconAskedForWhileTheBarFoldsStays() async throws {
+        _ = NSApplication.shared
+        let panels = PanelController()
+        update(panels, listening: true)
+        panels.showBar()
+        update(panels, listening: false)
+        panels.hideBar()
+        panels.showBar(toFront: false)
+        try await Task.sleep(for: PanelController.foldTime + .milliseconds(300))
+        #expect(panels.barPanel.isVisible)
+        panels.hideBar()
+    }
+
+    @Test func theFoldedIconTellsWhetherTheMicrophoneIsOn() {
+        func label(muted: Bool, awaitsPhrase: Bool) -> String {
+            AppIconView(
+                actsEverywhere: false, level: 0, muted: muted, folded: true, awaitsPhrase: awaitsPhrase
+            ).accessibilityLabel
+        }
+        #expect(label(muted: true, awaitsPhrase: true) == "Skyfall, microphone muted")
+        #expect(label(muted: false, awaitsPhrase: true) == "Skyfall, waiting for “Hey Skyfall”")
+        #expect(label(muted: false, awaitsPhrase: false) == "Skyfall, microphone on")
+    }
+
+    @Test func theChoiceForTheIdleBarIsKept() {
+        let defaults = UserDefaults(suiteName: NSTemporaryDirectory() + "skyfall.idle.\(UUID().uuidString)")!
+        #expect(IdleBar.saved(in: defaults) == .icon)
+        IdleBar.hidden.save(in: defaults)
+        #expect(IdleBar.saved(in: defaults) == .hidden)
+    }
+
     /// Set SKYFALL_FOLD_FRAMES to a folder to look at the steps in between.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SKYFALL_FOLD_FRAMES"] != nil))
     func renderFrames() throws {

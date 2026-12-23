@@ -819,6 +819,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func setVoiceActivation(_ activation: VoiceActivation) {
         voiceSettings.activation = activation
         withLock { holdToTalkPressed = false }
+        send(.holdingToTalk(false))
         if activation == .holdToTalk {
             send(.statusText("Hold ⌥Space to talk"))
         }
@@ -886,6 +887,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return was != pressed
         }
         guard changed else { return }
+        send(.holdingToTalk(pressed))
         if pressed {
             send(.statusText("Listening…"))
             prefetchTree()
@@ -1259,10 +1261,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     return outcome == .reopen
                 }
                 if reopens { continue }
-                send(.error("microphone failed to start (\(error))"))
+                send(.voiceFailed("microphone failed to start (\(error))"))
                 send(.state(.micMuted))
                 return
             }
+            // Before "listening", or the bar takes the phrase for said and opens
+            // for a moment.
+            stayAwake(forMs: 0)
             // It took a moment, and `self.mic` was nil: turning the microphone
             // off or choosing another one had nothing to stop.
             let outcome = withLock { () -> MicChoice.Outcome in
@@ -1276,7 +1281,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 return outcome
             }
             switch outcome {
-            case .listen: return stayAwake(forMs: 0)
+            case .listen: return
             case .reopen: mic.stop()
             case .discard:
                 mic.stop()
@@ -1295,11 +1300,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.statusText(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.voiceStarting(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
         do {
             try await startVoiceSession()
         } catch {
-            send(.error(voiceLoadError(error)))
+            send(.voiceFailed(voiceLoadError(error)))
             return false
         }
         // Round 11, section D: listening has started - load the language

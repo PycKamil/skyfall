@@ -26,8 +26,10 @@ struct AppIconView: View {
     let level: Double
     let muted: Bool
     var working: Bool = false
-    /// The bar is folded: the mark stands still, in full color.
+    /// The bar is folded: while Skyfall waits for "Hey Skyfall" the mark
+    /// stands still, in full color.
     var folded: Bool = false
+    var awaitsPhrase = false
     var side: CGFloat = BarMorph.markSide
 
     var body: some View {
@@ -49,15 +51,19 @@ struct AppIconView: View {
     }
 
     private var activity: SkyfallMarkView.Activity {
-        if folded { return .idle }
         if working { return .working }
-        return muted ? .muted : .listening
+        if muted { return .muted }
+        return folded && awaitsPhrase ? .idle : .listening
     }
 
-    private var accessibilityLabel: String {
+    var accessibilityLabel: String {
         var label = l10n.string("appName", table: .common)
         if actsEverywhere { label += l10n.string("icon.allApps", table: .session) }
-        if muted, !folded { label += l10n.string("icon.muted", table: .session) }
+        if muted {
+            label += l10n.string("icon.muted", table: .session)
+        } else if folded {
+            label += l10n.string(awaitsPhrase ? "icon.waiting" : "icon.listening", table: .session)
+        }
         return label
     }
 }
@@ -98,12 +104,23 @@ public struct SkyfallBarView: View {
         self.onToggleMic = onToggleMic
     }
 
+    /// What the person wants to see while nothing goes on.
+    var idle = IdleBar.open
+    /// Skyfall waits for "Hey Skyfall".
+    var wakes = false
+
+    /// Something goes on: a request, typing, speech.
+    var isBusy: Bool {
+        typing || snapshot.isActive() || snapshot.isAttending(wakes: wakes)
+    }
+
     /// The bar has something to show; otherwise it folds to the orb.
     var isExpanded: Bool {
+        if isBusy { return true }
+        guard idle == .open else { return false }
         // On but not listening yet: starting. Folding for that moment would
         // only flicker.
-        typing || snapshot.isActive() || snapshot.state == .listening || snapshot.micEnabled
-            || snapshot.policy.actsEverywhere
+        return snapshot.state == .listening || snapshot.micEnabled || snapshot.policy.actsEverywhere
     }
 
     public var body: some View {
@@ -125,14 +142,20 @@ public struct SkyfallBarView: View {
             muted: !snapshot.micEnabled,
             working: snapshot.state == .acting || snapshot.state == .stopping,
             folded: folded,
+            awaitsPhrase: snapshot.awaitsPhrase,
             side: side
         )
         // The folded bar opens on the first click; waiting for a second one
         // would make it feel slow.
         .onTapGesture(count: folded ? 1 : 2, perform: folded ? onType : onResetPosition)
-        .help(l10n.string(folded ? "bar.type" : "bar.drag", table: .session))
+        .help(l10n.string(folded ? foldedHelp : "bar.drag", table: .session))
         .accessibilityAddTraits(folded ? .isButton : [])
         .accessibilityAction { if folded { onType() } }
+    }
+
+    private var foldedHelp: String {
+        guard snapshot.micEnabled else { return "bar.type.muted" }
+        return snapshot.awaitsPhrase ? "bar.type.waiting" : "bar.type.listening"
     }
 
     /// The microphone is off and no request is running.

@@ -162,6 +162,8 @@ final class PanelController {
     private var barExpanded = false
     /// Folding: the panel keeps the bar's size until the orb is all that is left.
     private var foldTask: Task<Void, Never>?
+    /// The orb goes too, once the bar has folded.
+    private var hidesFolded = false
     static let foldTime: Duration = .milliseconds(600)
     private let cardHost: EventForwardingHostingView<PanelRoot<LiveCardView>>
     /// Never shown: measures the card as it will be.
@@ -300,6 +302,7 @@ final class PanelController {
                 guard !Task.isCancelled, let self else { return }
                 self.foldTask = nil
                 self.relayout()
+                if self.hidesFolded { self.barPanel.orderOut(nil) }
             }
         } else if foldTask == nil {
             self.bar = bar
@@ -531,8 +534,17 @@ final class PanelController {
         return NSPoint(x: proposedBarOrigin.x + dx, y: proposedBarOrigin.y + dy)
     }
 
-    func showBar() { barPanel.orderFrontRegardless() }
-    func hideBar() { barPanel.orderOut(nil) }
+    /// `toFront`: also when it is on screen already.
+    func showBar(toFront: Bool = true) {
+        hidesFolded = false
+        if toFront || !barPanel.isVisible { barPanel.orderFrontRegardless() }
+    }
+
+    /// Now, or as soon as it has folded.
+    func hideBar() {
+        hidesFolded = true
+        if foldTask == nil { barPanel.orderOut(nil) }
+    }
 
     /// The card comes out of the bar.
     func showCard() {
@@ -618,6 +630,11 @@ struct TypingMode {
     /// The person asked for the field whatever else goes on: it also takes the
     /// place of a running request's status, and that request waits.
     var overRequest = false
+    /// The microphone was on when the person clicked the folded bar: it goes on
+    /// again when they are done.
+    var restoresMic = false
+    /// A request was typed since then.
+    var submitted = false
     /// Handed over; the session has not reported the request yet.
     var sent = false
 
@@ -626,6 +643,16 @@ struct TypingMode {
     mutating func requestDidNotStart() {
         sent = false
         asked = true
+        submitted = false
+    }
+
+    /// The typed request is over: the microphone goes on again, if the click on
+    /// the folded bar turned it off. A question may still get a typed answer
+    /// while it shows, and the person may be typing the next request.
+    func givesMicBack(_ snapshot: SessionSnapshot, fieldIsEmpty: Bool) -> Bool {
+        guard restoresMic, submitted, !sent, !asked, !overRequest, fieldIsEmpty, snapshot.response != nil
+        else { return false }
+        return snapshot.proposedAction?.kind != .ask || !snapshot.isActive()
     }
 
     /// The status line makes room for the field. A running request keeps it,
@@ -1089,7 +1116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let real = self?.driver as? RealSession { real.threshold = value }
         }
         // The keyboard stays in Settings.
-        settings.onMicToggle = { [weak self] value in self?.setMicEnabled(value, focusField: false) }
+        settings.onMicToggle = { [weak self] value in self?.setMicEnabled(value, fromBar: false) }
         settings.onConfirmationPreferencesChange = { [weak self] confirmApps, confirmRoutine in
             guard let real = self?.driver as? RealSession else { return }
             real.confirmAppLaunches = confirmApps
@@ -1120,6 +1147,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             (self?.driver as? RealSession)?.setVoiceActivation(activation)
             // Hands-free would hear the room while a request is typed.
             if activation != .holdToTalk, self?.typing.isOn == true { self?.muteForTyping() }
+        }
+        settings.onIdleBarChange = { [weak self] in
+            guard let self else { return }
+            self.showsIdleBar = nil
+            self.renderPanels(snapshot: self.store.snapshot)
         }
         settings.onTypeShortcutChange = { [weak self] _ in self?.installTypeShortcut() }
         settings.onVoiceEngineChange = { [weak self] _ in
@@ -1198,7 +1230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] snapshot in self?.renderPanels(snapshot: snapshot) }
             .store(in: &subscriptions)
 
-        panels.showBar()
+        renderPanels(snapshot: store.snapshot)
 
         if focusTest {
             let runner = FocusTest(delegate: self)
@@ -1327,7 +1359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.voiceHealth.process(
                         event, snapshot: &self.store.snapshot,
                         modelsRoot: SkyfallCore.modelRoot(),
-                        engine: self.settings.voiceEngine
+                        engine: self.settings.voiceEngine,
+                        holdToTalk: self.settings.holdToTalk
                     )
                 }
                 if self?.logEvents == true {
@@ -1484,6 +1517,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Panels
 
     private func renderPanels(snapshot: SessionSnapshot) {
+        if typing.givesMicBack(snapshot, fieldIsEmpty: field.field.stringValue.isEmpty) {
+            // Renders too.
+            endTyping()
+            return
+        }
         var bar = SkyfallBarView(
             snapshot: snapshot,
             onReveal: { [weak self] in self?.revealTarget() },
@@ -1493,7 +1531,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onToggleMic: { [weak self] in self?.toggleMute() }
         )
         bar.typing = typing.takesStatusLine(snapshot)
-        bar.onType = { [weak self] in self?.beginTyping() }
+        bar.onType = { [weak self] in self?.typeFromBar() }
+        bar.idle = settings.idleBar
+        bar.wakes = settings.activation == .wakePhrase
         let unfolding = !panels.isBarUnfolded
         var card = SkyfallCardView(
             snapshot: snapshot,
@@ -1520,8 +1560,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bar: bar, card: card, pointer: pointer,
             targetPid: snapshot.target?.pid ?? 0, hasPointer: hasPointer
         )
-        if bar.isExpanded {
-            panels.showBar()
+        if bar.isBusy || (showsIdleBar ?? (settings.idleBar != .hidden)) {
+            // The orb is not brought in front of other panels again and again.
+            panels.showBar(toFront: bar.isExpanded)
+        } else {
+            panels.hideBar()
         }
         if bar.typing, !typing.sent {
             field.show(over: panels, unfolding: unfolding)
@@ -1540,12 +1583,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 panels.hidePointer()
             }
-            startTick()
         } else {
             panels.hideCard()
             panels.hidePointer()
-            stopTick()
         }
+        // Also for what the bar shows for a while only: with the microphone
+        // off no other update would fold it.
+        if snapshot.isActive() || snapshot.isAttending(wakes: bar.wakes) { startTick() } else { stopTick() }
         // Menu state follows the snapshot.
         updateMenuState(snapshot: snapshot)
 
@@ -1695,7 +1739,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         add(l10n.string("menu.toggleBar", table: .app), #selector(toggleBar))
         resetMenuItem = add(l10n.string("menu.reset", table: .app), #selector(resetHUDPosition))
-        muteMenuItem = add(l10n.string("mute", table: .common), #selector(toggleMute))
+        muteMenuItem = add(l10n.string("mute", table: .common), #selector(toggleMuteFromMenu))
         menu.addItem(.separator())
         for policy in ActingPolicy.allCases {
             let choice = policyMenu.addItem(
@@ -1750,13 +1794,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resetMenuItem?.isEnabled = panels.hasCustomHUDPosition
     }
 
+    /// The last choice of "Show/Hide bar"; nil follows the settings.
+    private var showsIdleBar: Bool?
+
     @objc private func toggleBar() {
-        if panels.barPanel.isVisible {
+        // Kept: the next update, 30 times a second while Skyfall listens,
+        // would bring it back.
+        showsIdleBar = !panels.barPanel.isVisible
+        if showsIdleBar == false {
             endTyping()
-            panels.hideBar()
+            // Last: that may turn the microphone on again.
+            store.snapshot.dismissNotices()
         } else {
-            panels.showBar()
+            store.snapshot.noticesHidden = false
         }
+        renderPanels(snapshot: store.snapshot)
     }
 
     @objc private func resetHUDPosition() {
@@ -1764,7 +1816,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateMenuState(snapshot: store.snapshot)
     }
 
-    @objc func toggleMute() {
+    @objc private func toggleMuteFromMenu() {
+        setMicEnabled(!store.snapshot.micEnabled, fromBar: false)
+    }
+
+    func toggleMute() {
         setMicEnabled(!store.snapshot.micEnabled)
     }
 
@@ -1869,11 +1925,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The person's own choice, so the next start keeps it.
-    private func setMicEnabled(_ enabled: Bool, focusField: Bool = true) {
+    /// The button on the bar offers to type instead. Elsewhere that would open a
+    /// bar that is to keep out of the way.
+    private func setMicEnabled(_ enabled: Bool, fromBar: Bool = true) {
         if !demo, !focusTest { VoiceSettings().voiceInput = enabled }
         guard enabled else {
-            beginTyping(focus: focusField)
-            // Asked for, so also when talking needs a key.
+            if fromBar || settings.idleBar == .open { beginTyping(focus: fromBar) }
+            // Asked for, so also when talking needs a key, and it stays off.
+            typing.restoresMic = false
             muteForTyping()
             return
         }
@@ -1883,7 +1942,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // setMicEnabled updates its own snapshot but events don't carry
         // micEnabled, so the store would otherwise stay stale.
         var snapshot = store.snapshot
-        snapshot.micEnabled = enabled
+        snapshot.turnMicrophoneOn()
         store.snapshot = snapshot
         updateMenuState(snapshot: snapshot)
         if let session {
@@ -1938,6 +1997,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if focus { field.focus() }
     }
 
+    /// A click on the folded bar, or beside the field. The bar folds with the
+    /// microphone on too, and a look at it must not turn that off for good.
+    private func typeFromBar() {
+        if !typing.isOn, store.snapshot.micEnabled, !settings.holdToTalk { typing.restoresMic = true }
+        beginTyping()
+    }
+
     private func muteForTyping() {
         settings.micEnabled = false
         store.snapshot.micEnabled = false
@@ -1951,6 +2017,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func submitTyped(_ text: String) {
         typing.sent = true
+        typing.submitted = true
         typing.asked = false
         typing.overRequest = false
         if submitRequest(text) {
@@ -1966,9 +2033,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Esc: the bar folds. The microphone stays off.
+    /// Esc: the bar folds. The microphone stays off, unless a click on the
+    /// folded bar turned it off.
     private func endTyping() {
+        let restoresMic = typing.restoresMic
         typing = TypingMode()
+        store.snapshot.dismissVoiceError()
+        if restoresMic { setMicEnabled(true) }
         renderPanels(snapshot: store.snapshot)
     }
 

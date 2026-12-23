@@ -90,6 +90,14 @@
 "remove.label" = "Remove %@";
 "retry" = "Try Again";
 "separator" = " · ";
+"idleBar.title" = "Bar";
+"idleBar.when" = "When nothing is going on";
+"idleBar.icon" = "Small icon";
+"idleBar.hidden" = "Hidden";
+"idleBar.open" = "Whole bar";
+"idleBar.icon.detail" = "The bar opens when you speak or type.";
+"idleBar.hidden.detail" = "The bar appears when you speak or type.";
+"idleBar.open.detail" = "Open while Skyfall listens or may use all apps.";
 "shortcuts.cancel" = "Cancel request";
 "shortcuts.cancel.keys" = "Esc Esc (twice within 600 ms)";
 "shortcuts.detail" = "Works in every app. Other apps do not get this shortcut while Skyfall runs.";
