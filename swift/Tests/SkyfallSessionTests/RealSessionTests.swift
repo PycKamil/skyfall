@@ -154,6 +154,32 @@ final class FakeModel: Model, @unchecked Sendable {
         }
     }
 
+    @Test("Turning faster answers off and on again keeps the session and its answers",
+          .enabled(if: ProcessInfo.processInfo.environment["SKYFALL_REAL_MODEL"] == "1"))
+    func fasterAnswersToggle() async throws {
+        let driver = RealSession(
+            micEnabled: false, modelsRoot: repoRoot.appendingPathComponent("models"),
+            actionLog: ActionLog(directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent("skyfall-session-log-\(UUID().uuidString)"))
+        )
+        driver.treeFileOverride = repoRoot.appendingPathComponent("bench/everyday/safari_tree.txt")
+        let collector = startCollecting(SkyfallSession(driver: driver))
+        defer { UserDefaults.standard.removeObject(forKey: "skyfall.fasterAnswers") }
+        var answers: [String] = []
+        for faster in [true, false, true] {
+            ModelSettings().fasterAnswers = faster
+            driver.reloadModel()
+            let before = collector.all.count
+            driver.submitRequest("What is this page about?", previewOnly: true)
+            try await collector.waitUntil(timeout: 90) { Array($0.dropFirst(before)).lastResponse() != nil }
+            let events = Array(collector.all.dropFirst(before))
+            #expect(events.lastResponse() == .completed)
+            answers += events.compactMap { if case .proposedAction(let action) = $0 { action.text } else { nil } }.suffix(1)
+        }
+        await driver.finishWarming()
+        #expect(answers.count == 3 && Set(answers).count == 1, "\(answers)")
+    }
+
     // MARK: Stages
 
     @Test("Rule stage: 'Reload this page' hits the fixture tree without a model")

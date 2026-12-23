@@ -106,7 +106,7 @@ public final class Engine {
     /// The cache directory is a stable per-model `litert-cache/` next to the
     /// model file: without it the runtime compiles the decode graph into a
     /// fresh `$TMPDIR/litert_coreai_*` folder per process.
-    public init(model: String, dispatchDir: String, libPath: String) throws {
+    public init(model: String, dispatchDir: String, libPath: String, speculativeDecoding: Bool = true) throws {
         let lib = try LitertLib.open(path: libPath)
         self.lib = lib
 
@@ -145,7 +145,7 @@ public final class Engine {
         }
         try Engine.check(lib.engineSettingsSetMaxNumTokens(settings!, 4096), lib,
                          "litert_lm_engine_settings_set_max_num_tokens")
-        try Engine.setSpeculativeDecoding(settings!, lib)
+        if speculativeDecoding { try Engine.turnOnSpeculativeDecoding(settings!, lib) }
         var created: UnsafeMutableRawPointer?
         try Engine.check(lib.engineCreate(settings!, &created), lib, "litert_lm_engine_create")
         engine = created!
@@ -154,7 +154,7 @@ public final class Engine {
     /// Let the small drafter in the model file guess the next tokens, which the
     /// model then checks together. Its own choice still counts, so this makes
     /// longer texts faster; scoring decodes nothing.
-    private static func setSpeculativeDecoding(_ settings: UnsafeMutableRawPointer, _ lib: LitertLib) throws {
+    private static func turnOnSpeculativeDecoding(_ settings: UnsafeMutableRawPointer, _ lib: LitertLib) throws {
         var config: UnsafeMutableRawPointer?
         try check(
             lib.speculativeDecodingConfigCreate(&config), lib, "litert_lm_speculative_decoding_config_create"

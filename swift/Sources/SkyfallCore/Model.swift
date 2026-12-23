@@ -587,9 +587,10 @@ private struct InferencePaths {
     var model: URL
     var libPath: URL
     var dispatchDir: URL
+    var speculativeDecoding: Bool
 }
 
-private func inferenceLoop(model: URL, libPath: URL, dispatchDir: URL, requests: Mailbox<ModelRequest>, responses: Mailbox<ModelResponse>, done: DispatchSemaphore) {
+private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest>, responses: Mailbox<ModelResponse>, done: DispatchSemaphore) {
     var engine: Engine?
     var base: Session?
     var baseKey: String?
@@ -617,9 +618,10 @@ private func inferenceLoop(model: URL, libPath: URL, dispatchDir: URL, requests:
                 let started = DispatchTime.now()
                 do {
                     let loaded = try Engine(
-                        model: model.path,
-                        dispatchDir: dispatchDir.path,
-                        libPath: libPath.path
+                        model: paths.model.path,
+                        dispatchDir: paths.dispatchDir.path,
+                        libPath: paths.libPath.path,
+                        speculativeDecoding: paths.speculativeDecoding
                     )
                     let loadMs = elapsedMs(started)
                     engine = loaded
@@ -1092,7 +1094,10 @@ public final class FfiModel: Model {
         callCountValue += 1
     }
 
-    public init(model: URL, libOverride: URL?, dispatchOverride: URL?) throws {
+    public init(
+        model: URL, libOverride: URL?, dispatchOverride: URL?,
+        speculativeDecoding: Bool = ModelSettings().fasterAnswers
+    ) throws {
         guard FileManager.default.fileExists(atPath: model.path) else {
             throw SkyfallError("model not found: \(model.path) (pass --model)")
         }
@@ -1106,9 +1111,11 @@ public final class FfiModel: Model {
         self.responses = responses
         self.done = done
 
-        let paths = InferencePaths(model: model, libPath: libPath, dispatchDir: dispatchDir)
+        let paths = InferencePaths(
+            model: model, libPath: libPath, dispatchDir: dispatchDir, speculativeDecoding: speculativeDecoding
+        )
         thread = Thread {
-            inferenceLoop(model: paths.model, libPath: paths.libPath, dispatchDir: paths.dispatchDir, requests: requests, responses: responses, done: done)
+            inferenceLoop(paths: paths, requests: requests, responses: responses, done: done)
         }
         thread.name = "skyfall-ffi"
         registerInterrupt()

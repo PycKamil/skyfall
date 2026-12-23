@@ -4374,6 +4374,26 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
+    /// Replace the model after a change in `ModelSettings`. A request that is
+    /// running keeps the model it has.
+    public func reloadModel() {
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self, await dropWarmedModel() else { return }
+            warmModel()
+        }
+    }
+
+    /// Free the model before the next one loads. Outside the lock, because it
+    /// waits for the inference thread. False when there was none.
+    private func dropWarmedModel() async -> Bool {
+        _ = await warmedModelOrWaiting()
+        let old = withLock { () -> (any Model)? in
+            defer { warmedModel = nil }
+            return warmedModel
+        }
+        return old != nil
+    }
+
     /// The warm-loaded model, waiting while the load is still in flight.
     /// `nil` when no warm load was started or it failed: the cascade then
     /// spawns its own and reports the error as it always did.

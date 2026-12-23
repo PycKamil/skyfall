@@ -5,6 +5,7 @@
 - **Faster answers:** written answers take about a third less time, and finding a button
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
   model file guesses the next words and the model checks them, so the text stays the same.
+  Settings › Models turns it off.
 
 ## 0.3.0 — 2026-12-23
 
