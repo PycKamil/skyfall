@@ -1299,7 +1299,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.statusText(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.voiceStarting(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
         do {
             try await startVoiceSession()
         } catch {

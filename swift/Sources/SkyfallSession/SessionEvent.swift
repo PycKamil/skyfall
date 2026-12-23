@@ -281,6 +281,9 @@ public enum SessionEvent: Sendable {
     case confirmDetails(ConfirmationDetails?)
     case responseDone(ResponseStatus)
     case error(String)
+    /// The voice engine is starting. No `statusText`: at launch this is no news
+    /// to open the bar for.
+    case voiceStarting(String)
     /// The microphone or the voice models did not start.
     case voiceFailed(String)
     /// The talk key went down, or up again.

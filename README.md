@@ -136,10 +136,10 @@ quits.
 
 The bar and the card never take focus: showing, updating and clicking keeps
 the user's frontmost app frontmost, and Skyfall never appears in its own screen
-captures. Muting the microphone, clicking the folded orb or "Type a request…"
+captures. Muting the microphone on the bar, clicking the folded orb or "Type a request…"
 turns the bar's status line into a text field, which becomes key only while the
 user is typing; Esc folds the bar (and turns the microphone on again if clicking the
-orb turned it off), and turning the microphone on goes back to
+orb turned it off, as the end of a typed request does), and turning the microphone on goes back to
 listening. ⌃Space opens the field from any app and at any time: over a running
 request, whose plan pauses until you press Resume or is replaced by what is typed.
 No other app gets ⌃Space while Skyfall runs; Settings → General has other

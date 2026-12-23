@@ -160,6 +160,49 @@ import SkyfallSession
         #expect(!snapshot.isAttending(wakes: true))
     }
 
+    @Test("Turning the microphone on again takes the error of the last start down")
+    func retryAfterAFailedStart() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.voiceFailed("microphone failed to start"))
+        snapshot.apply(.state(.micMuted))
+        snapshot.turnMicrophoneOn()
+        snapshot.apply(.awaitsPhrase(true))
+        snapshot.apply(.state(.listening))
+        #expect(!snapshot.statusIsError)
+        #expect(!snapshot.isAttending(wakes: true))
+    }
+
+    @Test("A message outside a request opens the bar for a moment; starting up does not")
+    func notices() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.voiceStarting("Loading voice model…"))
+        #expect(!snapshot.isAttending(wakes: true))
+        snapshot.apply(.error("Skyfall can't click or type yet"))
+        #expect(snapshot.isAttending(wakes: true))
+        #expect(!snapshot.isAttending(wakes: true, now: Date().addingTimeInterval(9)))
+        // The error of a request goes with its card.
+        snapshot.apply(.requestStarted(id: "1", text: "Open Mail"))
+        snapshot.apply(.error("Failed"))
+        snapshot.apply(.responseDone(.failed))
+        #expect(!snapshot.isAttending(wakes: true))
+        snapshot.apply(.statusText("Switch back to Notes to undo"))
+        #expect(snapshot.isAttending(wakes: true))
+    }
+
+    @Test("A bar the person hid stays hidden until something new comes")
+    func hiddenByThePerson() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.state(.listening))
+        // Awake after a request.
+        #expect(snapshot.isAttending(wakes: true))
+        snapshot.dismissNotices()
+        #expect(!snapshot.isAttending(wakes: true))
+        snapshot.apply(.inputLevel(0.1))
+        #expect(!snapshot.isAttending(wakes: true))
+        snapshot.apply(.transcriptPartial("open"))
+        #expect(snapshot.isAttending(wakes: true))
+    }
+
     @Test("The bar stays for the talk key and, for a while, for Undo")
     func holdingAndUndo() {
         var snapshot = SessionSnapshot()

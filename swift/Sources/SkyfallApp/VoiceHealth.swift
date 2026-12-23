@@ -137,6 +137,7 @@ final class VoiceHealth {
         snapshot.statusText = warning
         snapshot.statusIsError = true
         snapshot.errorIsAboutVoice = true
+        snapshot.noticesHidden = false
         shownWarning = warning
     }
 
