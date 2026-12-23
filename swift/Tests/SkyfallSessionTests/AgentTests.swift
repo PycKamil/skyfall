@@ -384,6 +384,82 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(try await setup.lines.answer(3).isError)
     }
 
+    @Test("An agent hears which app covers a control only when that app is on its list", arguments: [true, false])
+    func coveredBy(isListed: Bool) async throws {
+        var apps = ["com.example.fixture": "Skyfall Fixture"]
+        if isListed { apps["com.apple.Music"] = "Music" }
+        let setup = try Setup(Self.limited(AgentLimits(apps: apps)))
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { $0 == 4242 ? "com.example.fixture" : "com.apple.Music" }
+        setup.harness.driver.coveringAppProvider = { _ in ("Music", 77) }
+        try await setup.click(1, "Search")
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("covers the place to click"), "\(answer.text)")
+        #expect(answer.text.contains("Music") == isListed, "\(answer.text)")
+        #expect(!setup.harness.postedAnything())
+    }
+
+    @Test("Without a list an agent still does not hear that a password manager covers a control")
+    func coveredByPasswords() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        setup.harness.enableLive()
+        setup.harness.driver.coveringAppProvider = { _ in ("1Password", 77) }
+        try await setup.click(1, "Search")
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError && answer.text.contains("Another app covers the place to click"), "\(answer.text)")
+        #expect(!answer.text.contains("1Password"), "\(answer.text)")
+        #expect(!setup.harness.postedAnything())
+    }
+
+    @Test("An agent does not hear that a password manager is in front", arguments: [true, false])
+    func passwordsInFront(hasList: Bool) async throws {
+        let limits = AgentLimits(apps: hasList ? ["com.example.fixture": "Skyfall Fixture"] : nil)
+        let setup = try Setup(Self.limited(limits))
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { $0 == 4242 ? "com.example.fixture" : "com.1password.1password" }
+        let id = try await setup.id("Search")
+        setup.harness.driver.targetOverride = TargetInfo(appName: "1Password", pid: 77)
+        for (request, tool, arguments) in [(1, "look", "{}"), (2, "screenshot", "{}"), (3, "click", "{\"id\":\"\(id)\"}")] {
+            setup.relay.receive(call(request, tool, arguments))
+            let answer = try await setup.lines.answer(request)
+            #expect(answer.isError, "\(tool): \(answer.text)")
+            #expect(!answer.text.contains("1Password") && !answer.text.contains("password"), "\(tool): \(answer.text)")
+        }
+        #expect(!setup.harness.postedAnything())
+    }
+
+    @Test("An agent does not scroll in an app that covers the place", arguments: [true, false])
+    func coveredScroll(isCovered: Bool) async throws {
+        let setup = try Setup(Self.limited(AgentLimits(apps: ["com.example.fixture": "Skyfall Fixture"])))
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { $0 == 4242 ? "com.example.fixture" : "com.apple.Music" }
+        setup.harness.driver.coveringAppProvider = { _ in isCovered ? ("Music", 77) : nil }
+        let id = try await setup.id("Name Field")
+        setup.relay.receive(call(1, "scroll", "{\"id\":\"\(id)\",\"direction\":\"down\"}"))
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError == isCovered, "\(answer.text)")
+        #expect(answer.text.contains("Another app covers the place to scroll") == isCovered, "\(answer.text)")
+        #expect(!answer.text.contains("Music"), "\(answer.text)")
+        #expect(setup.harness.poster.events.contains { $0.hasPrefix("scroll") } != isCovered)
+    }
+
+    @Test("An agent hears what a line starts on only in an app on its list", arguments: [true, false])
+    func lineOnControl(isListed: Bool) async throws {
+        var apps = ["com.example.fixture": "Skyfall Fixture"]
+        if isListed { apps["com.apple.Music"] = "Music" }
+        let setup = try Setup(Self.limited(AgentLimits(apps: apps)))
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { $0 == 4242 ? "com.example.fixture" : "com.apple.Music" }
+        setup.harness.driver.controlOverProvider = { _ in ("Secret Song", 77) }
+        let id = try await setup.id("Name Field")
+        setup.relay.receive(call(1, "drag", "{\"id\":\"\(id)\",\"lines\":[[[0,0],[1,1]]]}"))
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError && answer.text.contains("a line starts on"), "\(answer.text)")
+        #expect(answer.text.contains("Secret Song") == isListed, "\(answer.text)")
+        #expect(!setup.harness.postedAnything())
+    }
+
     @Test("A doubt of the model asks the person, who can only answer with a click", arguments: [0.9, nil])
     func doubt(p: Double?) async throws {
         let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
