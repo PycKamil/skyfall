@@ -139,9 +139,10 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     @Test("Controls that cannot be taken back wait for Confirm", arguments: [
         // Traditional
         "刪除", "刪除郵件", "立即刪除⋯", "移除", "丟到垃圾桶", "清空垃圾桶⋯", "捨棄更動", "解除安裝", "重置", "傳送", "送出", "發佈", "發布", "張貼",
-        "發表留言", "付款", "立即購買", "結帳", "確認訂單", "取消訂閱", "結束Safari", "登出⋯",
+        "發表留言", "付款", "付費", "預訂", "確認收貨", "立即購買", "結帳", "確認訂單", "取消訂閱", "結束Safari", "登出⋯",
         // Simplified
         "删除", "立即删除…", "移到废纸篓", "清倒废纸篓…", "抹掉", "放弃更改", "卸载", "还原", "发送", "提交", "发布", "支付", "购买", "结账",
+        "付费", "预订", "立即预订", "确认收货", "发布会议记录",
         "取消订阅", "退出Safari", "退出登录…",
     ])
     func risky(label: String) {
@@ -153,6 +154,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "好", "取消", "關閉", "儲存", "搜尋", "下一頁", "回覆", "封存", "新增郵件", "還原", "重做", "輸出⋯", "格式", "預設集", "離開全螢幕",
         "最近刪除", "已傳送", "3 則貼文", "提交紀錄", "購買紀錄", "付款方式", "結束時間", "結束通話", "結束編輯", "已安裝",
         "关闭", "保存", "搜索", "撤销", "导出…", "退出全屏幕", "最近删除", "已发送", "发布时间", "购买记录", "支付宝", "已安装",
+        "已付费", "买家", "酒店预订",
     ])
     func ordinary(label: String) {
         #expect(!click(label, for: "按一下這個"))
@@ -162,6 +164,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     @Test("Requests in the forms people use", arguments: [
         "刪除這封信", "幫我把這個檔案刪掉", "清空垃圾桶", "把這則訊息傳給小明", "幫我結帳", "登出帳號", "删除这封邮件", "帮我发送", "清倒废纸篓",
         "把這封信寄給我的主管", "把這封信寄給我的信箱", "把照片傳給我的朋友", "把文件发给我的同事",
+        "把这封邮件删了", "把這封信刪了", "扔掉这个文件", "买这个", "幫我買這個", "把這封信發給我的主管", "给妈妈发消息", "發訊息給媽媽",
     ])
     func requests(task: String) {
         #expect(needsConfirmation(task: task, label: ""))
@@ -170,7 +173,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
 
     @Test func ordinaryRequests() {
         for task in ["打開下載項目檔案夾", "往下捲", "開新分頁", "打開最近刪除", "回上一頁", "打开已发送", "打开支付宝", "向下滚动",
-            "找寄給我的郵件", "打開小明傳給我的檔案", "找发给我的邮件"] {
+            "找寄給我的郵件", "打開小明傳給我的檔案", "找发给我的邮件", "打開小明發給我的檔案"] {
             #expect(!needsConfirmation(task: task, label: ""), "\(task)")
         }
     }
@@ -215,9 +218,11 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     }
 
     @Test func appsAndFields() {
-        for name in ["郵件", "邮件", "訊息", "信息", "LINE", "微信"] { #expect(isChatOrMailApp(name), "\(name)") }
+        for name in ["郵件", "邮件", "訊息", "信息", "LINE", "微信", "飞书", "飛書", "Lark", "钉钉", "釘釘"] {
+            #expect(isChatOrMailApp(name), "\(name)")
+        }
         for name in ["系統資訊", "系统信息", "備忘錄", "Finder"] { #expect(!isChatOrMailApp(name), "\(name)") }
-        for name in ["終端機", "终端"] {
+        for name in ["終端機", "終端", "终端"] {
             #expect(isTerminalApp(name))
             #expect(isOffLimitsForAgents(name: name, bundleId: "com.apple.Terminal"))
         }
