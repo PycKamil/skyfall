@@ -91,8 +91,12 @@ final class ActiveRequest: @unchecked Sendable {
     /// the next step from the original request.
     var screenFollowUp = false
     var performedSummaries: [String] = []
-    /// What the user did while the plan was paused, worded like the history.
-    var userSteps: [String] = []
+    /// What the user clicked while the plan was paused, and in which process.
+    var userClicks: [(name: String, pid: Int32)] = []
+    /// The person clicked something during an agent's step. The agent hears
+    /// that, and never what it was: it may be in an app the agent must not
+    /// know of.
+    var personClicked = false
     var lastActionSignature: String?
     var lastAction: PlannedAction?
     /// Whether the screen reacted to the last step; nil when not checked.
@@ -434,8 +438,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var liveFrontAppProvider: (@Sendable () -> (pid: Int32, name: String)?)?
     /// Tests: deterministic app launching for `open` actions.
     public var liveAppOpener: (@Sendable (AppRef) async -> LiveOpenedApp)?
-    /// Tests/bench: opens a URL instead of the user's browser.
-    public var liveURLOpener: (@Sendable (URL) -> Bool)?
+    /// Tests/bench: opens a URL instead of the user's browser. The app is the
+    /// browser the request named, if any.
+    public var liveURLOpener: (@Sendable (URL, AppRef?) -> Bool)?
     /// Tests/bench: the focused field of the injected screen.
     public var focusedFieldProvider: (@Sendable () -> FocusedField?)?
     /// Tests: whether macOS shows a password or permission prompt.
@@ -457,10 +462,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Tests: fixed target chip instead of reading the frontmost app.
     public var targetOverride: TargetInfo?
     /// Tests: the request before this one, instead of the recorded decision.
-    /// Names the app that covers a point (tests).
-    public var coveringAppProvider: (@Sendable (CGPoint) -> String?)?
-    /// Names the control the user clicked (tests).
-    public var clickedControlProvider: (@Sendable (CGPoint) -> String?)?
+    /// The app that covers a point, and its process (tests).
+    public var coveringAppProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
+    /// The control on top of the one to draw in, and its process (tests).
+    public var controlOverProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
+    /// The control the user clicked, and its process (tests).
+    public var clickedControlProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
     /// Whether "this" may mean the control under the mouse.
     public var pointing: PointingSettings {
         get { withLock { pointingValue } }
@@ -867,9 +874,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         withLock { replyEcho.ended(atMs: uptimeMs()) }
     }
 
-    /// "Speak replies" was switched: the microphone has to start again, with
-    /// or without taking the Mac's own sound out.
-    public func speakRepliesChanged() { inputDeviceChanged() }
+    /// `VoiceSettings.cancelsEcho` changed: the microphone has to start again,
+    /// with or without taking the Mac's own sound out.
+    public func echoCancellationChanged() { inputDeviceChanged() }
 
     public func setHoldToTalkPressed(_ pressed: Bool) {
         guard voiceSettings.holdToTalk else { return }
@@ -1184,13 +1191,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     private func startMic() async {
         let proceed = withLock { () -> Bool in
-            if micStarting || mic != nil { return false }
+            if !micEnabled || micStarting || mic != nil { return false }
             micStarting = true
             audioEnded = false
             return true
         }
         guard proceed else { return }
-        defer { withLock { micStarting = false } }
 
         let status = AVCaptureDevice.authorizationStatus(for: .audio)
         switch status {
@@ -1199,39 +1205,91 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .notDetermined:
             // Ask in the background: a prompt nobody answers (headless run)
             // must not block session start; the mic stays muted until it is.
+            withLock { micStarting = false }
             Task.detached(priority: .userInitiated) { [weak self] in
                 guard let self else { return }
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
-                if granted { await self.beginListening() }
+                if granted { await self.startMic() }
             }
             send(.state(.micMuted))
         default:
             // Denied or restricted: the waveform shows a muted state.
+            withLock { micStarting = false }
             send(.state(.micMuted))
         }
     }
 
+    /// Ends the start that `startMic` began: `micStarting` is cleared together
+    /// with the outcome, so a change made meanwhile is either seen here or
+    /// finds the microphone.
     private func beginListening() async {
         // Round 6's stack loads lazily (~0.7 s, ~1.1 GB): on the first mic
         // start, not on session start.
         if await loadVoice() == false {
+            withLock { micStarting = false }
             send(.state(.micMuted))
             return
         }
-        let mic = MicSource(deviceUID: voiceSettings.inputDevice, cancelsEcho: voiceSettings.speakReplies)
-        mic.onChunk = { [weak self] samples, rms in
-            self?.handleMic(samples: samples, rms: rms)
+        while true {
+            // Turned off while the voice model loaded: do not open it at all.
+            let stillWanted = withLock { () -> Bool in
+                if !micEnabled { micStarting = false }
+                return micEnabled
+            }
+            guard stillWanted else { return reportMicOff() }
+
+            let choice = MicChoice(voiceSettings)
+            let mic = MicSource(deviceUID: choice.deviceUID, cancelsEcho: choice.cancelsEcho)
+            mic.onChunk = { [weak self] samples, rms in
+                // It may be turned off while it is still starting.
+                guard let self, withLock({ self.micEnabled }) else { return }
+                handleMic(samples: samples, rms: rms)
+            }
+            mic.onEchoCancellation = { [weak self] missing in
+                self?.send(.echoCancellationMissing(missing))
+            }
+            do {
+                try mic.start()
+            } catch {
+                mic.stop()
+                // Another one chosen meanwhile may work.
+                let reopens = withLock { () -> Bool in
+                    let outcome = choice.outcome(enabled: micEnabled, wanted: MicChoice(voiceSettings))
+                    if outcome != .reopen { micStarting = false }
+                    return outcome == .reopen
+                }
+                if reopens { continue }
+                send(.error("microphone failed to start (\(error))"))
+                send(.state(.micMuted))
+                return
+            }
+            // It took a moment, and `self.mic` was nil: turning the microphone
+            // off or choosing another one had nothing to stop.
+            let outcome = withLock { () -> MicChoice.Outcome in
+                let outcome = choice.outcome(enabled: micEnabled, wanted: MicChoice(voiceSettings))
+                if outcome != .reopen { micStarting = false }
+                if outcome == .listen {
+                    self.mic = mic
+                    // Under the lock, so that it comes before a later "muted".
+                    send(.state(.listening))
+                }
+                return outcome
+            }
+            switch outcome {
+            case .listen: return stayAwake(forMs: 0)
+            case .reopen: mic.stop()
+            case .discard:
+                mic.stop()
+                return reportMicOff()
+            }
         }
-        do {
-            try mic.start()
-        } catch {
-            send(.error("microphone failed to start (\(error))"))
-            send(.state(.micMuted))
-            return
-        }
-        withLock { self.mic = mic }
-        send(.state(.listening))
-        stayAwake(forMs: 0)
+    }
+
+    /// The microphone was turned off while it was starting.
+    private func reportMicOff() {
+        send(.inputLevel(0))
+        // Under the lock, so that it comes before a later "listening".
+        withLock { if request == nil, !micEnabled { send(.state(.micMuted)) } }
     }
 
     /// Load the voice session once; false when the assets are missing.
@@ -2265,8 +2323,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         if let agent = active.agent {
             agentBox.clear(agent)
-            let (performed, changed) = active.withLock { ($0.performedSummaries, $0.lastStepChanged) }
-            agent.end(status, performed: performed, changed: changed)
+            let (performed, changed, personClicked) = active.withLock {
+                ($0.performedSummaries, $0.lastStepChanged, $0.personClicked)
+            }
+            agent.end(status, performed: performed, changed: changed, personClicked: personClicked)
         }
         if let next { submitRequest(next) }
     }
@@ -2776,10 +2836,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         takeoverQueue.async { [weak self] in
             guard let self else { return }
             let live = screenProbeOverride == nil && treeFileOverride == nil
-            guard let name = clickedControlProvider?(point)
+            guard let click = clickedControlProvider?(point)
                 ?? (live ? AXActions.clickedControl(at: point, ownPid: ownPid) : nil)
             else { return }
-            active.withLock { $0.userSteps.append("click \(name)") }
+            active.withLock { $0.userClicks.append(click) }
         }
     }
 
@@ -2793,9 +2853,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// at it again instead of going on with steps for the old one.
     private func adoptUserSteps(_ active: ActiveRequest) {
         let front = liveFrontApp()
+        let forAgent = active.agent != nil
         active.withLock {
-            var steps = $0.userSteps
-            $0.userSteps = []
+            let clicks = $0.userClicks
+            var steps = clicks.map { "click \($0.name)" }
+            $0.userClicks = []
             if $0.screenFollowUp, let front, front.pid > 0, front.pid != ownPid, $0.expectedPid > 0,
                 front.pid != $0.expectedPid {
                 steps.append("open \(front.name)")
@@ -2803,7 +2865,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.expectedPid = front.pid
             }
             guard !steps.isEmpty else { return }
-            $0.performedSummaries += steps
+            // The history of an agent's step becomes its reply, which the
+            // agent may pass on: what the person clicked stays out of it.
+            if forAgent {
+                $0.personClicked = true
+            } else {
+                $0.performedSummaries += steps
+            }
             if $0.screenFollowUp {
                 $0.plan = []
                 $0.planIndex = 0
@@ -2812,7 +2880,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.lastActionSignature = nil
                 $0.lastStepChanged = nil
             } else if $0.planIndex < $0.plan.count, case .click(let element, _, _) = $0.plan[$0.planIndex],
-                steps.contains("click \(element.label)") {
+                case let pid = $0.expectedPid,
+                clicks.contains(where: {
+                    // Another app can have a control of the same name.
+                    $0.name == element.label && AXActions.belongs($0.pid, to: pid, or: element)
+                }) {
+                // The step the agent asked for itself, in its own words:
+                // without it the agent would take it for not done.
+                if forAgent { $0.performedSummaries.append(livePerformedSummary($0.plan[$0.planIndex])) }
                 $0.planIndex += 1
             }
         }
@@ -3704,15 +3779,27 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return nil
     }
 
-    /// A real click lands on whatever is on top. Pressing through
-    /// Accessibility does not, so this is asked only before a click.
-    private func coveredRefusal(_ point: CGPoint, pid: Int32, element: Element?) -> LivePostResult? {
+    /// Whether an agent may hear about this app: it is on the agent's list, if
+    /// there is one, and does not hold passwords.
+    func mayName(_ app: String?, pid: Int32, to limits: AgentLimits) -> Bool {
+        let bundleId = bundleIdentifier(pid: pid)
+        return limits.permits(bundleId: bundleId) && !keepsSecrets(name: app, bundleId: bundleId)
+    }
+
+    /// A real click or scroll goes to whatever is on top. Pressing through
+    /// Accessibility does not, so this is asked only before the mouse is used.
+    /// An agent may not know what else is open: see `mayName`.
+    private func coveredRefusal(
+        _ point: CGPoint, pid: Int32, element: Element?, agent: AgentTask?, to verb: String = "click"
+    ) -> LivePostResult? {
         let live = screenProbeOverride == nil && pid > 0
         guard let app = coveringAppProvider?(point)
             ?? (live ? AXActions.appCovering(point, pid: pid_t(pid), element: element, ownPid: ownPid) : nil)
         else { return nil }
+        let isNamed = agent.map { mayName(app.name, pid: app.pid, to: $0.limits) } ?? true
         return LivePostResult(
-            ok: false, message: "\(app) covers the place to click. Move its window aside, then ask again."
+            ok: false,
+            message: "\(isNamed ? app.name : "Another app") covers the place to \(verb). Move its window aside, then ask again."
         )
     }
 
@@ -3767,7 +3854,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(pid)) { return Self.outOfView }
-            if let refusal = coveredRefusal(point, pid: pid, element: element) { return refusal }
+            if let refusal = coveredRefusal(point, pid: pid, element: element, agent: active.agent) { return refusal }
             guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .clickPoint(let x, let y, let target):
@@ -3780,7 +3867,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 }
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
-            if let refusal = coveredRefusal(point, pid: pid, element: nil) { return refusal }
+            if let refusal = coveredRefusal(point, pid: pid, element: nil, agent: active.agent) { return refusal }
             guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .press(let combo):
@@ -3801,7 +3888,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 let point = CGPoint(x: c.x, y: c.y)
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }
                 if forAgent, !AXActions.isInView(into, pid: pid_t(pid)) { return Self.outOfView }
-                if let refusal = coveredRefusal(point, pid: pid, element: into) { return refusal }
+                if let refusal = coveredRefusal(point, pid: pid, element: into, agent: active.agent) { return refusal }
                 guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             }
             if inserted { return LivePostResult(ok: true, message: "typed") }
@@ -3825,6 +3912,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     point = nil
                 }
             }
+            // Without a point the scroll goes to where the mouse is.
+            if let agent = active.agent, let place = point ?? CGEvent(source: nil)?.location,
+                let refusal = coveredRefusal(place, pid: pid, element: at, agent: agent, to: "scroll") {
+                return refusal
+            }
             input.scroll(direction: direction, amount: max(1, amount), at: point)
             withLock { lastScrollMemory = (direction, amount) }
             return LivePostResult(ok: true, message: "scrolled")
@@ -3840,11 +3932,16 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             let blocked = { [self] () -> LivePostResult? in
                 for start in onScreen.compactMap(\.first) {
-                    if let refusal = coveredRefusal(start, pid: pid, element: element) { return refusal }
-                    if liveAX, let other = AXActions.controlOver(element, at: start) {
-                        return LivePostResult(
-                            ok: false, message: "a line starts on \u{201C}\(other)\u{201D}: keep away from it"
-                        )
+                    if let refusal = coveredRefusal(start, pid: pid, element: element, agent: active.agent) {
+                        return refusal
+                    }
+                    if let other = controlOverProvider?(start)
+                        ?? (liveAX ? AXActions.controlOver(element, at: start, pid: pid_t(pid)) : nil) {
+                        let app = NSRunningApplication(processIdentifier: other.pid)?.localizedName
+                        let isNamed = other.pid == pid
+                            || active.agent.map { mayName(app, pid: other.pid, to: $0.limits) } ?? true
+                        let name = isNamed ? "\u{201C}\(other.name)\u{201D}" : "another control"
+                        return LivePostResult(ok: false, message: "a line starts on \(name): keep away from it")
                     }
                 }
                 return nil
@@ -3904,7 +4001,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             )
         case .openURL(let url, let browser):
             if let browser {
-                let opened = liveAppOpener != nil ? await liveAppOpener!(browser) : await openApplication(browser)
+                let opened = liveAppOpener != nil ? await liveAppOpener!(browser) : await openApplication(browser, reopen: false)
                 if opened.ok, let openedPid = opened.pid, openedPid > 0 {
                     if screenProbeOverride == nil {
                         _ = AXActions.waitForWindow(pid: pid_t(openedPid), cancelled: { active.cancelled.isSet })
@@ -3920,9 +4017,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             // Starting the browser took its time.
             guard goesOn() else { return .interrupted }
-            let ok = liveURLOpener?(parsed) ?? NSWorkspace.shared.open(parsed)
+            let ok: Bool
+            if let opener = liveURLOpener {
+                ok = opener(parsed, browser)
+            } else {
+                ok = await openAddress(parsed, in: browser)
+            }
             if ok, active.agent != nil, liveURLOpener == nil { await followBrowser(action, active: active) }
-            return LivePostResult(ok: ok, message: ok ? "opened \(url)" : "could not open \(url)")
+            let place = browser.map { " in \($0.name)" } ?? ""
+            return LivePostResult(ok: ok, message: (ok ? "opened " : "could not open ") + url + place)
         case .point, .highlight:
             return LivePostResult(ok: true, message: "shown")
         case .answer, .decline, .ask:
@@ -3930,34 +4033,66 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
-    private func openApplication(_ app: AppRef) async -> LiveOpenedApp {
+    /// Open an address in `browser`, or in the default browser when the request
+    /// named none. A named browser that fails is not replaced by the default
+    /// one: the person asked for, and allowed, that very app.
+    private func openAddress(_ url: URL, in browser: AppRef?) async -> Bool {
+        guard let browser else { return NSWorkspace.shared.open(url) }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleId) else {
+            return false
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        do {
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// `reopen` brings back the main window of a running app that has none.
+    /// Pass false when the caller opens a window itself, as a web address
+    /// does: the app would make an empty one first.
+    private func openApplication(_ app: AppRef, reopen: Bool = true) async -> LiveOpenedApp {
         if let running = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleIdentifier == app.bundleId
         }) {
             // AppKit activation must run on the main thread: this path is
             // invoked from a detached task, and activating off the main
             // thread is flaky and can silently fail to switch apps.
-            let ok = await MainActor.run {
-                running.activate(options: [.activateAllWindows])
+            let activate: @Sendable () async -> Bool = {
+                await MainActor.run { running.activate(options: [.activateAllWindows]) }
             }
-            if ok {
+            if !reopen, await activate() {
                 return LiveOpenedApp(ok: true, pid: running.processIdentifier, message: "activated")
             }
-            // Fallback: activate the running instance through LaunchServices.
+            // Reopen through LaunchServices so an already-running app with no
+            // open windows receives the reopen event and brings back its main
+            // window (like clicking its Dock icon). Activation alone only
+            // raises the menu bar in that case.
             if let url = running.bundleURL
-                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId) {
+                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId)
+            {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = true
                 do {
                     let launched = try await NSWorkspace.shared.openApplication(
                         at: url, configuration: configuration
                     )
-                    return LiveOpenedApp(ok: true, pid: launched.processIdentifier, message: "activated")
+                    return LiveOpenedApp(
+                        ok: true, pid: launched.processIdentifier, message: "activated"
+                    )
                 } catch {
-                    // Fall through to the failure below.
+                    // Fall through to AppKit activation below.
                 }
             }
-            return LiveOpenedApp(ok: false, pid: running.processIdentifier, message: "could not activate")
+            let ok = await activate()
+            return LiveOpenedApp(
+                ok: ok,
+                pid: running.processIdentifier,
+                message: ok ? "activated" : "could not activate"
+            )
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
@@ -4028,8 +4163,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 offer = nil
             }
         case .click(let element, _, _):
-            let label = element.label.lowercased()
-            if label.contains("trash") || label.contains("move to trash") {
+            if namesTrash(element.label) {
                 offer = UndoOffer(kind: .putBack, label: "Put Back", shortcut: "⌘Z", appName: appName)
             } else {
                 offer = nil
@@ -4157,7 +4291,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .type(let text, let named):
             if isDeniedTypedText(text) { return .blocked("I won't type that command.") }
             if let named {
-                if words(named.label).contains(where: { ["password", "passcode"].contains($0) }) {
+                if isSecretField(named.label) {
                     return .blocked("Type passwords yourself.")
                 }
                 return act(.type(text: text, into: named), on: named)

@@ -1,4 +1,5 @@
 import SkyfallCore
+import SkyfallL10n
 import SkyfallSession
 import SwiftUI
 
@@ -7,6 +8,7 @@ import SwiftUI
 // ---------------------------------------------------------------------------
 
 struct ListeningSections: View {
+    @Environment(\.l10n) private var l10n
     @Binding var activation: VoiceActivation
     @Binding var nameAlone: Bool
     @Binding var staysAwakeSeconds: Double
@@ -28,25 +30,28 @@ struct ListeningSections: View {
             }
             if activation == .wakePhrase {
                 Toggle(isOn: $nameAlone) {
-                    Text("“Skyfall” alone is enough")
-                    Text("“Skyfall, open Safari” works without “hey”. It may also react when you talk about Skyfall.")
+                    Text(l10n.string("listening.name", table: .settings))
+                    Text(l10n.string("listening.name.detail", table: .settings))
                 }
                 Picker(selection: $staysAwakeSeconds) {
                     ForEach(VoiceSettings.staysAwakeChoices, id: \.self) { seconds in
-                        Text(seconds == 0 ? "Always say it" : "\(Int(seconds)) seconds").tag(seconds)
+                        Text(seconds == 0
+                            ? l10n.string("listening.alwaysSay", table: .settings)
+                            : l10n.format("listening.seconds", table: .settings, Int(seconds)))
+                            .tag(seconds)
                     }
                 } label: {
-                    Text("Skip the phrase after a request")
-                    Text("For a follow-up right away, such as “now click it”.")
+                    Text(l10n.string("listening.followUp", table: .settings))
+                    Text(l10n.string("listening.followUp.detail", table: .settings))
                 }
                 .pickerStyle(.menu)
             }
         } header: {
-            Text("When to listen")
+            Text(l10n.string("listening.title", table: .settings))
         } footer: {
             if activation == .wakePhrase {
                 SettingsFootnote(
-                    "“Stop”, and yes or no to a question, need no phrase. The microphone stays on to hear it; what is said stays on this Mac and is not kept.",
+                    l10n.string("listening.note", table: .settings),
                     symbol: "lock.shield"
                 )
             }
@@ -57,17 +62,17 @@ struct ListeningSections: View {
 
     private func title(_ mode: VoiceActivation) -> String {
         switch mode {
-        case .handsFree: "Always"
-        case .wakePhrase: "“Hey Skyfall”"
-        case .holdToTalk: "Hold ⌥Space"
+        case .handsFree: l10n.string("listening.always", table: .settings)
+        case .wakePhrase: l10n.string("listening.phrase", table: .settings)
+        case .holdToTalk: l10n.string("listening.hold", table: .settings)
         }
     }
 
     private func detail(_ mode: VoiceActivation) -> String {
         switch mode {
-        case .handsFree: "Just say what you want."
-        case .wakePhrase: "Say it first. Other talk is ignored."
-        case .holdToTalk: "Hears you while you hold it."
+        case .handsFree: l10n.string("listening.always.detail", table: .settings)
+        case .wakePhrase: l10n.string("listening.phrase.detail", table: .settings)
+        case .holdToTalk: l10n.string("listening.hold.detail", table: .settings)
         }
     }
 
@@ -110,16 +115,18 @@ struct ListeningSections: View {
     }
 
     private var examples: [Example] {
+        let opens = l10n.string("listening.opens", table: .settings)
+        let window = l10n.string("listening.window", table: .settings)
         switch activation {
         case .handsFree:
-            [Example(said: "Open Safari", does: "Opens Safari"),
-             Example(said: "Can you open the window?", does: "Taken as a request, too")]
+            return [Example(said: l10n.string("listening.open", table: .settings), does: opens),
+                    Example(said: window, does: l10n.string("listening.request", table: .settings))]
         case .wakePhrase:
-            [Example(said: nameAlone ? "Skyfall, open Safari" : "Hey Skyfall, open Safari", does: "Opens Safari"),
-             Example(said: "Can you open the window?", does: nil)]
+            let command = l10n.string(nameAlone ? "listening.openByName" : "listening.openByPhrase", table: .settings)
+            return [Example(said: command, does: opens), Example(said: window, does: nil)]
         case .holdToTalk:
-            [Example(said: "⌥Space + “Open Safari”", does: "Opens Safari"),
-             Example(said: "Can you open the window?", does: nil)]
+            return [Example(said: l10n.string("listening.openByKey", table: .settings), does: opens),
+                    Example(said: window, does: nil)]
         }
     }
 
@@ -131,7 +138,7 @@ struct ListeningSections: View {
                 .accessibilityHidden(true)
             Text(example.said).foregroundStyle(example.does == nil ? .secondary : .primary)
             Spacer()
-            Text(example.does ?? "Ignored").foregroundStyle(.secondary)
+            Text(example.does ?? l10n.string("listening.ignored", table: .settings)).foregroundStyle(.secondary)
         }
         .font(.callout)
         .padding(.vertical, 6)
@@ -140,6 +147,7 @@ struct ListeningSections: View {
 }
 
 private struct ListeningPicture: View {
+    @Environment(\.l10n) private var l10n
     let mode: VoiceActivation
     let selected: Bool
 
@@ -155,7 +163,7 @@ private struct ListeningPicture: View {
                 }
             case .wakePhrase:
                 HStack(spacing: 7) {
-                    Text("Hey")
+                    Text(l10n.string("listening.hey", table: .settings))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(tint)
                         .padding(.horizontal, 8)
@@ -169,8 +177,8 @@ private struct ListeningPicture: View {
                 }
             case .holdToTalk:
                 HStack(spacing: 5) {
-                    key("⌥", width: 26, tint: tint)
-                    key("space", width: 62, tint: tint)
+                    key(l10n.string("listening.option", table: .settings), width: 26, tint: tint)
+                    key(l10n.string("listening.space", table: .settings), width: 62, tint: tint)
                 }
             }
         }

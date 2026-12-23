@@ -1,12 +1,14 @@
 import AppKit
-import SwiftUI
+import SkyfallL10n
 import SkyfallSession
+import SwiftUI
 
 // ---------------------------------------------------------------------------
 // History: searchable local action log, grouped by day. Never leaves the Mac.
 // ---------------------------------------------------------------------------
 
 struct HistoryView: View {
+    @Environment(\.l10n) private var l10n
     @State private var entries: [ActionLogEntry] = ActionLog.shared.entries()
     @State private var query = ""
     @State private var selection: Int?
@@ -21,14 +23,26 @@ struct HistoryView: View {
         }
     }
 
-    private var groups: [(String, [(Int, ActionLogEntry)])] {
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: filtered) { _, entry -> String in
-            if calendar.isDateInToday(entry.timestamp) { return "Today" }
-            if calendar.isDateInYesterday(entry.timestamp) { return "Yesterday" }
-            return "Earlier"
+    private enum Day: CaseIterable {
+        case today, yesterday, earlier
+
+        func title(l10n: L10n) -> String {
+            switch self {
+            case .today: l10n.string("history.today", table: .settings)
+            case .yesterday: l10n.string("history.yesterday", table: .settings)
+            case .earlier: l10n.string("history.earlier", table: .settings)
+            }
         }
-        return ["Today", "Yesterday", "Earlier"].compactMap { day in
+    }
+
+    private var groups: [(Day, [(Int, ActionLogEntry)])] {
+        let calendar = Calendar.current
+        let grouped = Dictionary(grouping: filtered) { _, entry -> Day in
+            if calendar.isDateInToday(entry.timestamp) { return .today }
+            if calendar.isDateInYesterday(entry.timestamp) { return .yesterday }
+            return .earlier
+        }
+        return Day.allCases.compactMap { day in
             grouped[day].map { (day, $0) }
         }
     }
@@ -37,20 +51,20 @@ struct HistoryView: View {
         NavigationSplitView {
             List(selection: $selection) {
                 ForEach(groups, id: \.0) { day, rows in
-                    Section(day) {
+                    Section(day.title(l10n: l10n)) {
                         ForEach(rows, id: \.0) { index, entry in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.request).font(.callout).lineLimit(2)
                                 Text(entry.action).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .tag(index)
-                            .accessibilityLabel("\(entry.request), \(entry.action)")
+                            .accessibilityLabel(l10n.format("history.entry.label", table: .settings, entry.request, entry.action))
                         }
                     }
                 }
             }
-            .searchable(text: $query, placement: .sidebar, prompt: "Search history")
-            .navigationTitle("History")
+            .searchable(text: $query, placement: .sidebar, prompt: Text(l10n.string("history.search", table: .settings)))
+            .navigationTitle(l10n.string("history.title", table: .settings))
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
         } detail: {
             if let selection, entries.indices.contains(selection) {
@@ -59,12 +73,12 @@ struct HistoryView: View {
                 detail(first.1)
             } else {
                 ContentUnavailableView(
-                    query.isEmpty ? "No actions yet" : "No matching actions",
+                    l10n.string(query.isEmpty ? "history.empty" : "history.noResults", table: .settings),
                     systemImage: "clock",
                     description: Text(
                         HistorySettings().saves
-                            ? "Live actions stay on this Mac."
-                            : "Saving history is off. Turn it on in Settings › Privacy."
+                            ? l10n.string("history.local", table: .settings)
+                            : l10n.string("history.disabled", table: .settings)
                     )
                 )
             }
@@ -72,7 +86,7 @@ struct HistoryView: View {
         .frame(minWidth: 640, minHeight: 420)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Clear history") {
+                Button(l10n.string("history.clearAll", table: .settings)) {
                     ActionLog.shared.clear()
                     entries = []
                     selection = nil
@@ -80,7 +94,7 @@ struct HistoryView: View {
                 .disabled(entries.isEmpty)
             }
             ToolbarItem(placement: .automatic) {
-                Button("Reload") { entries = ActionLog.shared.entries() }
+                Button(l10n.string("history.reload", table: .settings)) { entries = ActionLog.shared.entries() }
             }
         }
     }
@@ -88,15 +102,19 @@ struct HistoryView: View {
     private func detail(_ entry: ActionLogEntry) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(entry.request).font(.title3.weight(.semibold))
-            labeled("Action", entry.action)
-            if let target = entry.target { labeled("Target", target) }
-            if let app = entry.app { labeled("App", app) }
-            labeled("Result", entry.result)
+            labeled(l10n.string("history.action", table: .settings), entry.action)
+            if let target = entry.target { labeled(l10n.string("history.target", table: .settings), target) }
+            if let app = entry.app { labeled(l10n.string("history.app", table: .settings), app) }
+            labeled(l10n.string("history.result", table: .settings), entry.result)
             if let confirmed = entry.confirmed {
-                labeled("Confirmed", confirmed == .click ? "By your click" : "By your yes")
+                labeled(
+                    l10n.string("history.confirmed", table: .settings),
+                    l10n.string(confirmed == .click ? "history.click" : "history.yes", table: .settings)
+                )
             }
-            labeled("Time", entry.timestamp.formatted(date: .abbreviated, time: .standard))
-            Text("Stored locally at ~/Library/Application Support/Skyfall/action-log.jsonl")
+            let style = Date.FormatStyle(date: .abbreviated, time: .standard, locale: l10n.locale)
+            labeled(l10n.string("history.time", table: .settings), entry.timestamp.formatted(style))
+            Text(l10n.string("history.path", table: .settings))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -116,10 +134,18 @@ struct HistoryView: View {
 @MainActor
 final class HistoryController {
     private var window: NSWindow?
+    var l10n: L10n
+
+    init(l10n: L10n = .english) {
+        self.l10n = l10n
+    }
 
     func show() {
+        let content = NSHostingView(rootView: HistoryView().skyfallLocalization(l10n))
+        let title = l10n.string("history.window", table: .settings)
         if let window {
-            window.contentView = NSHostingView(rootView: HistoryView())
+            window.title = title
+            window.contentView = content
             window.makeKeyAndOrderFront(nil)
             return
         }
@@ -128,11 +154,11 @@ final class HistoryController {
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered, defer: true
         )
-        window.title = "Skyfall History"
+        window.title = title
         window.minSize = NSSize(width: 640, height: 420)
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("SkyfallHistory")
-        window.contentView = NSHostingView(rootView: HistoryView())
+        window.contentView = content
         window.center()
         self.window = window
         window.makeKeyAndOrderFront(nil)

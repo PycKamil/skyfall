@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import SkyfallCore
+import SkyfallL10n
 import SkyfallSession
 
 // ---------------------------------------------------------------------------
@@ -19,6 +20,7 @@ import SkyfallSession
 /// (SkyfallMarkView). Replaces both the wordmark and the separate waveform
 /// next to the mic.
 struct AppIconView: View {
+    @Environment(\.l10n) private var l10n
     /// Skyfall may act in every app without asking.
     let actsEverywhere: Bool
     let level: Double
@@ -39,7 +41,7 @@ struct AppIconView: View {
                     .frame(width: 7, height: 7)
                     .overlay { Circle().strokeBorder(.background, lineWidth: 1) }
                     .offset(x: 2, y: -2)
-                    .accessibilityLabel("Allowed in all apps")
+                    .accessibilityLabel(l10n.string("icon.allowed", table: .session))
             }
         }
         .accessibilityElement()
@@ -53,9 +55,9 @@ struct AppIconView: View {
     }
 
     private var accessibilityLabel: String {
-        var label = "Skyfall"
-        if actsEverywhere { label += ", allowed in all apps" }
-        if muted, !folded { label += ", microphone muted" }
+        var label = l10n.string("appName", table: .common)
+        if actsEverywhere { label += l10n.string("icon.allApps", table: .session) }
+        if muted, !folded { label += l10n.string("icon.muted", table: .session) }
         return label
     }
 }
@@ -64,6 +66,7 @@ struct AppIconView: View {
 
 /// The floating bottom bar. Collapses to the orb when idle.
 public struct SkyfallBarView: View {
+    @Environment(\.l10n) private var l10n
     public var snapshot: SessionSnapshot
     /// Bring the target app/window forward (the ↗ arrow).
     public var onReveal: () -> Void = {}
@@ -105,17 +108,17 @@ public struct SkyfallBarView: View {
 
     public var body: some View {
         if isExpanded {
-            content(mark: icon())
+            content(mark: icon(l10n: l10n), l10n: l10n)
                 .panelSurface(cornerRadius: BarMorph.cornerRadius)
         } else {
             SkyfallOrbView(state: snapshot.state)
                 .onTapGesture(count: 2, perform: onResetPosition)
-                .help("Drag to move. Double-click to reset position.")
+                .help(l10n.string("bar.drag", table: .session))
         }
     }
 
     /// Identity: app icon orb with mic level waveform inside.
-    func icon(folded: Bool = false, side: CGFloat = BarMorph.markSide) -> some View {
+    func icon(folded: Bool = false, side: CGFloat = BarMorph.markSide, l10n: L10n) -> some View {
         AppIconView(
             actsEverywhere: snapshot.policy.actsEverywhere,
             level: snapshot.inputLevel,
@@ -127,7 +130,7 @@ public struct SkyfallBarView: View {
         // The folded bar opens on the first click; waiting for a second one
         // would make it feel slow.
         .onTapGesture(count: folded ? 1 : 2, perform: folded ? onType : onResetPosition)
-        .help(folded ? "Click to type a request. Drag to move." : "Drag to move. Double-click to reset position.")
+        .help(l10n.string(folded ? "bar.type" : "bar.drag", table: .session))
         .accessibilityAddTraits(folded ? .isButton : [])
         .accessibilityAction { if folded { onType() } }
     }
@@ -138,7 +141,7 @@ public struct SkyfallBarView: View {
     }
 
     /// Everything on the bar, without its surface.
-    func content(mark: some View) -> some View {
+    func content(mark: some View, l10n: L10n) -> some View {
         HStack(spacing: BarMorph.spacing) {
             mark
 
@@ -150,8 +153,8 @@ public struct SkyfallBarView: View {
                     Color.clear.frame(width: BarMorph.statusWidth)
                 } else {
                     VStack(alignment: .leading, spacing: 5) {
-                        statusLine
-                        let isDone = snapshot.response != nil || snapshot.statusText == "Done"
+                        statusLine(l10n: l10n)
+                        let isDone = snapshot.response != nil || snapshot.isActionDone
                         if !isDone, snapshot.progress != nil {
                             ProgressBarView(progress: snapshot.progress)
                                 .frame(width: 240, height: 3)
@@ -183,13 +186,13 @@ public struct SkyfallBarView: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .help(snapshot.micEnabled ? "Mute microphone" : "Unmute microphone")
-                .accessibilityLabel(snapshot.micEnabled ? "Mute microphone" : "Unmute microphone")
+                .help(l10n.string(snapshot.micEnabled ? "mute" : "unmute", table: .common))
+                .accessibilityLabel(l10n.string(snapshot.micEnabled ? "mute" : "unmute", table: .common))
             }
 
             if snapshot.paused {
                 Button(action: onResume) {
-                    Text("Resume")
+                    Text(l10n.string("resume", table: .common))
                         .font(.callout.weight(.medium))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
@@ -197,23 +200,24 @@ public struct SkyfallBarView: View {
                         .foregroundStyle(.white)
                 }
                 .buttonStyle(.plain)
-                .help("Resume the paused live plan")
-                .accessibilityLabel("Resume live plan")
+                .help(l10n.string("bar.resumeHelp", table: .session))
+                .accessibilityLabel(l10n.string("bar.resumeLabel", table: .session))
             }
 
             if let offer = snapshot.undoOffer {
+                let label = SessionDisplay(l10n).undo(offer)
                 Button(action: onUndo) {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.uturn.backward")
                             .font(.system(size: 10, weight: .semibold))
-                        Text(offer.shortcut.map { "\(offer.label) \($0)" } ?? offer.label)
+                        Text(offer.shortcut.map { l10n.format("bar.undoShortcut", table: .session, label, $0) } ?? label)
                             .font(.callout)
                     }
                     .foregroundStyle(Color.accentColor)
                 }
                 .buttonStyle(.plain)
-                .help(offer.label)
-                .accessibilityLabel(offer.label)
+                .help(label)
+                .accessibilityLabel(label)
             }
         }
         .padding(.horizontal, BarMorph.padding)
@@ -222,7 +226,8 @@ public struct SkyfallBarView: View {
     }
 
     @ViewBuilder
-    private var statusLine: some View {
+    private func statusLine(l10n: L10n) -> some View {
+        let statusWords = statusWords(l10n: l10n)
         HStack(spacing: 7) {
             if snapshot.state == .acting || snapshot.state == .stopping {
                 SpinnerView()
@@ -237,19 +242,19 @@ public struct SkyfallBarView: View {
         .help(statusWords)
     }
 
-    private var statusWords: String {
-        if let text = snapshot.statusText { return text }
-        return shownState == .listening && snapshot.awaitsPhrase
-            ? "Say “Hey Skyfall”" : DefaultStatus.text(for: shownState)
+    private func statusWords(l10n: L10n) -> String {
+        if let text = SessionDisplay(l10n).status(snapshot) { return text }
+        let key = shownState == .listening && snapshot.awaitsPhrase ? "bar.wake" : "state." + shownState.rawValue
+        return l10n.string(key, table: .session)
     }
 
     private var shownState: SessionState {
         snapshot.state == .micMuted && snapshot.micEnabled ? .listening : snapshot.state
     }
 
-    static func timerString(_ elapsed: TimeInterval) -> String {
+    static func timerString(_ elapsed: TimeInterval, l10n: L10n = .english) -> String {
         let seconds = Int(elapsed)
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+        return l10n.format("bar.timer", table: .session, Int32(seconds / 60), Int32(seconds % 60))
     }
 }
 
@@ -315,6 +320,7 @@ struct FoldingBarShadow: View {
 
 /// One moment between the orb (progress 0) and the bar (progress 1).
 struct BarMorph: View, Animatable {
+    @Environment(\.l10n) private var l10n
     static let orbSide: CGFloat = 44
     static let markSide: CGFloat = 30
     static let padding: CGFloat = 16
@@ -371,7 +377,7 @@ struct BarMorph: View, Animatable {
                     .panelSurface(cornerRadius: Self.cornerRadius)
                     .offset(x: surface.minX, y: surface.minY)
 
-                bar.content(mark: Color.clear.frame(width: Self.markSide, height: Self.markSide))
+                bar.content(mark: Color.clear.frame(width: Self.markSide, height: Self.markSide), l10n: l10n)
                     .frame(width: barSize.width, height: barSize.height)
                     // Along with the mark, which would slide over the text.
                     .offset(
@@ -388,7 +394,7 @@ struct BarMorph: View, Animatable {
                     .allowsHitTesting(expanded)
                     .accessibilityHidden(!expanded)
             }
-            bar.icon(folded: !expanded, side: between(Self.orbSide, Self.markSide))
+            bar.icon(folded: !expanded, side: between(Self.orbSide, Self.markSide), l10n: l10n)
                 .position(markCenter)
         }
         .frame(width: barSize.width, height: barSize.height, alignment: .topLeading)
@@ -410,20 +416,9 @@ struct SpinnerView: View {
     }
 }
 
-private enum DefaultStatus {
-    static func text(for state: SessionState) -> String {
-        switch state {
-        case .listening: "Listening…"
-        case .speaking: "Speaking…"
-        case .acting: "Working…"
-        case .stopping: "Stopping…"
-        case .micMuted: "Microphone off"
-        }
-    }
-}
-
 /// The idle orb: the bar collapsed to the sparkle.
 public struct SkyfallOrbView: View {
+    @Environment(\.l10n) private var l10n
     public var state: SessionState
 
     public init(state: SessionState = .micMuted) {
@@ -437,8 +432,8 @@ public struct SkyfallOrbView: View {
             .frame(width: 44, height: 44)
             .contentShape(Circle())
         .accessibilityElement()
-        .accessibilityLabel("Skyfall")
-        .accessibilityValue(state == .listening ? "Listening" : "Idle")
+        .accessibilityLabel(l10n.string("appName", table: .common))
+        .accessibilityValue(l10n.string(state == .listening ? "orb.listening" : "orb.idle", table: .session))
     }
 }
 
@@ -464,6 +459,7 @@ private struct CloseButtonView: View {
 }
 
 private struct StopButtonView: View {
+    @Environment(\.l10n) private var l10n
     var onStop: () -> Void
     @State private var hovering = false
 
@@ -472,7 +468,7 @@ private struct StopButtonView: View {
             HStack(spacing: 4) {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 11, weight: .semibold))
-                Text("Stop")
+                Text(l10n.string("stop", table: .common))
                     .font(.callout.weight(.medium))
             }
             .foregroundStyle(.white)
@@ -485,15 +481,16 @@ private struct StopButtonView: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Stop the current request")
-        .accessibilityLabel("Stop request")
-        .accessibilityHint("Cancels the active request. Does not mute the microphone.")
+        .help(l10n.string("stop.help", table: .session))
+        .accessibilityLabel(l10n.string("stop.label", table: .session))
+        .accessibilityHint(l10n.string("stop.hint", table: .session))
     }
 }
 
 // MARK: - Progress, waveform, target chip
 
 struct ProgressBarView: View {
+    @Environment(\.l10n) private var l10n
     var progress: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -508,8 +505,11 @@ struct ProgressBarView: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: progress ?? 0)
         .accessibilityElement()
-        .accessibilityLabel("Progress")
-        .accessibilityValue(progress.map { "\(Int($0 * 100)) percent" } ?? "Indeterminate")
+        .accessibilityLabel(l10n.string("progress.label", table: .session))
+        .accessibilityValue(
+            progress.map { l10n.format("progress.value", table: .session, Int64($0 * 100)) }
+                ?? l10n.string("progress.indeterminate", table: .session)
+        )
     }
 }
 
@@ -517,6 +517,7 @@ struct ProgressBarView: View {
 /// app icon, the app name and the focused window's location, and the ↗ arrow
 /// that brings that app forward (the only focus change Skyfall makes).
 struct TargetChipView: View {
+    @Environment(\.l10n) private var l10n
     var target: TargetInfo?
     var onReveal: () -> Void
 
@@ -541,7 +542,7 @@ struct TargetChipView: View {
                         .frame(width: 22, height: 22)
                         .accessibilityHidden(true)
                 }
-                let title = target?.location ?? target?.appName ?? "—"
+                let title = target?.location ?? target?.appName ?? l10n.string("target.placeholder", table: .session)
                 Text(title)
                     .font(.callout.weight(.medium))
                     .lineLimit(1)
@@ -557,7 +558,9 @@ struct TargetChipView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Reveal \(target?.appName ?? "target")")
+            .accessibilityLabel(l10n.format(
+                "target.reveal", table: .session, target?.appName ?? l10n.string("target.name", table: .session)
+            ))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -574,6 +577,7 @@ struct TargetChipView: View {
 /// The request card: the quote, the step tracker, and the footer (undo, stop,
 /// local-model badge). Anchored above the bar with an arrow pointing at it.
 public struct SkyfallCardView: View {
+    @Environment(\.l10n) private var l10n
     public var snapshot: SessionSnapshot
     public var confirm: () -> Void = {}
     public var permit: (PermissionAnswer) -> Void = { _ in }
@@ -605,32 +609,42 @@ public struct SkyfallCardView: View {
     public static let width: CGFloat = 600
     private static let spacing: CGFloat = 13
 
+    private var liveHeight: CGFloat?
+
     public var body: some View {
-        VStack(alignment: .leading, spacing: Self.spacing) {
-            main
-            footer
-        }
-        .modifier(CardPadding())
-        .panelSurface(cornerRadius: CardShape.cornerRadius)
-        .overlay(alignment: .bottom) {
-            // The arrow pointing down at the bar.
-            CardArrow()
-                .offset(y: 5.5)
+        if let height = liveHeight {
+            VStack(alignment: .leading, spacing: Self.spacing) {
+                main
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+                    .clipped()
+                footer
+            }
+            .modifier(CardPadding())
+            .frame(height: max(0, height))
+        } else {
+            VStack(alignment: .leading, spacing: Self.spacing) {
+                main
+                footer
+            }
+            .modifier(CardPadding())
+            .panelSurface(cornerRadius: CardShape.cornerRadius)
+            .overlay(alignment: .bottom) {
+                // The arrow pointing down at the bar.
+                CardArrow()
+                    .offset(y: 5.5)
+            }
         }
     }
 
     /// The live card at `height`, on its way to its own: the footer stays at
     /// the bottom, and what does not fit yet comes out from behind it.
     func content(height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: Self.spacing) {
-            main
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
-                .clipped()
-            footer
-        }
-        .modifier(CardPadding())
-        .frame(height: max(0, height))
+        // Return the view itself so SwiftUI installs its environment before
+        // evaluating the live card, just as it does in the measuring host.
+        var live = self
+        live.liveHeight = height
+        return live
     }
 
     private struct CardPadding: ViewModifier {
@@ -644,12 +658,14 @@ public struct SkyfallCardView: View {
     }
 
     private var closeHelp: String {
-        snapshot.response == nil ? "Stop and close" : "Close"
+        snapshot.response == nil
+            ? l10n.string("card.stopClose", table: .session)
+            : l10n.string("close", table: .common)
     }
 
     var coveredStatus: String? {
         // The finished steps show that a request is done.
-        typing && snapshot.statusText != "Done" ? snapshot.statusText : nil
+        typing && !snapshot.isActionDone ? snapshot.statusText : nil
     }
 
     /// Changes when a part comes or goes.
@@ -672,15 +688,19 @@ public struct SkyfallCardView: View {
                     MicTileView(symbol: snapshot.requestedBy == nil ? "mic.fill" : "terminal.fill")
                     VStack(alignment: .leading, spacing: 1) {
                         if let agent = snapshot.requestedBy {
-                            Text("Asked by \(agent)").font(.caption).foregroundStyle(.secondary)
+                            Text(l10n.format("card.askedBy", table: .session, agent))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
-                        Text("“\(snapshot.request?.text ?? "")”")
+                        Text(l10n.format("card.quote", table: .session, snapshot.request?.text ?? ""))
                             .font(.title3.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .accessibilityElement()
-                .accessibilityLabel(snapshot.requestedBy.map { "Request by \($0)" } ?? "Request")
+                .accessibilityLabel(
+                    snapshot.requestedBy.map { l10n.format("card.requestBy", table: .session, $0) }
+                        ?? l10n.string("request", table: .common)
+                )
                 .accessibilityValue(snapshot.request?.text ?? "")
                 Spacer(minLength: 0)
                 CloseButtonView(help: closeHelp, onClose: onClose)
@@ -688,7 +708,7 @@ public struct SkyfallCardView: View {
             .cardPart(0)
 
             Group {
-                if let status = coveredStatus {
+                if coveredStatus != nil, let status = SessionDisplay(l10n).status(snapshot) {
                     ActionBodyRow(
                         icon: snapshot.statusIsError ? "exclamationmark.triangle" : "info.circle",
                         text: status, isError: snapshot.statusIsError
@@ -717,9 +737,7 @@ public struct SkyfallCardView: View {
                 } else if snapshot.shownOnly {
                     ActionBodyRow(
                         icon: "eye",
-                        text: snapshot.policy == .showOnly
-                            ? "Shown only. To let Skyfall do it for you, change \u{201C}When Skyfall finds an action\u{201D} in Settings."
-                            : "Shown only. Skyfall did not do this step."
+                        text: l10n.string(snapshot.policy == .showOnly ? "card.shownPolicy" : "card.shown", table: .session)
                     )
                 }
             }
@@ -730,6 +748,22 @@ public struct SkyfallCardView: View {
                 .cardPart(2)
                 .transition(.opacity)
         }
+    }
+
+    private var undoTitle: String {
+        guard let offer = snapshot.undoOffer else { return l10n.string("card.undo", table: .session) }
+        return l10n.format(
+            "card.undoShortcut", table: .session, SessionDisplay(l10n).undo(offer),
+            offer.shortcut ?? l10n.string("undo", table: .common)
+        )
+    }
+
+    private var undoHelp: String {
+        guard let offer = snapshot.undoOffer else { return l10n.string("card.noUndo", table: .session) }
+        return l10n.format(
+            "card.undoHelp", table: .session, SessionDisplay(l10n).undo(offer),
+            offer.appName ?? l10n.string("spoken.app", table: .session)
+        )
     }
 
     private var footer: some View {
@@ -743,7 +777,7 @@ public struct SkyfallCardView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.uturn.backward")
                             .font(.system(size: 10, weight: .semibold))
-                        Text(snapshot.undoOffer.map { "\($0.label) (\($0.shortcut ?? "Undo"))" } ?? "Undo last action")
+                        Text(undoTitle)
                             .font(.callout)
                     }
                     .foregroundStyle(Color.accentColor)
@@ -753,10 +787,11 @@ public struct SkyfallCardView: View {
                 // but the accent does not dim (mock).
                 .buttonStyle(UndoLinkButtonStyle())
                 .disabled(snapshot.undoOffer == nil)
-                .help(snapshot.undoOffer.map { "\($0.label) in \($0.appName ?? "the app")" } ?? "Nothing to undo")
-                .accessibilityLabel("Undo last action")
+                .help(undoHelp)
+                .accessibilityLabel(l10n.string("card.undo", table: .session))
                 .accessibilityValue(
-                    snapshot.undoOffer.map { "\($0.label)" } ?? "Disabled: nothing to undo"
+                    snapshot.undoOffer.map(SessionDisplay(l10n).undo)
+                        ?? l10n.string("card.undoDisabled", table: .session)
                 )
 
                 // Action time: the request's elapsed time in the action
@@ -765,14 +800,14 @@ public struct SkyfallCardView: View {
                 // request is on screen, so the timer leaves with the card.
                 if let elapsed = snapshot.elapsedSeconds() {
                     HStack(spacing: 4) {
-                        Text("Action time")
+                        Text(l10n.string("card.time", table: .session))
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(SkyfallBarView.timerString(elapsed))
+                        Text(SkyfallBarView.timerString(elapsed, l10n: l10n))
                             .font(.system(.caption, design: .monospaced))
                             .foregroundStyle(.primary)
                     }
-                    .accessibilityLabel("Action time \(Int(elapsed)) seconds")
+                    .accessibilityLabel(l10n.format("card.duration", table: .session, Int64(elapsed)))
                 }
 
                 Spacer()
@@ -856,6 +891,7 @@ private struct CardArrow: View {
 /// reason, or the clarification question, with Yes/No when those answer it. Point-borne kinds show
 /// nothing here (the pointer overlay carries them).
 struct ActionBodyView: View {
+    @Environment(\.l10n) private var l10n
     var action: ProposedAction?
     var answer: (Bool) -> Void
 
@@ -864,26 +900,26 @@ struct ActionBodyView: View {
         case .some(.answer):
             ActionBodyRow(icon: "text.bubble", text: action?.text ?? "")
         case .some(.decline):
-            ActionBodyRow(icon: "hand.raised", text: action?.text ?? "")
+            ActionBodyRow(icon: "hand.raised", text: SessionDisplay(l10n).reason(action?.text ?? ""))
         case .some(.ask) where !isYesNoQuestion(action?.question ?? ""):
-            ActionBodyRow(icon: "questionmark.circle", text: action?.question ?? "")
+            ActionBodyRow(icon: "questionmark.circle", text: SessionDisplay(l10n).question(action?.question ?? ""))
         case .some(.ask):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "questionmark.circle")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text(action?.question ?? "")
+                Text(SessionDisplay(l10n).question(action?.question ?? ""))
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("No") { answer(false) }
+                Button(l10n.string("no", table: .common)) { answer(false) }
                     .buttonStyle(.plain)
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Answer no")
+                    .accessibilityLabel(l10n.string("answer.no", table: .session))
                 Button { answer(true) } label: {
-                    Text("Yes")
+                    Text(l10n.string("yes", table: .common))
                         .font(.callout.weight(.medium))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 4)
@@ -891,7 +927,7 @@ struct ActionBodyView: View {
                         .foregroundStyle(.white)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Answer yes")
+                .accessibilityLabel(l10n.string("answer.yes", table: .session))
             }
         default:
             EmptyView()
@@ -922,23 +958,25 @@ private struct ActionBodyRow: View {
 /// The confirmation strip: an irreversible action waits for an explicit
 /// confirm, by a physical click.
 struct ConfirmStripView: View {
+    @Environment(\.l10n) private var l10n
     var action: ProposedAction?
     var details: ConfirmationDetails?
     var confirm: () -> Void
     var cancel: () -> Void
 
     private var confirmTitle: String {
+        let display = SessionDisplay(l10n)
         if let details {
-            return "Confirm: \(details.summary)?"
+            return l10n.format("confirm.title", table: .session, display.summary(details))
         }
-        let name = action?.label ?? action?.visionTarget ?? "the action"
+        let name = action?.label ?? action?.visionTarget ?? l10n.string("confirm.fallback", table: .session)
         switch action?.kind {
-        case .some(.key): return "Confirm press \(action?.keys ?? "")?"
-        case .some(.type): return "Confirm type \(action?.text ?? "")?"
-        case .some(.scroll): return "Confirm scroll \(action?.direction?.rawValue ?? "")?"
-        case .some(.open): return "Confirm open \(action?.app ?? name)?"
-        case .some(.openURL): return "Confirm open \(action?.label ?? name)?"
-        default: return "Confirm click on \(name)?"
+        case .key: return l10n.format("confirm.press", table: .session, action?.keys ?? "")
+        case .type: return l10n.format("confirm.type", table: .session, action?.text ?? "")
+        case .scroll: return l10n.format("confirm.scroll", table: .session, display.direction(action?.direction))
+        case .open: return l10n.format("confirm.open", table: .session, action?.app ?? name)
+        case .openURL: return l10n.format("confirm.open", table: .session, action?.label ?? name)
+        default: return l10n.format("confirm.click", table: .session, name)
         }
     }
 
@@ -952,20 +990,23 @@ struct ConfirmStripView: View {
                 Text(confirmTitle)
                     .font(.callout)
                 if let doubt = details?.doubt {
-                    Text(doubt)
+                    Text(SessionDisplay(l10n).reason(doubt))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()
-            Button("Cancel", action: cancel)
+            Button(l10n.string("cancel", table: .common), action: cancel)
                 .buttonStyle(.plain)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Cancel confirmation")
-            HardwareConfirmControl(title: "Confirm", label: "Confirm click", action: confirm)
-                .frame(width: 78, height: 24)
+                .accessibilityLabel(l10n.string("confirm.cancel", table: .session))
+            HardwareConfirmControl(
+                title: l10n.string("confirm", table: .common),
+                label: l10n.string("confirm.button", table: .session), action: confirm
+            )
+            .frame(width: 78, height: 24)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -979,6 +1020,7 @@ struct ConfirmStripView: View {
 /// "Let Skyfall click and type in Safari?": asked where the action is, so the
 /// reason is on screen. Allowing takes a physical click, like Confirm.
 struct PermissionStripView: View {
+    @Environment(\.l10n) private var l10n
     var app: AppPermissionRequest
     var details: ConfirmationDetails?
     /// An agent asks: "always" is for the person's own requests.
@@ -993,36 +1035,39 @@ struct PermissionStripView: View {
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(app.question)
+                    Text(SessionDisplay(l10n).permission(app))
                         .font(.callout.weight(.semibold))
                     if let details {
-                        Text("Next: \(details.action) \(details.target)")
+                        Text(SessionDisplay(l10n).next(details))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    Text((byAgent ? "Holds until the agent disconnects. " : "")
-                        + "It still asks before sending, deleting or buying.")
+                    Text(l10n.string(byAgent ? "permission.agent" : "permission.personal", table: .session))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
             HStack(spacing: 8) {
-                Button("Just Show Me") { answer(.showOnly) }
+                Button(l10n.string("permission.show", table: .session)) { answer(.showOnly) }
                     .buttonStyle(.plain)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
                 if app.bundleId != nil, !byAgent {
                     HardwareConfirmControl(
-                        title: "Always Allow", label: "Always allow in \(app.name)",
+                        title: l10n.string("permission.always", table: .session),
+                        label: l10n.format("permission.alwaysIn", table: .session, app.name),
                         prominent: false, action: { answer(.always) }
                     )
                     .frame(width: 106, height: 24)
                 }
                 HardwareConfirmControl(
-                    title: byAgent ? "Allow" : "Allow Once",
-                    label: byAgent ? "Allow this agent in \(app.name)" : "Allow once in \(app.name)", action: { answer(.once) }
+                    title: byAgent ? l10n.string("allow", table: .common) : l10n.string("permission.once", table: .session),
+                    label: l10n.format(
+                        byAgent ? "permission.agentIn" : "permission.onceIn", table: .session, app.name
+                    ),
+                    action: { answer(.once) }
                 )
                 .frame(width: 94, height: 24)
             }
@@ -1040,6 +1085,7 @@ struct PermissionStripView: View {
 /// return false and do nothing. (The bar panel never becomes key, so the
 /// control never receives key presses.)
 private struct HardwareConfirmControl: NSViewRepresentable {
+    @Environment(\.l10n) private var l10n
     var title: String
     var label: String
     var prominent = true
@@ -1059,7 +1105,7 @@ private struct HardwareConfirmControl: NSViewRepresentable {
         view.title = title
         view.prominent = prominent
         view.setAccessibilityLabel(label)
-        view.setAccessibilityHelp("Needs a real mouse or trackpad click. With VoiceOver, move the mouse here first.")
+        view.setAccessibilityHelp(l10n.string("confirm.help", table: .session))
         view.onConfirm = action
         view.needsDisplay = true
     }
@@ -1073,7 +1119,7 @@ final class HardwareConfirmNSView: NSView {
     static var refused: (() -> Void)?
 
     var onConfirm: (() -> Void)?
-    var title = "Confirm"
+    var title = L10n.english.string("confirm", table: .common)
     var prominent = true
 
     override var acceptsFirstResponder: Bool { true }
@@ -1204,6 +1250,7 @@ private struct ConnectorLine: View {
 }
 
 private struct StepColumnView: View {
+    @Environment(\.l10n) private var l10n
     var step: Step
     var index: Int
     var total: Int
@@ -1214,12 +1261,12 @@ private struct StepColumnView: View {
             circle
                 .frame(width: 20, height: 20)
             VStack(spacing: 1) {
-                Text(step.title)
+                Text(SessionDisplay(l10n).step(step.title))
                     .font(.caption.weight(step.status == .current ? .semibold : .regular))
                     .foregroundStyle(labelColor)
                     .lineLimit(1)
                 if let detail = step.detail {
-                    Text(detail)
+                    Text(SessionDisplay(l10n).stage(detail))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
@@ -1227,8 +1274,10 @@ private struct StepColumnView: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("Step \(index + 1) of \(total), \(step.title), \(statusText)")
-        .accessibilityValue(step.detail ?? "")
+        .accessibilityLabel(l10n.format(
+            "step.label", table: .session, Int64(index + 1), Int64(total), SessionDisplay(l10n).step(step.title), statusText
+        ))
+        .accessibilityValue(step.detail.map(SessionDisplay(l10n).stage) ?? "")
     }
 
     @ViewBuilder
@@ -1266,9 +1315,9 @@ private struct StepColumnView: View {
 
     private var statusText: String {
         switch step.status {
-        case .completed: "completed"
-        case .current: "in progress"
-        case .upcoming: "upcoming"
+        case .completed: l10n.string("step.completed", table: .session)
+        case .current: l10n.string("step.current", table: .session)
+        case .upcoming: l10n.string("step.upcoming", table: .session)
         }
     }
 }
@@ -1278,6 +1327,7 @@ private struct StepColumnView: View {
 /// "Local model" badge: a popover with only true statements - the model file,
 /// the backend, and the no-network guarantee.
 struct LocalModelBadgeView: View {
+    @Environment(\.l10n) private var l10n
     @State private var showPopover = false
 
     var body: some View {
@@ -1285,7 +1335,7 @@ struct LocalModelBadgeView: View {
             HStack(spacing: 5) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 9, weight: .semibold))
-                Text("Local model")
+                Text(l10n.string("model.title", table: .session))
                     .font(.caption)
             }
             .foregroundStyle(.primary)
@@ -1301,17 +1351,17 @@ struct LocalModelBadgeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(SkyfallCore.LITERT_MODEL_FILENAME)
                     .font(.caption.monospaced())
-                Text("NPU decode / GPU vision")
+                Text(l10n.string("model.backend", table: .session))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("No network requests")
+                Text(l10n.string("model.network", table: .session))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding(12)
         }
-        .accessibilityLabel("Local model")
-        .accessibilityHint("Model file, backend, and network guarantee")
+        .accessibilityLabel(l10n.string("model.title", table: .session))
+        .accessibilityHint(l10n.string("model.hint", table: .session))
     }
 }
 
@@ -1337,11 +1387,11 @@ final class RippleStore: ObservableObject {
         if reduceMotion {
             // No expansion: a plain ring that fades out where it landed.
             withAnimation(.easeIn(duration: 0.4)) {
-                expanded.insert(mark.id)
+                _ = expanded.insert(mark.id)
             }
         } else {
             withAnimation(.easeOut(duration: 0.45)) {
-                expanded.insert(mark.id)
+                _ = expanded.insert(mark.id)
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
@@ -1408,6 +1458,7 @@ public enum ActionPhase: Equatable {
 /// The click-through overlay: Skyfall's cursor at the action's point, or a
 /// banner for an action without one. It only draws; it never clicks.
 public struct PointerPreviewView: View {
+    @Environment(\.l10n) private var l10n
     public var action: ProposedAction
     public var phase: ActionPhase
     /// Snapshot mode: place the cursor at this canvas point instead of the
@@ -1455,7 +1506,7 @@ public struct PointerPreviewView: View {
                     if let target = action.point {
                         let point = canvasPoint ?? target
                         if action.kind == .highlight { highlight(at: point) }
-                        let words = CursorWords(action: action, phase: phase)
+                        let words = CursorWords(action: action, phase: phase, l10n: l10n)
                         if action.kind == .drag, phase != .proposed, let track {
                             DrawingCursor(track: track, look: stuckToPen, start: point, canvas: geo.size, words: words)
                         } else {
@@ -1470,7 +1521,7 @@ public struct PointerPreviewView: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel("Pointer preview")
+            .accessibilityLabel(l10n.string("pointer.label", table: .session))
             .accessibilityValue(pointerValue)
         }
     }
@@ -1515,32 +1566,25 @@ public struct PointerPreviewView: View {
     }
 
     private var pointerValue: String {
-        guard phase == .proposed else { return CursorWords(action: action, phase: phase).tag }
+        guard phase == .proposed else { return CursorWords(action: action, phase: phase, l10n: l10n).tag }
+        let display = SessionDisplay(l10n)
+        let target = action.label ?? action.visionTarget ?? l10n.string("target.name", table: .session)
         switch action.kind {
-        case .click:
-            return "Proposed click on \(action.label ?? action.visionTarget ?? "target"), nothing is clicked"
-        case .key:
-            return "Proposed press \(action.keys ?? ""), nothing is pressed"
-        case .type:
-            return "Proposed type \(action.text ?? ""), nothing is typed"
-        case .scroll:
-            return "Proposed scroll \(action.direction?.rawValue ?? ""), nothing scrolls"
-        case .drag:
-            return "Proposed drawing, nothing is drawn"
-        case .open:
-            return "Proposed open \(action.app ?? ""), nothing opens"
-        case .openURL:
-            return "Proposed open \(action.label ?? action.text ?? ""), nothing opens"
-        case .point:
-            return "Pointing at \(action.label ?? action.visionTarget ?? "target"), nothing is clicked"
+        case .click: return l10n.format("pointer.click", table: .session, target)
+        case .key: return l10n.format("pointer.key", table: .session, action.keys ?? "")
+        case .type: return l10n.format("pointer.type", table: .session, action.text ?? "")
+        case .scroll: return l10n.format("pointer.scroll", table: .session, display.direction(action.direction))
+        case .drag: return l10n.string("pointer.drag", table: .session)
+        case .open: return l10n.format("pointer.open", table: .session, action.app ?? "")
+        case .openURL: return l10n.format("pointer.open", table: .session, action.label ?? action.text ?? "")
+        case .point: return l10n.format("pointer.point", table: .session, target)
         case .highlight:
-            return "Highlighting \(action.label ?? action.text ?? "text"), nothing is clicked"
-        case .answer:
-            return "Answer: \(action.text ?? "")"
-        case .decline:
-            return "Declined: \(action.text ?? "")"
-        case .ask:
-            return action.question ?? ""
+            return l10n.format(
+                "pointer.highlight", table: .session, action.label ?? action.text ?? l10n.string("pointer.text", table: .session)
+            )
+        case .answer: return l10n.format("proposal.answer", table: .session, action.text ?? "")
+        case .decline: return l10n.format("proposal.decline", table: .session, display.reason(action.text ?? ""))
+        case .ask: return display.question(action.question ?? "")
         }
     }
 }
@@ -1565,6 +1609,7 @@ private func appIcon(named name: String, bundleId: String? = nil) -> NSImage? {
 /// so it never reads as part of the target app, and it slides in when a new
 /// proposal arrives (the pointer view re-creates it per proposal via `.id`).
 private struct SkyfallNotificationBanner: View {
+    @Environment(\.l10n) private var l10n
     let action: ProposedAction
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1574,7 +1619,7 @@ private struct SkyfallNotificationBanner: View {
             // Skyfall attribution: the orb and the app name.
             SkyfallMarkView(activity: .idle)
                 .frame(width: 24, height: 24)
-            Text("Skyfall")
+            Text(l10n.string("appName", table: .common))
                 .font(.callout.weight(.semibold))
             Divider()
                 .frame(height: 18)
@@ -1593,24 +1638,25 @@ private struct SkyfallNotificationBanner: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("Skyfall notification: \(summary)")
+        .accessibilityLabel(l10n.format("banner.notification", table: .session, summary))
     }
 
     private var summary: String {
         switch action.kind {
-        case .open: return "Open \(action.label ?? "")"
-        case .openURL: return "Open \(action.text ?? action.label ?? "")"
-        case .key: return "Press \(action.keys ?? "")"
+        case .open: return l10n.format("step.open", table: .session, action.label ?? "")
+        case .openURL: return l10n.format("step.open", table: .session, action.text ?? action.label ?? "")
+        case .key: return l10n.format("banner.press", table: .session, action.keys ?? "")
         case .scroll: return scrollText
-        case .drag: return "Draw"
-        case .type: return "Type \(action.text ?? "")"
+        case .drag: return l10n.string("verb.draw", table: .session)
+        case .type: return l10n.format("banner.type", table: .session, action.text ?? "")
         default: return action.label ?? ""
         }
     }
 
     private var scrollText: String {
-        let base = "Scroll \(action.direction?.rawValue ?? "")"
-        return (action.amount ?? 1) > 1 ? "\(base) ×\(action.amount ?? 1)" : base
+        let base = l10n.format("banner.scroll", table: .session, SessionDisplay(l10n).direction(action.direction))
+        guard let amount = action.amount, amount > 1 else { return base }
+        return l10n.format("banner.repeat", table: .session, base, Int64(amount))
     }
 
     @ViewBuilder
@@ -1623,21 +1669,21 @@ private struct SkyfallNotificationBanner: View {
                         .resizable()
                         .frame(width: 26, height: 26)
                 }
-                Text("Open \(action.label ?? "")")
+                Text(l10n.format("step.open", table: .session, action.label ?? ""))
                     .font(.callout)
             }
         case .openURL:
             HStack(spacing: 8) {
                 Image(systemName: "link")
                     .font(.system(size: 15, weight: .medium))
-                Text("Open \(action.text ?? action.label ?? "")")
+                Text(l10n.format("step.open", table: .session, action.text ?? action.label ?? ""))
                     .font(.callout)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
         case .key:
             HStack(spacing: 8) {
-                Text("Press")
+                Text(l10n.string("verb.press", table: .session))
                     .font(.callout)
                 PanelFill()
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -1663,7 +1709,7 @@ private struct SkyfallNotificationBanner: View {
             HStack(spacing: 8) {
                 Image(systemName: "text.bubble")
                     .font(.system(size: 15, weight: .medium))
-                Text("Type \"\(action.text ?? "")\"")
+                Text(l10n.format("step.type", table: .session, action.text ?? ""))
                     .font(.callout)
             }
         default:

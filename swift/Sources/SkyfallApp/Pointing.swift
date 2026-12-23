@@ -1,4 +1,5 @@
 import SkyfallCore
+import SkyfallL10n
 import SkyfallSession
 import SwiftUI
 
@@ -8,6 +9,7 @@ import SwiftUI
 // ---------------------------------------------------------------------------
 
 struct PointingSections: View {
+    @Environment(\.l10n) private var l10n
     @Binding var pointing: PointingSettings
 
     var body: some View {
@@ -15,26 +17,26 @@ struct PointingSections: View {
             PointingPreview(pointing: pointing)
                 .frame(height: 206)
         } footer: {
-            SettingsFootnote("Move the mouse over the icons to try it. Nothing is clicked here.", symbol: "cursorarrow")
+            SettingsFootnote(l10n.string("pointing.try", table: .settings), symbol: "cursorarrow")
         }
-        Section("Point at something and say") {
+        Section(l10n.string("pointing.title", table: .settings)) {
             Toggle(isOn: $pointing.clicks) {
                 SettingsRowLabel(
-                    symbol: "cursorarrow.click", tint: .blue, title: "“Click this”",
-                    detail: "Clicks what is under the mouse. Also “click here” and “press this button”."
+                    symbol: "cursorarrow.click", tint: .blue, title: l10n.string("pointing.click.title", table: .settings),
+                    detail: l10n.string("pointing.click.detail", table: .settings)
                 )
             }
             Toggle(isOn: $pointing.answers) {
                 SettingsRowLabel(
-                    symbol: "questionmark", tint: .purple, title: "“What does this do?”",
-                    detail: "Tells you the name of an icon and its tooltip. Also “what is this button?”"
+                    symbol: "questionmark", tint: .purple, title: l10n.string("pointing.ask.title", table: .settings),
+                    detail: l10n.string("pointing.ask.detail", table: .settings)
                 )
             }
         }
         Section {
         } footer: {
             SettingsFootnote(
-                "Deleting, sending and buying still ask first, and so does a button without a name. When there is no button under the mouse, “this” means what you last talked about.",
+                l10n.string("pointing.note", table: .settings),
                 symbol: "lock.shield"
             )
         }
@@ -108,50 +110,55 @@ struct SpokenExchange: View {
 }
 
 private struct PointingPreview: View {
+    @Environment(\.l10n) private var l10n
     let pointing: PointingSettings
     /// The icon under the mouse; one is shown before the mouse comes.
     @State private var hovered: Int?
 
     private struct Icon {
         let symbol: String
-        let name: String
-        let help: String
+        let nameKey: String
+        let helpKey: String
+
+        // The risk check sees the same sample AX label in every interface language.
+        var needsConfirmation: Bool {
+            isHighRisk(Element(
+                id: "sample", role: "AXButton", label: L10n.english.string(nameKey, table: .settings),
+                x: 0, y: 0, width: 30, height: 26, enabled: true
+            ))
+        }
     }
 
     private static let icons = [
-        Icon(symbol: "square.and.pencil", name: "New Note", help: "Create a note"),
-        Icon(symbol: "tablecells", name: "Table", help: "Add a table"),
-        Icon(symbol: "square.and.arrow.up", name: "Share", help: "Send a copy of this note"),
-        Icon(symbol: "lock", name: "Lock", help: "Lock this note with a password"),
-        Icon(symbol: "trash", name: "Delete", help: "Move this note to the Trash"),
+        Icon(symbol: "square.and.pencil", nameKey: "pointing.new", helpKey: "pointing.new.help"),
+        Icon(symbol: "tablecells", nameKey: "pointing.table", helpKey: "pointing.table.help"),
+        Icon(symbol: "square.and.arrow.up", nameKey: "pointing.share", helpKey: "pointing.share.help"),
+        Icon(symbol: "lock", nameKey: "pointing.lock", helpKey: "pointing.lock.help"),
+        Icon(symbol: "trash", nameKey: "delete", helpKey: "pointing.delete.help"),
     ]
 
     private var shown: Int { hovered ?? 2 }
 
-    private var control: PointedControl {
-        let icon = Self.icons[shown]
-        return PointedControl(
-            element: Element(
-                id: "sample", role: "AXButton", label: icon.name, x: 0, y: 0, width: 30, height: 26, enabled: true
-            ),
-            kind: "button", help: icon.help, appName: "Notes", pid: 0
-        )
-    }
-
     var body: some View {
+        let icon = Self.icons[shown]
+        let name = l10n.string(icon.nameKey, table: .settings)
+        let help = l10n.string(icon.helpKey, table: .settings)
+        let off = l10n.string("off", table: .settings)
         VStack(alignment: .leading, spacing: 12) {
             window
             HStack(alignment: .top, spacing: 14) {
                 SpokenExchange(
-                    said: "What does this do?",
-                    reply: pointing.answers ? control.spokenDescription : "Off",
+                    said: l10n.string("pointing.ask.example", table: .settings),
+                    reply: pointing.answers
+                        ? l10n.format("pointing.description", table: .settings, name, help) : off,
                     replySymbol: pointing.answers ? "text.bubble" : "minus.circle", dimmed: !pointing.answers
                 )
                 Divider()
                 SpokenExchange(
-                    said: "Click this",
-                    reply: !pointing.clicks ? "Off" : isHighRisk(control.element)
-                        ? "Asks you first, then clicks “\(control.element.label)”" : "Clicks “\(control.element.label)”",
+                    said: l10n.string("pointing.click.example", table: .settings),
+                    reply: !pointing.clicks ? off : l10n.format(
+                        icon.needsConfirmation ? "pointing.confirm" : "pointing.click", table: .settings, name
+                    ),
                     replySymbol: pointing.clicks ? "cursorarrow.click" : "minus.circle", dimmed: !pointing.clicks
                 )
                 .frame(width: 176)
@@ -182,7 +189,7 @@ private struct PointingPreview: View {
         .clipShape(RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.separator))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sample window with five icons and no names")
+        .accessibilityLabel(l10n.string("pointing.sample", table: .settings))
     }
 
     private func button(_ index: Int) -> some View {

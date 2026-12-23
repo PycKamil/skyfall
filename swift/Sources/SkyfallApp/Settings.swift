@@ -1,5 +1,6 @@
 import AppKit
 import SkyfallCore
+import SkyfallL10n
 import SkyfallOnboarding
 import SkyfallSession
 import SwiftUI
@@ -7,22 +8,26 @@ import SwiftUI
 // MARK: - Settings
 
 /// The tabs of the Settings window, in toolbar order.
-enum SettingsTab: CaseIterable {
+enum SettingsTab: String, CaseIterable {
     case general, actions, pointing, cursor, voice, agents, privacy, models, about
 
     static let width: CGFloat = 540
 
-    var title: String {
+    var snapshotID: String { rawValue }
+
+    var title: String { title(l10n: .english) }
+
+    func title(l10n: L10n) -> String {
         switch self {
-        case .general: return "General"
-        case .actions: return "Actions"
-        case .pointing: return "Pointing"
-        case .cursor: return "Cursor"
-        case .voice: return "Voice"
-        case .agents: return "Agents"
-        case .privacy: return "Privacy"
-        case .models: return "Models"
-        case .about: return "About"
+        case .general: return l10n.string("tab.general", table: .settings)
+        case .actions: return l10n.string("tab.actions", table: .settings)
+        case .pointing: return l10n.string("tab.pointing", table: .settings)
+        case .cursor: return l10n.string("tab.cursor", table: .settings)
+        case .voice: return l10n.string("tab.voice", table: .settings)
+        case .agents: return l10n.string("tab.agents", table: .settings)
+        case .privacy: return l10n.string("tab.privacy", table: .settings)
+        case .models: return l10n.string("tab.models", table: .settings)
+        case .about: return l10n.string("tab.about", table: .settings)
         }
     }
 
@@ -46,11 +51,49 @@ enum SettingsTab: CaseIterable {
         case .actions: return 560
         case .pointing: return 500
         case .cursor: return 545
-        case .voice: return 700
+        case .voice: return 750
         case .agents: return 640
         case .privacy: return 270
         case .models: return 470
         case .about: return 410
+        }
+    }
+}
+
+enum ThresholdPreset: String, CaseIterable, Sendable {
+    case cautious, balanced, faster
+
+    init(threshold: Double) {
+        if threshold >= 0.65 {
+            self = .cautious
+        } else if threshold <= 0.35 {
+            self = .faster
+        } else {
+            self = .balanced
+        }
+    }
+
+    var value: Double {
+        switch self {
+        case .cautious: 0.7
+        case .balanced: 0.5
+        case .faster: 0.3
+        }
+    }
+
+    func title(l10n: L10n) -> String {
+        switch self {
+        case .cautious: l10n.string("suggestions.cautious", table: .settings)
+        case .balanced: l10n.string("suggestions.balanced", table: .settings)
+        case .faster: l10n.string("suggestions.faster", table: .settings)
+        }
+    }
+
+    func subtitle(l10n: L10n) -> String {
+        switch self {
+        case .cautious: l10n.string("suggestions.cautious.detail", table: .settings)
+        case .balanced: l10n.string("suggestions.balanced.detail", table: .settings)
+        case .faster: l10n.string("suggestions.faster.detail", table: .settings)
         }
     }
 }
@@ -60,19 +103,47 @@ enum SettingsTab: CaseIterable {
 final class SettingsController {
     private var window: NSWindow?
     private let tabs = NSTabViewController()
-    private var hosts: [SettingsTab: NSHostingController<SettingsPane>] = [:]
+    private var refreshPanes: [() -> Void] = []
+    private let launchPreference = UILanguagePreference.load()
+
+    var l10n: L10n {
+        didSet {
+            agentsModel.l10n = l10n
+            guard let window, l10n != oldValue else { return }
+            window.title = l10n.string("window.settings", table: .settings)
+            for (tab, item) in zip(SettingsTab.allCases, tabs.tabViewItems) {
+                item.label = tab.title(l10n: l10n)
+                item.viewController?.title = item.label
+            }
+            refresh()
+        }
+    }
+    var onRelaunch: (() -> Void)?
+    var canRelaunch: (() -> Bool)?
+
+    init(l10n: L10n = .english) {
+        self.l10n = l10n
+        agentsModel = AgentsModel(l10n: l10n)
+    }
 
     var threshold: Double = UserDefaults.standard.object(forKey: "skyfall.confidenceThreshold") as? Double ?? 0.5 {
         didSet { UserDefaults.standard.set(threshold, forKey: "skyfall.confidenceThreshold") }
     }
     var micEnabled: Bool = VoiceSettings().voiceInput
-    var onSpeakRepliesChange: (() -> Void)?
+    var onEchoCancellationChange: (() -> Void)?
     var speakReplies: Bool = VoiceSettings().speakReplies {
-        didSet {
-            var settings = VoiceSettings()
-            settings.speakReplies = speakReplies
-            if speakReplies != oldValue { onSpeakRepliesChange?() }
-        }
+        didSet { changeEcho { $0.speakReplies = speakReplies } }
+    }
+    var ignoresMacSound: Bool = VoiceSettings().ignoresMacSound {
+        didSet { changeEcho { $0.ignoresMacSound = ignoresMacSound } }
+    }
+
+    /// The microphone restarts only when the two switches together change it.
+    private func changeEcho(_ change: (VoiceSettings) -> Void) {
+        let settings = VoiceSettings()
+        let before = settings.cancelsEcho
+        change(settings)
+        if settings.cancelsEcho != before { onEchoCancellationChange?() }
     }
     var confirmAppLaunches = UserDefaults.standard.bool(forKey: "skyfall.confirmAppLaunches") {
         didSet { UserDefaults.standard.set(confirmAppLaunches, forKey: "skyfall.confirmAppLaunches") }
@@ -89,7 +160,7 @@ final class SettingsController {
     var agents = AgentSettings.load() {
         didSet { agents.save() }
     }
-    let agentsModel = AgentsModel()
+    let agentsModel: AgentsModel
     var policy: ActingPolicy = LiveSettings().policy
     var demoMode = false
     var activation: VoiceActivation = VoiceSettings().activation {
@@ -100,10 +171,7 @@ final class SettingsController {
         didSet { typeShortcut.save() }
     }
     var voiceEngine: VoiceEngineKind = VoiceSettings().engine {
-        didSet {
-            var settings = VoiceSettings()
-            settings.engine = voiceEngine
-        }
+        didSet { VoiceSettings().engine = voiceEngine }
     }
     var lastActionMs: Double?
     var medianActionMs: Double?
@@ -136,7 +204,7 @@ final class SettingsController {
 
     /// Every tab shows the current values, also the ones not on screen.
     func refresh() {
-        for (tab, host) in hosts { host.rootView = makePane(tab) }
+        for refreshPane in refreshPanes { refreshPane() }
     }
 
     /// The tab the window shows, now or when it opens.
@@ -150,7 +218,7 @@ final class SettingsController {
         models?.reconcileStatuses()
         refresh()
         guard let window else { return }
-        WindowPresence.track(window)
+        WindowPresence.track(window, l10n: l10n)
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -162,14 +230,18 @@ final class SettingsController {
             // A fixed size for each tab: longer content scrolls.
             host.sizingOptions = []
             host.preferredContentSize = NSSize(width: SettingsTab.width, height: tab.height)
-            host.title = tab.title
-            hosts[tab] = host
             let item = NSTabViewItem(viewController: host)
-            item.label = tab.title
+            item.label = tab.title(l10n: l10n)
+            host.title = item.label
             item.image = NSImage(systemSymbolName: tab.symbol, accessibilityDescription: nil)
             tabs.addTabViewItem(item)
+            refreshPanes.append { [weak self, weak host] in
+                guard let self else { return }
+                host?.rootView = self.makePane(tab)
+            }
         }
         let window = NSWindow(contentViewController: tabs)
+        window.title = l10n.string("window.settings", table: .settings)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference
         window.isReleasedWhenClosed = false
@@ -180,9 +252,22 @@ final class SettingsController {
     /// One tab as the window shows it, for the snapshots.
     func snapshotView(_ tab: SettingsTab) -> some View { makePane(tab) }
 
-    private func makePane(_ tab: SettingsTab) -> SettingsPane {
+    private func makePane(_ tab: SettingsTab) -> some View {
         SettingsPane(
             tab: tab,
+            launchPreference: launchPreference,
+            canRelaunch: { [weak self] in
+                guard let self, self.onRelaunch != nil || self.models != nil else { return false }
+                return self.canRelaunch?() != false
+            },
+            onRelaunch: { [weak self] in
+                guard let self, self.canRelaunch?() != false else { return }
+                if let onRelaunch = self.onRelaunch {
+                    onRelaunch()
+                } else {
+                    self.models?.permissions.relaunch()
+                }
+            },
             threshold: Binding(get: { self.threshold }, set: {
                 self.threshold = $0
                 self.onThresholdChange?($0)
@@ -197,6 +282,10 @@ final class SettingsController {
                 self.speakReplies = $0
                 // The controller is a plain class: without an explicit
                 // refresh the switch would not repaint and would snap back.
+                self.refresh()
+            }),
+            ignoresMacSound: Binding(get: { self.ignoresMacSound }, set: {
+                self.ignoresMacSound = $0
                 self.refresh()
             }),
             confirmAppLaunches: Binding(get: { self.confirmAppLaunches }, set: {
@@ -280,6 +369,7 @@ final class SettingsController {
             onMicrophoneAllowed: { [weak self] in self?.onMicrophoneAllowed?() },
             onOpenHistory: { [weak self] in self?.onOpenHistory?() }
         )
+        .skyfallLocalization(l10n)
     }
 }
 
@@ -295,10 +385,15 @@ private struct DemoAppEntry: Identifiable {
 
 /// One tab of the Settings window.
 private struct SettingsPane: View {
+    @Environment(\.l10n) private var l10n
     let tab: SettingsTab
+    let launchPreference: UILanguagePreference
+    let canRelaunch: () -> Bool
+    let onRelaunch: () -> Void
     @Binding var threshold: Double
     @Binding var micEnabled: Bool
     @Binding var speakReplies: Bool
+    @Binding var ignoresMacSound: Bool
     @Binding var confirmAppLaunches: Bool
     @Binding var confirmRoutineActions: Bool
     @Binding var policy: ActingPolicy
@@ -331,23 +426,22 @@ private struct SettingsPane: View {
     let onOpenHistory: () -> Void
 
     @State private var advancedThreshold = false
+    @State private var languagePreference = UILanguagePreference.load()
 
-    private let demoApps = [
-        DemoAppEntry(name: "Finder", bundleId: "com.apple.finder"),
-        DemoAppEntry(name: "Safari", bundleId: "com.apple.Safari"),
-        DemoAppEntry(name: "Mail", bundleId: "com.apple.mail"),
-        DemoAppEntry(name: "Calendar", bundleId: "com.apple.iCal"),
-        DemoAppEntry(name: "Music", bundleId: "com.apple.Music"),
-        DemoAppEntry(name: "Maps", bundleId: "com.apple.Maps"),
-        DemoAppEntry(name: "Notes", bundleId: "com.apple.Notes"),
-        DemoAppEntry(name: "Photos", bundleId: "com.apple.Photos"),
-    ]
-
-    private var preset: String {
-        if threshold >= 0.65 { return "Cautious" }
-        if threshold <= 0.35 { return "Faster" }
-        return "Balanced"
+    private var demoApps: [DemoAppEntry] {
+        [
+            DemoAppEntry(name: l10n.string("demo.finder", table: .settings), bundleId: "com.apple.finder"),
+            DemoAppEntry(name: l10n.string("demo.safari", table: .settings), bundleId: "com.apple.Safari"),
+            DemoAppEntry(name: l10n.string("demo.mail", table: .settings), bundleId: "com.apple.mail"),
+            DemoAppEntry(name: l10n.string("demo.calendar", table: .settings), bundleId: "com.apple.iCal"),
+            DemoAppEntry(name: l10n.string("demo.music", table: .settings), bundleId: "com.apple.Music"),
+            DemoAppEntry(name: l10n.string("demo.maps", table: .settings), bundleId: "com.apple.Maps"),
+            DemoAppEntry(name: l10n.string("demo.notes", table: .settings), bundleId: "com.apple.Notes"),
+            DemoAppEntry(name: l10n.string("demo.photos", table: .settings), bundleId: "com.apple.Photos"),
+        ]
     }
+
+    private var preset: ThresholdPreset { ThresholdPreset(threshold: threshold) }
 
     var body: some View {
         Form {
@@ -368,55 +462,90 @@ private struct SettingsPane: View {
 
     // MARK: General
 
+    private var interfaceLanguage: some View {
+        Section {
+            Picker(l10n.string("language.title", table: .settings), selection: Binding(
+                get: { languagePreference },
+                set: { preference in
+                    languagePreference = preference
+                    preference.save()
+                }
+            )) {
+                Text(l10n.string("language.system", table: .settings)).tag(UILanguagePreference.system)
+                ForEach(UILanguage.available, id: \.self) { language in
+                    Text(language.nativeName).tag(UILanguagePreference.language(language))
+                }
+            }
+            .pickerStyle(.menu)
+            if languagePreference != launchPreference
+                || L10n.resolved(preference: languagePreference).language != l10n.language {
+                LabeledContent(l10n.string("language.notice", table: .settings)) {
+                    // Work can finish while the window stays open.
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Button(l10n.string("language.relaunch", table: .settings), action: onRelaunch)
+                            .disabled(!canRelaunch())
+                    }
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private var general: some View {
         if demoMode { demo }
+        interfaceLanguage
         if let library {
             StartAtLoginSection(state: library.state)
             PermissionsSection(
                 permissions: library.permissions, isOnScreen: isOnScreen, onMicrophoneAllowed: onMicrophoneAllowed
             )
         }
-        Section("Suggestions") {
+        Section(l10n.string("suggestions.title", table: .settings)) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Choose how readily Skyfall accepts a model suggestion.")
+                Text(l10n.string("suggestions.detail", table: .settings))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
-                    presetButton("Cautious", value: 0.7, detail: "More fallbacks")
-                    presetButton("Balanced", value: 0.5, detail: "Recommended")
-                    presetButton("Faster", value: 0.3, detail: "Fewer fallbacks")
+                    ForEach(ThresholdPreset.allCases, id: \.self, content: presetButton)
                 }
             }
-            DisclosureGroup("Advanced confidence setting", isExpanded: $advancedThreshold) {
+            DisclosureGroup(l10n.string("suggestions.advanced", table: .settings), isExpanded: $advancedThreshold) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Slider(value: $threshold, in: 0.3...0.95, step: 0.05)
                             .labelsHidden()
-                            .accessibilityLabel("Confidence")
-                        Text(String(format: "%.2f", threshold))
+                            .accessibilityLabel(l10n.string("suggestions.confidence", table: .settings))
+                        Text(l10n.format("suggestions.value", table: .settings, threshold))
                             .font(.callout.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 42, alignment: .trailing)
                     }
-                    Text("Higher values make Skyfall ask or fall back more often.")
+                    Text(l10n.string("suggestions.hint", table: .settings))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
         }
-        Section("Shortcuts") {
+        Section(l10n.string("shortcuts.title", table: .settings)) {
             Picker(selection: $typeShortcut) {
-                ForEach(TypeShortcut.allCases, id: \.self) { Text($0.title).tag($0) }
+                ForEach(TypeShortcut.allCases, id: \.self) { Text($0.title(l10n: l10n)).tag($0) }
             } label: {
-                Text("Type a request…")
-                Text("Works in every app. Other apps do not get this shortcut while Skyfall runs.")
+                Text(l10n.string("shortcuts.type", table: .settings))
+                Text(l10n.string("shortcuts.detail", table: .settings))
             }
             .pickerStyle(.menu)
-            LabeledContent("Hold to talk", value: "⌥Space")
-            LabeledContent("Cancel request", value: "Esc Esc (twice within 600 ms)")
-            LabeledContent("Global stop", value: "⇧⌘Esc · Esc while acting")
-            LabeledContent("History", value: "Menu: History…")
+            LabeledContent(
+                l10n.string("shortcuts.hold", table: .settings), value: l10n.string("shortcuts.hold.keys", table: .settings)
+            )
+            LabeledContent(
+                l10n.string("shortcuts.cancel", table: .settings), value: l10n.string("shortcuts.cancel.keys", table: .settings)
+            )
+            LabeledContent(
+                l10n.string("shortcuts.stop", table: .settings), value: l10n.string("shortcuts.stop.keys", table: .settings)
+            )
+            LabeledContent(
+                l10n.string("history.title", table: .settings), value: l10n.string("shortcuts.history", table: .settings)
+            )
         }
     }
 
@@ -438,8 +567,8 @@ private struct SettingsPane: View {
                 }
             }
         } header: {
-            Text("Demo")
-            Text("Sample apps Skyfall can open and control while you try it out.")
+            Text(l10n.string("demo.title", table: .settings))
+            Text(l10n.string("demo.detail", table: .settings))
         }
     }
 
@@ -448,31 +577,31 @@ private struct SettingsPane: View {
     @ViewBuilder
     private var actions: some View {
         Section {
-            Picker("When Skyfall finds an action", selection: $policy) {
-                ForEach(ActingPolicy.allCases, id: \.self) { Text($0.title).tag($0) }
+            Picker(l10n.string("actions.title", table: .settings), selection: $policy) {
+                ForEach(ActingPolicy.allCases, id: \.self) { Text(policyTitle($0)).tag($0) }
             }
             .pickerStyle(.radioGroup)
             .labelsHidden()
             if policy == .neverAsk {
                 Label(
-                    "Skyfall sends, deletes and buys without asking, also when it misheard you or picked the wrong button.",
+                    l10n.string("actions.warning", table: .settings),
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.caption)
                 .foregroundStyle(.red)
             }
         } header: {
-            Text("When Skyfall finds an action")
+            Text(l10n.string("actions.title", table: .settings))
         } footer: {
-            footnote("Move the mouse or press a key to pause Skyfall. ⇧⌘Esc stops it.", symbol: "hand.raised")
+            footnote(l10n.string("actions.pause", table: .settings), symbol: "hand.raised")
         }
         if policy == .ask, !allowedApps.isEmpty {
-            Section("Always allowed") {
+            Section(l10n.string("actions.allowed", table: .settings)) {
                 ForEach(allowedApps.sorted { $0.value < $1.value }, id: \.key) { bundleId, name in
                     LabeledContent(name) {
-                        Button("Remove") { onRemoveAllowedApp(bundleId) }
+                        Button(l10n.string("remove", table: .settings)) { onRemoveAllowedApp(bundleId) }
                             .controlSize(.small)
-                            .accessibilityLabel("Stop allowing \(name)")
+                            .accessibilityLabel(l10n.format("actions.stopAllowing", table: .settings, name))
                     }
                 }
             }
@@ -480,18 +609,27 @@ private struct SettingsPane: View {
         BlockedAppsSection(apps: blockedApps, block: onBlockApp, unblock: onUnblockApp)
         Section {
             Group {
-                Toggle("Opening or switching apps", isOn: $confirmAppLaunches)
-                Toggle("Routine clicks, typing, and scrolling", isOn: $confirmRoutineActions)
+                Toggle(l10n.string("actions.switch", table: .settings), isOn: $confirmAppLaunches)
+                Toggle(l10n.string("actions.routine", table: .settings), isOn: $confirmRoutineActions)
             }
             .disabled(policy == .neverAsk)
         } header: {
-            Text("Also ask before")
+            Text(l10n.string("actions.confirm", table: .settings))
         } footer: {
             if policy == .neverAsk {
-                footnote("Off, because Skyfall is set to never ask.", symbol: "lock.open")
+                footnote(l10n.string("actions.disabled", table: .settings), symbol: "lock.open")
             } else {
-                footnote("Potentially irreversible actions always require confirmation, including deleting, sending, buying, or publishing. So do changing a default, giving a permission, or installing something you did not ask for.", symbol: "lock.shield")
+                footnote(l10n.string("actions.detail", table: .settings), symbol: "lock.shield")
             }
+        }
+    }
+
+    private func policyTitle(_ policy: ActingPolicy) -> String {
+        switch policy {
+        case .ask: l10n.string("actions.ask", table: .settings)
+        case .showOnly: l10n.string("actions.showOnly", table: .settings)
+        case .always: l10n.string("actions.always", table: .settings)
+        case .neverAsk: l10n.string("actions.neverAsk", table: .settings)
         }
     }
 
@@ -500,29 +638,34 @@ private struct SettingsPane: View {
     @ViewBuilder
     private var voice: some View {
         Section {
-            Toggle("Voice input", isOn: $micEnabled)
+            Toggle(l10n.string("voice.input", table: .settings), isOn: $micEnabled)
             MicrophoneRows(store: store, onChange: onInputDeviceChange)
+            IgnoreMacSoundRow(store: store, speakReplies: speakReplies, isOn: $ignoresMacSound)
         }
         ListeningSections(
             activation: $activation, nameAlone: $wakesOnNameAlone, staysAwakeSeconds: $staysAwakeSeconds
         )
         .disabled(!micEnabled)
-        Section("Speech") {
+        Section(l10n.string("voice.speech", table: .settings)) {
             Picker(selection: $voiceEngine) {
                 ForEach(VoiceEngineKind.allCases, id: \.self) { kind in
-                    Text(kind.displayName).tag(kind)
+                    Text(l10n.string(
+                        kind == .parakeet ? "voice.parakeet" : "voice.apple", table: .settings
+                    )).tag(kind)
                 }
             } label: {
-                Text("Speech engine")
-                Text(voiceEngine.detail)
+                Text(l10n.string("voice.engine", table: .settings))
+                Text(l10n.string(
+                    voiceEngine == .parakeet ? "voice.parakeet.detail" : "voice.apple.detail", table: .settings
+                ))
             }
             .pickerStyle(.menu)
             SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
         }
-        Section("Replies") {
+        Section(l10n.string("voice.replies", table: .settings)) {
             Toggle(isOn: $speakReplies) {
-                Text("Speak replies")
-                Text("Skyfall reads its answers out loud.")
+                Text(l10n.string("voice.speak", table: .settings))
+                Text(l10n.string("voice.speak.detail", table: .settings))
             }
             ReplyVoiceRows(speaks: speakReplies, preview: onPreviewVoice)
         }
@@ -536,23 +679,23 @@ private struct SettingsPane: View {
         if let library {
             ModelsSections(controller: library, state: library.state)
         } else {
-            Section("Downloads") {
-                Text("Models are not used in the demo.").foregroundStyle(.secondary)
+            Section(l10n.string("models.downloads", table: .settings)) {
+                Text(l10n.string("models.demo", table: .settings)).foregroundStyle(.secondary)
             }
         }
         Section {
             if let lastActionMs, let medianActionMs {
-                LabeledContent("Last response", value: duration(lastActionMs))
-                LabeledContent("Recent median", value: duration(medianActionMs))
+                LabeledContent(l10n.string("performance.last", table: .settings), value: duration(lastActionMs))
+                LabeledContent(l10n.string("performance.median", table: .settings), value: duration(medianActionMs))
             } else {
-                Text("Response times will appear after Skyfall handles a request.")
+                Text(l10n.string("performance.empty", table: .settings))
                     .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Performance")
+            Text(l10n.string("performance.title", table: .settings))
         } footer: {
             if lastActionMs != nil {
-                footnote("Measured from request start to proposed action. Recent median uses up to 10 requests this session.")
+                footnote(l10n.string("performance.detail", table: .settings))
             }
         }
     }
@@ -568,30 +711,30 @@ private struct SettingsPane: View {
                     .frame(width: 56, height: 56)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Skyfall").font(.title2.weight(.semibold))
+                    Text(l10n.string("app.name", table: .settings)).font(.title2.weight(.semibold))
                     if let version = UpdateModel.installedVersion {
-                        Text("Version \(version)").foregroundStyle(.secondary)
+                        Text(l10n.format("about.version", table: .settings, version)).foregroundStyle(.secondary)
                     }
                 }
             }
         }
-        Section("Updates") {
+        Section(l10n.string("about.updates", table: .settings)) {
             Toggle(isOn: $checksForUpdates) {
-                Text("Check for updates automatically")
-                Text("When it starts and once a day, Skyfall asks GitHub for a newer version. It installs one only when you say so.")
+                Text(l10n.string("about.auto", table: .settings))
+                Text(l10n.string("about.auto.detail", table: .settings))
             }
-            LabeledContent("Check for a new version") {
-                Button("Check Now") { onCheckForUpdates() }
+            LabeledContent(l10n.string("about.check", table: .settings)) {
+                Button(l10n.string("about.checkNow", table: .settings)) { onCheckForUpdates() }
             }
         }
         if let library {
-            Section("Setup") {
+            Section(l10n.string("about.setup", table: .settings)) {
                 LabeledContent {
-                    Button("Run Again…") { library.rerun() }
-                        .accessibilityLabel("Run onboarding again")
+                    Button(l10n.string("about.again", table: .settings)) { library.rerun() }
+                        .accessibilityLabel(l10n.string("about.again.label", table: .settings))
                 } label: {
-                    Text("Onboarding")
-                    Text("Go through the first steps again: models, permissions and a practice request.")
+                    Text(l10n.string("about.onboarding", table: .settings))
+                    Text(l10n.string("about.onboarding.detail", table: .settings))
                 }
             }
         }
@@ -599,22 +742,22 @@ private struct SettingsPane: View {
 
     // MARK: Pieces
 
-    private func presetButton(_ title: String, value: Double, detail: String) -> some View {
+    private func presetButton(_ option: ThresholdPreset) -> some View {
         Button {
-            threshold = value
+            threshold = option.value
         } label: {
             VStack(spacing: 4) {
-                Text(title).font(.callout.weight(.medium))
-                Text(detail).font(.caption2).foregroundStyle(.secondary)
+                Text(option.title(l10n: l10n)).font(.callout.weight(.medium))
+                Text(option.subtitle(l10n: l10n)).font(.caption2).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(preset == title ? Color.accentColor.opacity(0.14) : Color.clear)
+            .background(preset == option ? Color.accentColor.opacity(0.14) : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(preset == title ? Color.accentColor : Color.secondary.opacity(0.25)))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(preset == option ? Color.accentColor : Color.secondary.opacity(0.25)))
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(preset == title ? .isSelected : [])
+        .accessibilityAddTraits(preset == option ? .isSelected : [])
     }
 
     private func footnote(_ text: String, symbol: String? = nil) -> some View {
@@ -623,13 +766,14 @@ private struct SettingsPane: View {
 
     private func duration(_ milliseconds: Double) -> String {
         milliseconds >= 1_000
-            ? String(format: "%.1f s", milliseconds / 1_000)
-            : String(format: "%.0f ms", milliseconds)
+            ? l10n.format("duration.seconds", table: .settings, milliseconds / 1_000)
+            : l10n.format("duration.milliseconds", table: .settings, milliseconds)
     }
 }
 
 /// The download rows of the Models tab, one section per package.
 private struct ModelsSections: View {
+    @Environment(\.l10n) private var l10n
     let controller: OnboardingController
     /// Downloads publish here, from Settings and from setup alike.
     @ObservedObject var state: OnboardingState
@@ -637,21 +781,22 @@ private struct ModelsSections: View {
 
     var body: some View {
         ForEach(controller.packages) { package in
-            Section(package.kind == .language ? "Language model" : "Voice model") {
+            Section(l10n.string(package.kind == .language ? "models.language" : "models.voice", table: .settings)) {
                 row(package, status: controller.status(of: package))
             }
         }
         .alert(
-            "Remove \(removing.map(title) ?? "")?",
+            l10n.format("models.remove.title", table: .settings, removing.map(title) ?? ""),
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             presenting: removing
         ) { package in
-            Button("Remove", role: .destructive) { controller.remove(package) }
-            Button("Cancel", role: .cancel) {}
+            Button(l10n.string("remove", table: .settings), role: .destructive) { controller.remove(package) }
+            Button(l10n.string("cancel", table: .settings), role: .cancel) {}
         } message: { package in
-            Text(package.kind == .language
-                 ? "Skyfall cannot understand most requests without it. Getting it back is a \(size(package.bytes)) download."
-                 : "Parakeet speech recognition stops working. Getting it back is a \(size(package.bytes)) download.")
+            Text(l10n.format(
+                package.kind == .language ? "models.remove.language" : "models.remove.voice",
+                table: .settings, size(package.bytes)
+            ))
         }
     }
 
@@ -662,8 +807,8 @@ private struct ModelsSections: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(package))
                     Text(package.kind == .language
-                         ? "Understands your requests. Skyfall needs it."
-                         : "For the Parakeet speech engine. Apple SpeechAnalyzer needs no download.")
+                         ? l10n.string("models.language.detail", table: .settings)
+                         : l10n.string("models.voice.detail", table: .settings))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -673,10 +818,10 @@ private struct ModelsSections: View {
             switch status {
             case .downloading(let received):
                 ProgressView(value: Double(received), total: Double(max(package.bytes, 1)))
-                    .accessibilityLabel("\(title(package)) download")
+                    .accessibilityLabel(l10n.format("models.progress", table: .settings, title(package)))
             case .finishing:
                 ProgressView().progressViewStyle(.linear)
-                    .accessibilityLabel("Checking \(title(package))")
+                    .accessibilityLabel(l10n.format("models.checking", table: .settings, title(package)))
             default:
                 EmptyView()
             }
@@ -688,7 +833,7 @@ private struct ModelsSections: View {
             .font(.caption)
         }
         if needsTerms(package), status != .installed {
-            Toggle("I accept the \(package.artifacts.first?.license ?? "") license", isOn: Binding(
+            Toggle(l10n.format("models.accept", table: .settings, package.artifacts.first?.license ?? ""), isOn: Binding(
                 get: { state.acceptedTerms }, set: { state.setAcceptedTerms($0) }
             ))
             .toggleStyle(.checkbox)
@@ -701,27 +846,29 @@ private struct ModelsSections: View {
         let blocked = needsTerms(package) && !state.acceptedTerms
         switch status {
         case .notInstalled:
-            Button("Download") { controller.startDownload(package) }
+            Button(l10n.string("models.download", table: .settings)) { controller.startDownload(package) }
                 .disabled(blocked)
-                .accessibilityLabel("Download \(name)")
+                .accessibilityLabel(l10n.format("models.download.label", table: .settings, name))
         case .queued:
-            Button("Cancel") { controller.cancelQueued(package) }
-                .accessibilityLabel("Cancel the \(name) download")
+            Button(l10n.string("cancel", table: .settings)) { controller.cancelQueued(package) }
+                .accessibilityLabel(l10n.format("models.cancel.label", table: .settings, name))
         case .partial, .failed:
-            Button("Discard") { controller.remove(package) }
+            Button(l10n.string("models.discard", table: .settings)) { controller.remove(package) }
                 .disabled(state.isDownloading)
-                .accessibilityLabel("Discard the \(name) download")
-            Button(isFailed(status) ? "Try Again" : "Resume") { controller.startDownload(package) }
-                .disabled(blocked)
-                .accessibilityLabel("Resume the \(name) download")
+                .accessibilityLabel(l10n.format("models.discard.label", table: .settings, name))
+            Button(l10n.string(isFailed(status) ? "retry" : "models.resume", table: .settings)) {
+                controller.startDownload(package)
+            }
+            .disabled(blocked)
+            .accessibilityLabel(l10n.format("models.resume.label", table: .settings, name))
         case .downloading, .finishing:
-            Button("Pause") { controller.manager.pause() }
+            Button(l10n.string("models.pause", table: .settings)) { controller.manager.pause() }
                 .disabled(status == .finishing)
-                .accessibilityLabel("Pause the \(name) download")
+                .accessibilityLabel(l10n.format("models.pause.label", table: .settings, name))
         case .installed:
-            Button("Remove…") { removing = package }
+            Button(l10n.string("models.remove", table: .settings)) { removing = package }
                 .disabled(state.isDownloading)
-                .accessibilityLabel("Remove \(name)")
+                .accessibilityLabel(l10n.format("remove.label", table: .settings, name))
         }
     }
 
@@ -729,19 +876,19 @@ private struct ModelsSections: View {
     private func statusLine(_ package: ModelPackage, status: ModelPackageStatus) -> some View {
         switch status {
         case .notInstalled:
-            Text("Not downloaded · \(size(package.bytes))").foregroundStyle(.secondary)
+            Text(l10n.format("models.notInstalled", table: .settings, size(package.bytes))).foregroundStyle(.secondary)
         case .queued:
-            Text("Waiting for the other download · \(size(package.bytes))").foregroundStyle(.secondary)
+            Text(l10n.format("models.queued", table: .settings, size(package.bytes))).foregroundStyle(.secondary)
         case .downloading(let received):
             Text(progressText(package, received: received)).foregroundStyle(.secondary).monospacedDigit()
         case .finishing:
-            Text("Checking and installing…").foregroundStyle(.secondary)
+            Text(l10n.string("models.finishing", table: .settings)).foregroundStyle(.secondary)
         case .partial(let received):
-            Text("Paused · \(size(received)) of \(size(package.bytes))").foregroundStyle(.secondary)
+            Text(l10n.format("models.paused", table: .settings, size(received), size(package.bytes))).foregroundStyle(.secondary)
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
         case .installed:
-            Label("Installed · \(size(package.bytes))", systemImage: "checkmark.circle.fill")
+            Label(l10n.format("models.installed", table: .settings, size(package.bytes)), systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         }
     }
@@ -749,12 +896,12 @@ private struct ModelsSections: View {
     @ViewBuilder
     private func licenses(_ package: ModelPackage) -> some View {
         if package.artifacts.count == 1, let only = package.artifacts.first, let url = URL(string: only.licenseURL) {
-            Link("License", destination: url)
+            Link(l10n.string("models.license", table: .settings), destination: url)
         } else {
-            Menu("Licenses") {
+            Menu(l10n.string("models.licenses", table: .settings)) {
                 ForEach(package.artifacts) { artifact in
                     if let url = URL(string: artifact.licenseURL) {
-                        Link("\(artifact.name): \(artifact.license)", destination: url)
+                        Link(l10n.format("models.license.label", table: .settings, artifact.name, artifact.license), destination: url)
                     }
                 }
             }
@@ -764,16 +911,18 @@ private struct ModelsSections: View {
     }
 
     private func progressText(_ package: ModelPackage, received: Int64) -> String {
-        var parts = ["\(size(received)) of \(size(package.bytes))"]
+        var parts = [l10n.format("models.received", table: .settings, size(received), size(package.bytes))]
         let live = package.artifacts.compactMap { state.downloadProgress[$0.id] }.first {
             $0.received < ($0.total ?? 0)
         }
         if let live, live.bytesPerSecond > 0 {
-            parts.append(String(format: "%.0f MB/s", live.bytesPerSecond / 1_000_000))
+            parts.append(l10n.format("models.speed", table: .settings, live.bytesPerSecond / 1_000_000))
             let left = Double(package.bytes - received) / live.bytesPerSecond
-            parts.append(left < 60 ? "less than a minute left" : "about \(Int((left / 60).rounded(.up))) min left")
+            parts.append(left < 60
+                ? l10n.string("models.lessThanMinute", table: .settings)
+                : l10n.format("models.minutes", table: .settings, Int((left / 60).rounded(.up))))
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: l10n.string("separator", table: .settings))
     }
 
     private func needsTerms(_ package: ModelPackage) -> Bool { package.kind == .language }
@@ -784,12 +933,12 @@ private struct ModelsSections: View {
     }
 
     private func title(_ package: ModelPackage) -> String {
-        package.kind == .language ? "Gemma 4 E2B Skyfall" : "Parakeet"
+        l10n.string(package.kind == .language ? "models.gemma" : "models.parakeet", table: .settings)
     }
 
     private func size(_ bytes: Int64) -> String {
         bytes >= 1_000_000_000
-            ? String(format: "%.1f GB", Double(bytes) / 1_000_000_000)
-            : String(format: "%.0f MB", Double(bytes) / 1_000_000)
+            ? l10n.format("models.gb", table: .settings, Double(bytes) / 1_000_000_000)
+            : l10n.format("models.mb", table: .settings, Double(bytes) / 1_000_000)
     }
 }
