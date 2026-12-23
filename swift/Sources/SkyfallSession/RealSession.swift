@@ -387,6 +387,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// choosing one, instead of the live menus.
     public var menuCommandsProvider: ((pid_t) -> [Element])?
     public var menuChooser: ((Element) -> Bool)?
+    /// Test seam: simulates `AXActions.pressOutcome` for click actions without
+    /// hitting the live Accessibility server.
+    public var axPressOverride: ((Element, pid_t) -> AXPressOutcome)?
     /// A screen image for the vision stage instead of a live capture.
     public var visionImageOverride: URL?
     /// Round 10 phase 3: the AXObserver-backed tree freshness cache.
@@ -2627,6 +2630,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         var message: String
         /// Stopped or paused before the step was done: Resume does it again.
         var interrupted = false
+        /// True when the step returned `.success` from `AXPress` without
+        /// posting a real mouse `CGEvent` (and did not time out on a modal).
+        var usedAXPress = false
 
         static let interrupted = LivePostResult(ok: false, message: "interrupted", interrupted: true)
     }
@@ -3449,6 +3455,59 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                         )
                     }
                 }
+                // Electron/Chromium controls often return `.success` from AXPress
+                // without firing web click handlers. When AXPress produced zero
+                // AX notifications and no visible screen change, fall back once to
+                // a real mouse CGEvent click (skipping confirmed irreversible steps).
+                if result.usedAXPress, ackMs == nil, changed == false, confirmed == nil {
+                    let fallbackBefore = probe.notificationCount
+                    let fallbackPostedAt = LiveClock.nowMs()
+                    let fallback = await performMouseClickFallback(
+                        action, active: active, generation: generation
+                    )
+                    if fallback.interrupted {
+                        let after = active.withLock {
+                            (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
+                        }
+                        let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
+                        logLiveAction(action, active: active, appName: expectedName, result: status, confirmed: confirmed)
+                        if after.generation != generation { return .superseded }
+                        if after.cancelled { return .stopped }
+                        if after.paused { return .paused }
+                        return .superseded
+                    }
+                    if fallback.ok {
+                        let fallbackSettle = await waitForSettle(
+                            active, generation: generation, probe: probe,
+                            notificationsBefore: fallbackBefore, postedAt: fallbackPostedAt,
+                            betweenKeys: false, pagePid: pagePid
+                        )
+                        switch fallbackSettle {
+                        case .interrupted(let retryAckMs):
+                            if let retryAckMs {
+                                withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
+                            }
+                            let after = active.withLock {
+                                (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
+                            }
+                            let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
+                            logLiveAction(action, active: active, appName: expectedName, result: status, confirmed: confirmed)
+                            if after.generation != generation { return .superseded }
+                            if after.cancelled { return .stopped }
+                            if after.paused { return .paused }
+                            return .superseded
+                        case .settled(let retryAckMs, _):
+                            if let retryAckMs {
+                                withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
+                                changed = true
+                            } else {
+                                changed = screenChanged(
+                                    since: treeBefore, expectedPid: expectedPid, moved: false
+                                )
+                            }
+                        }
+                    }
+                }
                 active.withLock { $0.lastStepChanged = changed }
                 logLiveAction(
                     action, active: active, appName: expectedName,
@@ -3727,6 +3786,48 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return result
     }
 
+    /// Fallback mouse `CGEvent` click when `AXPress` returned `.success` but
+    /// produced no AX notification and no visible tree change.
+    private func performMouseClickFallback(
+        _ action: PlannedAction, active: ActiveRequest, generation: Int
+    ) async -> LivePostResult {
+        let result = await performMouseClickFallbackStep(action, active: active, generation: generation)
+        await returnMouse(active)
+        return result
+    }
+
+    private func performMouseClickFallbackStep(
+        _ action: PlannedAction, active: ActiveRequest, generation: Int
+    ) async -> LivePostResult {
+        let input = liveInput()
+        let goesOn = {
+            active.withLock {
+                !$0.cancelled.isSet && !$0.paused && $0.executionGeneration == generation
+            }
+        }
+        let pid = active.withLock { $0.expectedPid }
+        let liveAX = screenProbeOverride == nil && pid > 0
+        let point: CGPoint
+        let targetElement: Element?
+        switch action {
+        case .click(let element, let x, let y) where element.menu == nil:
+            point = CGPoint(x: x, y: y)
+            targetElement = element
+        case .clickPoint(let x, let y, _):
+            point = CGPoint(x: x, y: y)
+            targetElement = nil
+        default:
+            return LivePostResult(ok: false, message: "not clickable")
+        }
+        guard await borrowMouse(active, while: goesOn) else { return .interrupted }
+        if active.agent != nil, liveAX, let targetElement, !AXActions.isInView(targetElement, pid: pid_t(pid)) {
+            return Self.outOfView
+        }
+        if let refusal = coveredRefusal(point, pid: pid, element: targetElement) { return refusal }
+        guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
+        return LivePostResult(ok: true, message: "clicked")
+    }
+
     private func performStep(
         _ action: PlannedAction, active: ActiveRequest, generation: Int
     ) async -> LivePostResult {
@@ -3751,7 +3852,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .click(let element, let x, let y):
             let point = CGPoint(x: x, y: y)
             clickFeedback?(point)
-            if liveAX {
+            if liveAX || axPressOverride != nil {
                 // Glide the cursor there first so the AX press (which does
                 // not move the pointer) still shows where the click lands.
                 // Not for an agent: the person may be using the mouse, and
@@ -3760,8 +3861,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
                 }
                 guard goesOn() else { return .interrupted }
-                if AXActions.press(element, pid: pid_t(pid)) {
+                let outcome = axPressOverride?(element, pid_t(pid))
+                    ?? AXActions.pressOutcome(element, pid: pid_t(pid))
+                switch outcome {
+                case .pressed:
+                    return LivePostResult(ok: true, message: "pressed", usedAXPress: true)
+                case .timedOut:
                     return LivePostResult(ok: true, message: "pressed")
+                case .unsupported:
+                    break
                 }
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
@@ -3774,8 +3882,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             clickFeedback?(point)
             if liveAX {
                 guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
-                if AXActions.press(at: point, pid: pid_t(pid), label: target) {
+                switch AXActions.pressOutcome(at: point, pid: pid_t(pid), label: target) {
+                case .pressed:
+                    return LivePostResult(ok: true, message: "pressed", usedAXPress: true)
+                case .timedOut:
                     return LivePostResult(ok: true, message: "pressed")
+                case .unsupported:
+                    break
                 }
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }

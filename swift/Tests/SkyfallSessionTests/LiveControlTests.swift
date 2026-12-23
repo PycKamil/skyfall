@@ -1374,6 +1374,56 @@ final class LiveHarness: @unchecked Sendable {
         let escape = TapEvent(type: .keyDown, keyCode: 53)
         #expect(!LiveConfirmationGate.isHardwareConfirmEvent(escape))
     }
+
+    // MARK: AXPress silent no-op fallback
+
+    @Test("AXPress returning .pressed with no change falls back to a real mouse click")
+    func axPressSilentNoOpFallsBackToMouseClick() async throws {
+        let harness = try makeFixtureHarness()
+        harness.enableLive()
+        harness.autoAck = false
+        harness.driver.settleTimeoutMs = 40
+        harness.driver.axPressOverride = { _, _ in .pressed }
+
+        harness.driver.submitRequest("Search")
+        try await harness.collector.waitUntil { $0.lastResponse() != nil }
+
+        let events = harness.poster.events
+        #expect(events.contains(where: { $0.hasPrefix("mouseDown ") }))
+        #expect(events.contains(where: { $0.hasPrefix("mouseUp ") }))
+    }
+
+    @Test("AXPress that triggers an AX notification skips the fallback mouse click")
+    func axPressWithAckSkipsMouseFallback() async throws {
+        let harness = try makeFixtureHarness()
+        harness.enableLive()
+        harness.autoAck = true
+        harness.driver.settleTimeoutMs = 40
+        harness.driver.axPressOverride = { _, _ in .pressed }
+
+        harness.driver.submitRequest("Search")
+        try await harness.collector.waitUntil { $0.lastResponse() != nil }
+
+        let events = harness.poster.events
+        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
+        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
+    }
+
+    @Test("AXPress returning .timedOut (modal dialog) never retries with a mouse click")
+    func axPressTimedOutSkipsMouseFallback() async throws {
+        let harness = try makeFixtureHarness()
+        harness.enableLive()
+        harness.autoAck = false
+        harness.driver.settleTimeoutMs = 40
+        harness.driver.axPressOverride = { _, _ in .timedOut }
+
+        harness.driver.submitRequest("Search")
+        try await harness.collector.waitUntil { $0.lastResponse() != nil }
+
+        let events = harness.poster.events
+        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
+        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
+    }
 }
 
 @Suite struct LiveFixtureAppTests {
