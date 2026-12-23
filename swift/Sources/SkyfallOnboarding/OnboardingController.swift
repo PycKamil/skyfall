@@ -235,6 +235,11 @@ public final class OnboardingController {
             } catch {
                 state.setDownloadStatus(.failed(describe(error)), for: artifact.id)
                 lastError = error
+                // Stop once a connectivity failure exhausted its retries so
+                // remaining artifacts don't each repeat the full backoff.
+                if DownloadManager.isTransientNetworkError(error) {
+                    break
+                }
             }
         }
         let verified = !artifacts.isEmpty

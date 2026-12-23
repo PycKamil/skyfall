@@ -69,6 +69,7 @@ public struct DownloadProgress: Sendable {
 public enum DownloadPhase: Equatable, Sendable {
     case checkingSpace
     case downloading
+    case retrying
     case verifying
     case installing
     case done
@@ -82,6 +83,10 @@ public final class DownloadManager: @unchecked Sendable {
         case unexpectedStatus(Int)
         case extractionFailed(Int32)
     }
+
+    /// Minimum bytes received in one attempt to count as meaningful forward
+    /// progress and reset the retry counter for long transfers.
+    private static let minProgressBytes: Int64 = 64 * 1024
 
     private struct ControlState {
         var cancelRequested = false
@@ -251,11 +256,7 @@ public final class DownloadManager: @unchecked Sendable {
             throw ManagerError.unexpectedStatus(-1)
         }
 
-        emitPhase(.downloading)
-
-        let maxTotalRetries = maxRetries * 3
-        var consecutiveFailures = 0
-        var totalRetries = 0
+        var stalledRetries = 0
 
         while true {
             try Task.checkCancellation()
@@ -272,6 +273,7 @@ public final class DownloadManager: @unchecked Sendable {
                 break
             }
 
+            emitPhase(.downloading)
             do {
                 try await streamOnce(
                     artifact: artifact, sourceURL: sourceURL, staging: staging,
@@ -288,20 +290,21 @@ public final class DownloadManager: @unchecked Sendable {
                 if newOffset == artifact.bytes {
                     break
                 }
-                if newOffset > currentOffset {
-                    consecutiveFailures = 0
+                let progressed = newOffset - currentOffset
+                if progressed >= Self.minProgressBytes {
+                    stalledRetries = 0
                 } else {
-                    consecutiveFailures += 1
+                    stalledRetries += 1
                 }
-                guard Self.isTransientNetworkError(error),
-                      consecutiveFailures <= maxRetries,
-                      totalRetries < maxTotalRetries
+                guard maxRetries > 0,
+                      Self.isTransientNetworkError(error),
+                      stalledRetries <= maxRetries
                 else {
                     throw error
                 }
-                totalRetries += 1
-                let shift = min(max(consecutiveFailures - 1, 0), 4)
+                let shift = min(max(stalledRetries - 1, 0), 4)
                 let delay = min(retryBaseDelay * (1 << shift), .seconds(30))
+                emitPhase(.retrying)
                 try await sleepBeforeRetry(delay)
             }
         }
@@ -406,7 +409,7 @@ public final class DownloadManager: @unchecked Sendable {
     /// Transient transport errors where resuming from the staged offset can
     /// succeed without user intervention. Excludes local connection refusals
     /// (`cannotConnectToHost`), cancellation, and HTTP status refusals.
-    private static func isTransientNetworkError(_ error: any Error) -> Bool {
+    public static func isTransientNetworkError(_ error: any Error) -> Bool {
         let nsError = error as NSError
         guard nsError.domain == NSURLErrorDomain else { return false }
         switch nsError.code {

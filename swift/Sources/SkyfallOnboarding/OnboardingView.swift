@@ -530,6 +530,7 @@ public struct OnboardingRootView: View {
     private var overallProgressLine: String {
         var parts = [String(format: "%.0f%%", overallFraction * 100)]
         switch phase {
+        case .retrying: parts.append("Connection lost, retrying…")
         case .verifying: parts.append("verifying")
         case .installing: parts.append("installing")
         default:

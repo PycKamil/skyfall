@@ -387,12 +387,18 @@ final class DownloadManagerTests: XCTestCase {
         ))
         let subject = artifact(body, url: url)
         let manager = DownloadManager(session: stubbedSession(), maxRetries: 2, retryBaseDelay: .zero)
+        let phases = Mutex<[DownloadPhase]>([])
+        manager.onPhase = { phase in phases.withLock { $0.append(phase) } }
 
         try await manager.fetch(subject, modelsRoot: modelsRoot, space: StubVolumeSpace(free: 1 << 40))
 
         XCTAssertEqual(
             StubDownloadProtocol.recordedRangeHeaders(for: url),
             ["", "bytes=80000-", "bytes=150000-"]
+        )
+        XCTAssertEqual(
+            phases.withLock { $0 },
+            [.checkingSpace, .downloading, .retrying, .downloading, .retrying, .downloading, .verifying]
         )
         let staged = manager.stagedURL(for: subject, modelsRoot: modelsRoot)
         XCTAssertEqual(try Data(contentsOf: staged), body)
@@ -426,7 +432,7 @@ final class DownloadManagerTests: XCTestCase {
             url: url,
             body: body,
             faults: [
-                .init(bytesBeforeError: 40_000, error: URLError(.networkConnectionLost)),
+                .init(bytesBeforeError: 80_000, error: URLError(.networkConnectionLost)),
                 .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
                 .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
                 .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
@@ -441,12 +447,52 @@ final class DownloadManagerTests: XCTestCase {
         } catch let error as URLError {
             XCTAssertEqual(error.code, .notConnectedToInternet)
         }
-        // Attempt 1 makes progress (40 KB), resetting consecutive failures;
-        // attempt 2 is the initial zero-progress failure and attempts 3–4 are
-        // the 2 retries (3 consecutive zero-progress failures before throwing).
+        // Attempt 1 makes meaningful progress (80 KB >= 64 KiB), resetting
+        // stalled retries; attempt 2 is the initial zero-progress failure and
+        // attempts 3-4 are the 2 retries (3 consecutive failures before throwing).
         XCTAssertEqual(StubDownloadProtocol.requestCount(for: url), 4)
         let staged = manager.stagedURL(for: subject, modelsRoot: modelsRoot)
-        XCTAssertEqual(try Data(contentsOf: staged), body.prefix(40_000))
+        XCTAssertEqual(try Data(contentsOf: staged), body.prefix(80_000))
+    }
+
+    func testLargeTransferWithManyProgressingDropsCompletes() async throws {
+        let chunk = 64 * 1024
+        let drops = 10
+        let body = Data((0..<(chunk * (drops + 1))).map { UInt8($0 & 0xFF) })
+        let url = "http://127.0.0.1:1/many-progressing-drops.bin"
+        let faults = (0..<drops).map { _ in
+            StubDownloadProtocol.Fault(bytesBeforeError: chunk, error: URLError(.networkConnectionLost))
+        }
+        StubDownloadProtocol.install(.init(url: url, body: body, faults: faults))
+        let subject = artifact(body, url: url)
+        let manager = DownloadManager(session: stubbedSession(), maxRetries: 2, retryBaseDelay: .zero)
+
+        try await manager.fetch(subject, modelsRoot: modelsRoot, space: StubVolumeSpace(free: 1 << 40))
+
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: url), drops + 1)
+        let staged = manager.stagedURL(for: subject, modelsRoot: modelsRoot)
+        XCTAssertEqual(try Data(contentsOf: staged), body)
+    }
+
+    func testTrickleDropsWithoutMeaningfulProgressStopAtRetryLimit() async throws {
+        let body = Data(repeating: 0x55, count: 200_000)
+        let url = "http://127.0.0.1:1/trickle-drop.bin"
+        let faults = (0..<10).map { _ in
+            StubDownloadProtocol.Fault(bytesBeforeError: 1_024, error: URLError(.networkConnectionLost))
+        }
+        StubDownloadProtocol.install(.init(url: url, body: body, faults: faults))
+        let subject = artifact(body, url: url)
+        let manager = DownloadManager(session: stubbedSession(), maxRetries: 2, retryBaseDelay: .zero)
+
+        do {
+            try await manager.fetch(subject, modelsRoot: modelsRoot, space: StubVolumeSpace(free: 1 << 40))
+            XCTFail("expected trickle drops to stop after maxRetries stalled attempts")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .networkConnectionLost)
+        }
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: url), 3)
+        let staged = manager.stagedURL(for: subject, modelsRoot: modelsRoot)
+        XCTAssertEqual(try Data(contentsOf: staged), body.prefix(3_072))
     }
 
     func testNonTransientURLErrorDoesNotRetry() async throws {
@@ -529,13 +575,22 @@ final class DownloadManagerTests: XCTestCase {
             ))
             let subject = artifact(body, url: url)
             let manager = DownloadManager(session: stubbedSession(), maxRetries: 5, retryBaseDelay: .zero)
+            let fetchStarted = Mutex(false)
+            manager.onPhase = { phase in
+                if phase == .downloading { fetchStarted.withLock { $0 = true } }
+            }
 
             let delayMicros = (iteration * 40) % 1_600
             let fetchTask = Task {
                 try await manager.fetch(subject, modelsRoot: root, space: StubVolumeSpace(free: 1 << 40))
             }
             let pauseTask = Task {
-                try? await Task.sleep(for: .microseconds(delayMicros))
+                while !fetchStarted.withLock({ $0 }) {
+                    try? await Task.sleep(for: .microseconds(100))
+                }
+                if delayMicros > 0 {
+                    try? await Task.sleep(for: .microseconds(delayMicros))
+                }
                 manager.pause()
             }
 
@@ -555,11 +610,11 @@ final class DownloadManagerTests: XCTestCase {
                     return false
                 }
                 let first = await group.next() ?? false
+                fetchTask.cancel()
                 group.cancelAll()
                 return first
             }
             pauseTask.cancel()
-            fetchTask.cancel()
             XCTAssertTrue(outcome, "pause() must cancel promptly on iteration \(iteration)")
         }
     }

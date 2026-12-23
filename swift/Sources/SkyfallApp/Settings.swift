@@ -764,6 +764,9 @@ private struct ModelsSections: View {
     }
 
     private func progressText(_ package: ModelPackage, received: Int64) -> String {
+        if state.downloadPhase == .retrying {
+            return "\(size(received)) of \(size(package.bytes)) · Connection lost, retrying…"
+        }
         var parts = ["\(size(received)) of \(size(package.bytes))"]
         let live = package.artifacts.compactMap { state.downloadProgress[$0.id] }.first {
             $0.received < ($0.total ?? 0)
