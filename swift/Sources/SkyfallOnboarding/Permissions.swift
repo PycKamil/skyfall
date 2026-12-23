@@ -4,6 +4,7 @@ import AppKit
 import ScreenCaptureKit
 import Foundation
 import SkyfallCore
+import SkyfallL10n
 
 // ---------------------------------------------------------------------------
 // Permissions — the three grants Skyfall needs, checked live so the step's
@@ -105,10 +106,13 @@ public final class Permissions: @unchecked Sendable {
 
     /// What to do in the Accessibility pane. The one in 27.3 has no switches
     /// and does not list an app before it is added.
-    static func accessibilitySteps(isSplit: Bool = AccessibilityAccess.isSplit) -> String {
-        isSplit
-            ? "In System & App Protection Override, click + and choose Skyfall. If macOS asks how much access to give, choose Override System Protections. Then click OK next to every item and Allow. Access to only some apps is not enough."
-            : "macOS lists this as Device Control and Data Access. Turn on Skyfall there. If it is missing, click + and add Skyfall.app; if it is on but not detected, remove it with − and add it again."
+    static func accessibilitySteps(
+        isSplit: Bool = AccessibilityAccess.isSplit, l10n: L10n = .english
+    ) -> String {
+        l10n.string(
+            isSplit ? "permissions.accessibility.split" : "permissions.accessibility.standard",
+            table: .onboarding
+        )
     }
 
     public func openAccessibilitySettings() {

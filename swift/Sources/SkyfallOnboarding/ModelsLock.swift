@@ -1,5 +1,6 @@
 import Foundation
 import SkyfallCore
+import SkyfallL10n
 
 // ---------------------------------------------------------------------------
 // models.lock — the committed download manifest: every artifact Skyfall
@@ -49,11 +50,10 @@ public struct ModelArtifact: Equatable, Identifiable, Sendable {
     }
 
     /// Human-readable size ("8.4 GB").
-    public var sizeLabel: String {
-        let gb = Double(bytes) / 1_000_000_000
-        if gb >= 1 { return String(format: "%.1f GB", gb) }
-        let mb = Double(bytes) / 1_000_000
-        return String(format: "%.0f MB", mb)
+    public var sizeLabel: String { sizeLabel() }
+
+    public func sizeLabel(l10n: L10n = .english) -> String {
+        DownloadFooter.sizeLabel(bytes, l10n: l10n)
     }
 }
 
@@ -143,8 +143,8 @@ public enum HFTokenStore {
     public static let service = "io.github.pyckamil.skyfall.huggingface-token"
     private static let account = "skyfall"
 
-    public static func save(_ token: String) throws {
-        try run(["add-generic-password", "-a", account, "-s", service, "-w", token, "-U"])
+    public static func save(_ token: String, l10n: L10n = .english) throws {
+        try run(["add-generic-password", "-a", account, "-s", service, "-w", token, "-U"], l10n: l10n)
     }
 
     public static func read() -> String? {
@@ -166,7 +166,7 @@ public enum HFTokenStore {
         _ = try? run(["remove-generic-password", "-a", account, "-s", service])
     }
 
-    private static func run(_ arguments: [String]) throws {
+    private static func run(_ arguments: [String], l10n: L10n = .english) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         process.arguments = arguments
@@ -177,7 +177,11 @@ public enum HFTokenStore {
         guard process.terminationStatus == 0 else {
             throw NSError(
                 domain: "HFTokenStore", code: Int(process.terminationStatus),
-                userInfo: [NSLocalizedDescriptionKey: "security exited \(process.terminationStatus)"]
+                userInfo: [
+                    NSLocalizedDescriptionKey: l10n.format(
+                        "error.keychain", table: .onboarding, String(process.terminationStatus)
+                    )
+                ]
             )
         }
     }

@@ -1,0 +1,187 @@
+import AppKit
+import Foundation
+import SkyfallCore
+import SkyfallL10n
+import SkyfallSession
+import Testing
+@testable import SkyfallApp
+
+@Suite
+struct LocalizationTests {
+    /// Use the source files. A compiled property list has already lost duplicate keys.
+    private func read(_ url: URL) throws -> [String: String] {
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let plist = try PropertyListSerialization.propertyList(from: Data(source.utf8), format: nil)
+        let entries = try #require(plist as? [String: String])
+        let assignments = source.matches(of: #/"(?:\\.|[^"\\])*"\s*=\s*"(?:\\.|[^"\\])*"\s*;/#)
+        #expect(!entries.isEmpty, "\(url.lastPathComponent)")
+        #expect(assignments.count == entries.count, "Duplicate or malformed assignment in \(url.path)")
+        for (key, value) in entries {
+            #expect(!value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(url.path) \(key)")
+        }
+        return entries
+    }
+
+    /// Compare by argument position, so translations may reorder the arguments.
+    /// Include flags, padding, precision and length. %% consumes no argument.
+    private func specifiers(_ text: String) -> [String] {
+        let pattern = #/%(?:%|(?:[1-9]\d*\$)?[-+ #0']*\d*(?:\.\d+)?(?:hh|ll|[hljztLq])?[@diuoxXfFeEgGaAcCsSp])/#
+        var next = 1
+        var result: [String] = []
+        for match in text.matches(of: pattern) {
+            let token = match.output
+            if token == "%%" || token.contains("$") {
+                result.append(String(token))
+            } else {
+                result.append("%\(next)$\(token.dropFirst())")
+                next += 1
+            }
+        }
+        return result.sorted()
+    }
+
+    @Test func formatPositionsAndTypes() {
+        let expected = specifiers("%@ %d %lld %.1f%%")
+        #expect(expected == specifiers("%4$.1f%% %2$d %3$lld %1$@"))
+        #expect(expected != specifiers("%@ %lld %d %.1f%%"))
+        #expect(expected != specifiers("%1$@ %2$d %2$lld %4$.1f%%"))
+        #expect(expected != specifiers("%@ %d %lld %.2f%%"))
+    }
+
+    @Test func sourceTablesAreCompleteAndMatchTheBundle() throws {
+        let swift = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let resources = swift.appendingPathComponent("Sources/SkyfallL10n/Resources")
+        let info = swift.deletingLastPathComponent().appendingPathComponent("config/Localization")
+
+        func check(_ root: URL, _ name: String, table: L10nTable? = nil) throws {
+            func entries(_ l10n: L10n) throws -> [String: String] {
+                let url = root.appendingPathComponent("\(l10n.language.rawValue).lproj/\(name).strings")
+                let values = try read(url)
+                if let table {
+                    for (key, value) in values {
+                        #expect(l10n.string(key, table: table) == value, "\(url.path) \(key)")
+                    }
+                }
+                return values
+            }
+            let en = try entries(.english)
+            let zh = try entries(.chinese)
+            #expect(Set(en.keys) == Set(zh.keys), "\(name)")
+            for (key, value) in en {
+                let translated = try #require(zh[key], "\(name) \(key)")
+                #expect(specifiers(value) == specifiers(translated), "\(name) \(key)")
+            }
+        }
+
+        #expect(L10nTable.allCases.count == 5)
+        for table in L10nTable.allCases {
+            try check(resources, table.rawValue, table: table)
+        }
+        try check(info, "InfoPlist")
+    }
+
+    @MainActor @Test(arguments: [L10n.english, .chinese])
+    func settingsToolbarFits(_ l10n: L10n) throws {
+        _ = NSApplication.shared
+        let settings = SettingsController(l10n: l10n)
+        settings.select(.general)
+        let window = try #require(settings.sheetWindow)
+        defer { window.close() }
+        window.layoutIfNeeded()
+        let toolbar = try #require(window.toolbar)
+        #expect(SettingsTab.allCases.count == 9)
+        #expect(Set(SettingsTab.allCases.map(\.snapshotID)).count == 9)
+        #expect(window.frame.width <= SettingsTab.width)
+        #expect(toolbar.items.count >= SettingsTab.allCases.count)
+        #expect(toolbar.visibleItems?.count == toolbar.items.count, "\(l10n.language) width \(window.frame.width)")
+        for tab in SettingsTab.allCases {
+            #expect(toolbar.items.contains { $0.label == tab.title(l10n: l10n) })
+        }
+    }
+
+    @MainActor @Test func missingVoiceWarningBelongsOnlyToTheMissingModels() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let health = VoiceHealth(l10n: .chinese)
+        var snapshot = SessionSnapshot()
+        let missing = SessionEvent.error("voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)")
+        snapshot.apply(missing)
+        health.process(missing, snapshot: &snapshot, modelsRoot: root)
+        #expect(snapshot.isVoiceMissingError && snapshot.statusIsError)
+        #expect(snapshot.statusText?.contains("尚未安装") == true)
+        snapshot.apply(.state(.micMuted))
+        VoiceHealth.clearMissing(&snapshot)
+        #expect(snapshot.statusText == nil)
+        #expect(!snapshot.isVoiceMissingError && !snapshot.statusIsError)
+
+        snapshot.apply(missing)
+        health.process(missing, snapshot: &snapshot, modelsRoot: root)
+        let unrelated = SessionEvent.error("Voice off: something else")
+        snapshot.apply(unrelated)
+        health.process(unrelated, snapshot: &snapshot, modelsRoot: root)
+        VoiceHealth.clearMissing(&snapshot)
+        #expect(!snapshot.isVoiceMissingError && snapshot.statusIsError)
+        #expect(snapshot.statusText == "Voice off: something else")
+    }
+
+    @Test func actionFinishesBeforeResponseButAQuestionStaysOpen() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.requestStarted(id: "first", text: "Open Mail"))
+        snapshot.apply(.statusText("Done"))
+        #expect(snapshot.isActionDone && snapshot.response == nil)
+        #expect(SessionDisplay(.chinese).status(snapshot) == "已完成")
+        #expect(snapshot.statusText == "Done")
+        snapshot.apply(.responseDone(.completed))
+        #expect(snapshot.isActionDone)
+
+        let question = "Did you mean Pay 50%? Reply yes or no."
+        snapshot.apply(.requestStarted(id: "second", text: "Pay"))
+        #expect(!snapshot.isActionDone)
+        snapshot.apply(.proposedAction(ProposedAction(
+            action: .ask(question: question), p: nil, stage: .model, needsConfirmation: false
+        )))
+        snapshot.apply(.statusText(question))
+        snapshot.apply(.responseDone(.completed))
+        #expect(!snapshot.isActionDone && snapshot.isActive())
+        #expect(snapshot.statusText == question && snapshot.proposedAction?.question == question)
+        #expect(isYesNoQuestion(question))
+        #expect(SessionDisplay(.chinese).status(snapshot) == "你指的是“Pay 50%”吗？请回答是或否。")
+
+        snapshot.apply(.statusText("Done"))
+        snapshot.apply(.error("Done"))
+        #expect(!snapshot.isActionDone && snapshot.statusIsError)
+        #expect(SessionDisplay(.chinese).status(snapshot) == "Done")
+        snapshot.apply(.statusText("Done"))
+        snapshot.apply(.state(.listening))
+        #expect(!snapshot.isActionDone && snapshot.statusText == nil)
+    }
+
+    @Test func localizedDisplayPreservesPayloads() {
+        let display = SessionDisplay(.chinese)
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.statusText("Proposed: type \"50% %@\""))
+        #expect(display.status(snapshot) == "建议输入“50% %@”")
+        #expect(display.step("Find target") == "查找目标")
+        #expect(display.stage("vision") == "视觉")
+        #expect(display.question("Which app did you mean?") == "Which app did you mean?")
+        snapshot.apply(.error("An unknown error"))
+        #expect(display.status(snapshot) == "An unknown error")
+        let action = ProposedAction(kind: .type, p: nil, needsConfirmation: false, stage: .rule, text: "private")
+        #expect(!display.spokenConfirmation(action).contains("private"))
+    }
+
+    @Test func languagePrecedenceAndScript() {
+        #expect(L10n.resolved(
+            override: .english, preference: .simplifiedChinese, preferredLocalizations: ["zh-Hans"]
+        ) == .english)
+        #expect(L10n.resolved(
+            override: .simplifiedChinese, preference: .english, preferredLocalizations: ["en"]
+        ) == .chinese)
+        #expect(L10n.resolved(preference: .english, preferredLocalizations: ["zh-Hans"]) == .english)
+        #expect(L10n.resolved(preference: .simplifiedChinese, preferredLocalizations: ["en"]) == .chinese)
+        #expect(L10n.resolved(preference: .system, preferredLocalizations: ["fr", "zh-Hans-CN"]) == .chinese)
+        #expect(L10n.resolved(preference: .system, preferredLocalizations: ["en", "zh-Hans"]) == .english)
+        #expect(L10n.resolved(preference: .system, preferredLocalizations: ["zh-Hant", "zh-TW"]) == .english)
+        #expect(L10n.resolved(preference: .system, preferredLocalizations: []) == .english)
+    }
+}

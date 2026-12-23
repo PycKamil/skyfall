@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import SkyfallCore
+import SkyfallL10n
 import SkyfallSession
 
 // ---------------------------------------------------------------------------
@@ -18,6 +19,7 @@ import SkyfallSession
 public struct OnboardingRootView: View {
     @ObservedObject var state: OnboardingState
     let controller: OnboardingController
+    let l10n: L10n
     let startingStep: OnboardingStep
     let initialPermissions: PermissionSnapshot?
     let seedProgress: [String: DownloadProgress]
@@ -38,15 +40,21 @@ public struct OnboardingRootView: View {
         state: OnboardingState, controller: OnboardingController,
         startingStep: OnboardingStep = .welcome,
         initialPermissions: PermissionSnapshot? = nil,
-        seedProgress: [String: DownloadProgress] = [:]
+        seedProgress: [String: DownloadProgress] = [:],
+        l10n: L10n = .english
     ) {
         self.state = state
         self.controller = controller
+        self.l10n = l10n
         self.startingStep = startingStep
         self.initialPermissions = initialPermissions
         self.seedProgress = seedProgress
         _current = State(initialValue: startingStep)
         _permissions = State(initialValue: initialPermissions ?? controller.permissions.snapshot())
+    }
+
+    private func string(_ key: String) -> String {
+        l10n.string(key, table: .onboarding)
     }
 
     /// Seeded progress is the snapshots' mid-download state.
@@ -99,7 +107,8 @@ public struct OnboardingRootView: View {
             paused: downloadPaused,
             termsAccepted: termsSatisfied,
             failure: downloadError,
-            remainingBytes: remainingBytes
+            remainingBytes: remainingBytes,
+            l10n: l10n
         )
     }
 
@@ -192,7 +201,7 @@ public struct OnboardingRootView: View {
                     .interpolation(.high)
                     .frame(width: 22, height: 22)
                     .accessibilityHidden(true)
-                Text("Skyfall")
+                Text(string("app.name"))
                     .font(.system(size: 15, weight: .semibold))
             }
             .padding(.horizontal, 10)
@@ -212,7 +221,9 @@ public struct OnboardingRootView: View {
     private func railRow(_ step: OnboardingStep) -> some View {
         let isCurrent = step == current
         let isDone = state.completed.contains(step.rawValue)
+        let title = step.title(l10n: l10n)
         let caption = railCaption(step)
+        let labelKey = isDone ? "step.completed" : (isCurrent ? "step.current" : "step.label")
         return Button {
             current = step
         } label: {
@@ -221,7 +232,7 @@ public struct OnboardingRootView: View {
                     .font(.system(size: 16))
                     .foregroundStyle(isDone || isCurrent ? Color.accentColor : Color.secondary)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(step.title)
+                    Text(title)
                         .font(.system(size: 13, weight: isCurrent ? .semibold : .regular))
                     Text(caption)
                         .font(.system(size: 11))
@@ -239,16 +250,16 @@ public struct OnboardingRootView: View {
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(step.title), \(caption)" + (isDone ? ", done" : (isCurrent ? ", current" : "")))
+        .accessibilityLabel(l10n.format(labelKey, table: .onboarding, title, caption))
     }
 
     /// The download keeps going while the user looks at other steps, so its
     /// row says how far it is.
     private func railCaption(_ step: OnboardingStep) -> String {
         if step == .download, busy {
-            return String(format: "Downloading %.0f%%", overallFraction * 100)
+            return l10n.format("step.downloading", table: .onboarding, overallFraction * 100)
         }
-        return step.caption
+        return step.caption(l10n: l10n)
     }
 
     // MARK: Content
@@ -336,21 +347,21 @@ public struct OnboardingRootView: View {
                     .frame(width: 64, height: 64)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Welcome to Skyfall")
+                    Text(string("welcome.title"))
                         .font(.system(size: 24, weight: .bold))
                         .accessibilityAddTraits(.isHeader)
-                    Text("Your local-first computer-use agent")
+                    Text(string("welcome.subtitle"))
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
                 }
             }
-            Text("Ask for something by voice or text. Skyfall reads the screen, works out what you want with models installed on this Mac, and shows you the action it would take.")
+            Text(string("welcome.detail"))
                 .font(.system(size: 13))
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 16) {
-                infoRow("lock.shield", "Private by default", "Everything stays on your Mac.")
-                infoRow("eye", "You stay in control", "It asks before it uses an app, and again before sending, deleting or buying.")
-                infoRow("mic", "Voice or text", "Choose how you ask. Voice is optional.")
+                infoRow("lock.shield", string("welcome.privacy.title"), string("welcome.privacy.detail"))
+                infoRow("eye", string("welcome.control.title"), string("welcome.control.detail"))
+                infoRow("mic", string("welcome.input.title"), string("welcome.input.detail"))
             }
         }
     }
@@ -358,8 +369,8 @@ public struct OnboardingRootView: View {
     private var downloadStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             stepHeader(
-                "Choose your models",
-                "Models run on this Mac. Each download is verified with SHA-256 before it is used."
+                string("download.title"),
+                string("download.detail")
             )
 
             ForEach(controller.lock.model) { artifact in
@@ -367,35 +378,35 @@ public struct OnboardingRootView: View {
             }
 
             VStack(alignment: .leading, spacing: 7) {
-                Text("Voice recognition")
+                Text(string("voice.title"))
                     .font(.system(size: 13, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 voiceChoice(
-                    title: "Parakeet",
-                    detail: "Recommended · best result in Skyfall’s voice benchmark · \(voiceDownloadSize)",
+                    title: string("voice.parakeet.title"),
+                    detail: l10n.format("voice.parakeet.detail", table: .onboarding, voiceDownloadSize),
                     selected: state.includeVoice && state.voiceEngine == .parakeet
                 ) {
                     state.setIncludeVoice(true)
                     state.setVoiceEngine(.parakeet)
                 }
                 voiceChoice(
-                    title: "Apple SpeechAnalyzer",
-                    detail: "On-device Apple speech recognition · no model download",
+                    title: string("voice.apple.title"),
+                    detail: string("voice.apple.detail"),
                     selected: state.includeVoice && state.voiceEngine == .appleSpeechAnalyzer
                 ) {
                     state.setIncludeVoice(true)
                     state.setVoiceEngine(.appleSpeechAnalyzer)
                 }
                 voiceChoice(
-                    title: "Skip voice for now",
-                    detail: "Use typed requests. You can add voice later in Settings.",
+                    title: string("voice.skip.title"),
+                    detail: string("voice.skip.detail"),
                     selected: !state.includeVoice
                 ) { state.setIncludeVoice(false) }
             }
 
             if state.includeVoice && state.voiceEngine == .parakeet {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("Included with Parakeet")
+                    Text(string("voice.included"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                     ForEach(controller.lock.voice) { artifact in
@@ -406,10 +417,10 @@ public struct OnboardingRootView: View {
 
             if selectedArtifacts.contains(where: \.gated) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("These files are gated: paste a Hugging Face access token (stored in the Keychain).")
+                    Text(string("download.token.detail"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                    SecureField("hf_…", text: $tokenDraft)
+                    SecureField(string("download.token.placeholder"), text: $tokenDraft)
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 380)
                 }
@@ -418,7 +429,7 @@ public struct OnboardingRootView: View {
     }
 
     private var voiceDownloadSize: String {
-        DownloadFooter.sizeLabel(controller.lock.voice.reduce(Int64(0)) { $0 + $1.bytes })
+        DownloadFooter.sizeLabel(controller.lock.voice.reduce(Int64(0)) { $0 + $1.bytes }, l10n: l10n)
     }
 
     private func voiceChoice(
@@ -468,24 +479,26 @@ public struct OnboardingRootView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(artifact.name)
                             .font(.system(size: 13, weight: .medium))
-                        Text("\(artifact.sizeLabel) · \(artifact.license)")
+                        Text(l10n.format(
+                            "download.fileInfo", table: .onboarding, artifact.sizeLabel(l10n: l10n), artifact.license
+                        ))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     if status == .verified {
-                        Label("Installed", systemImage: "checkmark.circle.fill")
+                        Label(string("download.installed"), systemImage: "checkmark.circle.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(.green)
                     }
                     if let url = URL(string: artifact.licenseURL) {
-                        Link("License", destination: url)
+                        Link(string("download.license"), destination: url)
                             .font(.system(size: 11))
-                            .accessibilityLabel("License for \(artifact.name)")
+                            .accessibilityLabel(l10n.format("download.license.label", table: .onboarding, artifact.name))
                     }
                 }
                 if artifact.group == "model" {
-                    Toggle("I accept the \(artifact.license) license", isOn: Binding(
+                    Toggle(l10n.format("download.license.accept", table: .onboarding, artifact.license), isOn: Binding(
                         get: { state.acceptedTerms },
                         set: { state.setAcceptedTerms($0) }
                     ))
@@ -496,7 +509,7 @@ public struct OnboardingRootView: View {
                     HStack(spacing: 8) {
                         ProgressView(value: fraction)
                             .frame(maxWidth: 180)
-                        Text(String(format: "Checking existing model… %.0f%%", fraction * 100))
+                        Text(l10n.format("download.checkingProgress", table: .onboarding, fraction * 100))
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -508,7 +521,9 @@ public struct OnboardingRootView: View {
                 case .running(let recorded):
                     let fraction = Self.barFraction(live: progressValue, recorded: recorded)
                     ProgressView(value: fraction)
-                        .accessibilityLabel("\(artifact.name) download \(Int(fraction * 100)) percent")
+                        .accessibilityLabel(l10n.format(
+                            "download.progress.label", table: .onboarding, artifact.name, Int(fraction * 100)
+                        ))
                 case .failed(let message):
                     Label(message, systemImage: "exclamationmark.triangle.fill")
                         .font(.system(size: 12))
@@ -528,32 +543,36 @@ public struct OnboardingRootView: View {
     /// The footer's line under the overall bar: percent, speed, time left
     /// for everything selected.
     private var overallProgressLine: String {
-        var parts = [String(format: "%.0f%%", overallFraction * 100)]
+        var parts = [l10n.format("download.progress", table: .onboarding, overallFraction * 100)]
         switch phase {
-        case .verifying: parts.append("verifying")
-        case .installing: parts.append("installing")
+        case .verifying: parts.append(string("download.verifying"))
+        case .installing: parts.append(string("download.installing"))
         default:
             if let id = runningArtifactID, let live = progress[id], live.bytesPerSecond > 0 {
-                parts.append(String(format: "%.1f MB/s", live.bytesPerSecond / 1_000_000))
+                parts.append(l10n.format("download.speed", table: .onboarding, live.bytesPerSecond / 1_000_000))
                 let left = Int(Double(remainingBytes) / live.bytesPerSecond)
-                parts.append(left >= 60 ? "\((left + 59) / 60) min left" : "\(left) s left")
+                parts.append(left >= 60
+                    ? l10n.format("download.minutesLeft", table: .onboarding, (left + 59) / 60)
+                    : l10n.format("download.secondsLeft", table: .onboarding, left))
             }
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: string("download.progress.separator"))
     }
 
     private var prepareStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             stepHeader(
-                "Prepare the model",
-                "Loads the model once and runs a warm-up request, so your first real request starts fast. This takes about 25 seconds the first time."
+                string("prepare.title"),
+                string("prepare.detail")
             )
             if prepareReady {
                 card {
                     VStack(alignment: .leading, spacing: 4) {
-                        successLabel("The model is ready")
+                        successLabel(string("prepare.ready"))
                         if let prepareResult {
-                            Text(String(format: "load %.1f s · warm-up %.0f ms", prepareResult.loadMs / 1000, prepareResult.decideMs))
+                            Text(l10n.format(
+                                "prepare.timing", table: .onboarding, prepareResult.loadMs / 1000, prepareResult.decideMs
+                            ))
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
@@ -572,7 +591,7 @@ public struct OnboardingRootView: View {
                 }
             } else {
                 card {
-                    infoRow("forward", "In a hurry?", "Skip this step and the model prepares on first use instead.")
+                    infoRow("forward", string("prepare.skip.title"), string("prepare.skip.detail"))
                 }
             }
         }
@@ -581,21 +600,21 @@ public struct OnboardingRootView: View {
     private var permissionsStep: some View {
         VStack(alignment: .leading, spacing: 10) {
             stepHeader(
-                "Grant access",
-                "Skyfall needs Accessibility and Screen Recording to read your screen. The microphone is optional: you can type requests instead."
+                string("permissions.title"),
+                string("permissions.detail")
             )
             .padding(.bottom, 6)
 
             permissionRow(
-                title: "Accessibility",
+                title: string("permissions.accessibility"),
                 granted: permissions.accessibility,
                 required: true,
                 open: { controller.permissions.openAccessibilitySettings() },
                 request: { Task { await controller.permissions.requestAccessibility() } },
-                footnote: Permissions.accessibilitySteps()
+                footnote: Permissions.accessibilitySteps(l10n: l10n)
             )
             permissionRow(
-                title: "Screen Recording",
+                title: string("permissions.screen"),
                 granted: permissions.screenRecording,
                 required: true,
                 open: { controller.permissions.openScreenRecordingSettings() },
@@ -603,10 +622,10 @@ public struct OnboardingRootView: View {
                     screenRecordingRequested = true
                     controller.permissions.requestScreenRecording()
                 },
-                footnote: "Turn on Skyfall in Screen & System Audio Recording (if it is missing, click + and add Skyfall.app), then relaunch."
+                footnote: string("permissions.screen.steps")
             )
             permissionRow(
-                title: "Microphone",
+                title: string("permissions.microphone"),
                 granted: permissions.microphone,
                 required: false,
                 open: { controller.permissions.openMicrophoneSettings() },
@@ -633,7 +652,7 @@ public struct OnboardingRootView: View {
                     .font(.system(size: 16))
                     .foregroundStyle(granted ? Color.green : Color.secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title + (required ? "" : " (optional)"))
+                    Text(required ? title : l10n.format("permissions.optional", table: .onboarding, title))
                         .font(.system(size: 13, weight: .medium))
                     if let footnote, !granted {
                         Text(footnote)
@@ -643,35 +662,38 @@ public struct OnboardingRootView: View {
                     }
                 }
                 Spacer()
-                Button(granted ? "Open Settings" : "Grant…", action: granted ? open : request)
+                Button(string(granted ? "permissions.settings" : "permissions.grant"), action: granted ? open : request)
                     .controlSize(.small)
                     .fixedSize()
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(granted ? "granted" : (required ? "required" : "optional, not granted"))")
+        .accessibilityLabel(l10n.format(
+            granted ? "permissions.granted.label" : (required ? "permissions.required.label" : "permissions.optional.label"),
+            table: .onboarding, title
+        ))
     }
 
     private var tryItStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             stepHeader(
-                "Try it",
-                "Run one practice request. Skyfall shows the action it would take in a preview above the Dock. Nothing is executed."
+                string("tryIt.title"),
+                string("tryIt.detail")
             )
             card {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Practice request")
+                    Text(string("tryIt.request"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
-                    Text("“show me the Apple menu”")
+                    Text(string("tryIt.example"))
                         .font(.system(size: 16, weight: .medium))
                 }
             }
             if tryItReady {
                 HStack {
-                    successLabel("You saw it work")
+                    successLabel(string("tryIt.success"))
                     Spacer()
-                    Button("Run Again") { controller.beginPractice() }
+                    Button(string("action.repeat")) { controller.beginPractice() }
                 }
             }
         }
@@ -680,23 +702,23 @@ public struct OnboardingRootView: View {
     private var doneStep: some View {
         VStack(alignment: .leading, spacing: 20) {
             stepHeader(
-                "You're set",
-                "Skyfall lives in the menu bar."
+                string("done.title"),
+                string("done.detail")
             )
             VStack(alignment: .leading, spacing: 16) {
-                infoRow("sparkles", "Ask for something", "Press ⌃Space and type, or un-mute the microphone and speak.")
-                infoRow("cursorarrow.click", "You decide where it acts", "The first time it wants to click or type in an app, Skyfall asks. Allow it once, always, or have it just show you. Sending, deleting and buying always ask.")
-                infoRow("escape", "Cancel a request", "Press Esc twice, quickly.")
+                infoRow("sparkles", string("done.input.title"), string("done.input.detail"))
+                infoRow("cursorarrow.click", string("done.control.title"), string("done.control.detail"))
+                infoRow("escape", string("done.cancel.title"), string("done.cancel.detail"))
             }
             card {
                 HStack {
-                    Toggle("Start at login", isOn: Binding(
+                    Toggle(string("done.login"), isOn: Binding(
                         get: { state.startAtLogin },
                         set: { state.setStartAtLogin($0); state.applyStartAtLogin() }
                     ))
                     .toggleStyle(.checkbox)
                     Spacer()
-                    Button("Open Settings…") { controller.openSettings?() }
+                    Button(string("done.settings")) { controller.openSettings?() }
                 }
             }
         }
@@ -709,7 +731,7 @@ public struct OnboardingRootView: View {
     private var footer: some View {
         HStack(spacing: 12) {
             if let previous = OnboardingStep(rawValue: current.rawValue - 1) {
-                Button("Back") { current = previous }
+                Button(string("action.back")) { current = previous }
             }
             // A container, so a step without a status still pushes its
             // action to the trailing edge.
@@ -733,7 +755,7 @@ public struct OnboardingRootView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ProgressView(value: overallFraction)
                         .controlSize(.small)
-                        .accessibilityLabel("Overall download progress")
+                        .accessibilityLabel(string("download.overall.label"))
                     footerHint(overallProgressLine)
                 }
             } else {
@@ -742,9 +764,12 @@ public struct OnboardingRootView: View {
         case .permissions:
             let missing = [permissions.accessibility, permissions.screenRecording].filter { !$0 }.count
             if needsRelaunch {
-                footerHint("Screen Recording takes effect after a relaunch")
+                footerHint(string("permissions.relaunch"))
             } else if missing > 0 {
-                footerHint("\(missing) required \(missing == 1 ? "permission" : "permissions") left")
+                footerHint(l10n.format(
+                    missing == 1 ? "permissions.remaining.one" : "permissions.remaining.other",
+                    table: .onboarding, missing
+                ))
             }
         default:
             EmptyView()
@@ -764,41 +789,43 @@ public struct OnboardingRootView: View {
     private var footerActions: some View {
         switch current {
         case .welcome:
-            primaryButton("Get Started", action: advance)
+            primaryButton(string("action.start"), action: advance)
         case .download:
             let footer = downloadFooter
             if footer.action == .pause {
                 // Not the default button: Return must not pause a download.
-                Button(footer.action.title) { controller.manager.pause() }
+                Button(footer.action.title(l10n: l10n)) { controller.manager.pause() }
             } else {
-                primaryButton(footer.action.title, enabled: footer.enabled) {
+                primaryButton(footer.action.title(l10n: l10n), enabled: footer.enabled) {
                     if footer.action == .next { advance() } else { runDownloads() }
                 }
             }
         case .prepare:
             if prepareReady {
-                primaryButton("Continue", action: advance)
+                primaryButton(string("action.continue"), action: advance)
             } else {
                 HStack(spacing: 8) {
-                    Button("Skip", action: advance)
+                    Button(string("action.skip"), action: advance)
                         .disabled(preparing)
-                    primaryButton(preparing ? "Preparing…" : "Prepare Now", enabled: !preparing, action: runPrepare)
+                    primaryButton(
+                        string(preparing ? "action.preparing" : "action.prepare"), enabled: !preparing, action: runPrepare
+                    )
                 }
             }
         case .permissions:
             if needsRelaunch {
-                primaryButton("Relaunch Now") { controller.permissions.relaunch() }
+                primaryButton(string("action.relaunch")) { controller.permissions.relaunch() }
             } else {
-                primaryButton("Continue", enabled: canContinue, action: advance)
+                primaryButton(string("action.continue"), enabled: canContinue, action: advance)
             }
         case .tryIt:
             if tryItReady {
-                primaryButton("Continue", action: advance)
+                primaryButton(string("action.continue"), action: advance)
             } else {
-                primaryButton("Run Practice Request") { controller.beginPractice() }
+                primaryButton(string("action.practice")) { controller.beginPractice() }
             }
         case .done:
-            primaryButton("Finish", action: advance)
+            primaryButton(string("action.finish"), action: advance)
         }
     }
 
@@ -855,45 +882,17 @@ public struct OnboardingRootView: View {
             // The controller owns the loop (and the terms gate); the view
             // only renders the statuses it records.
             let result = await controller.runDownloads(artifacts: selected, token: token)
-            if let error = result.error { downloadError = describe(error) }
+            if let error = result.error { downloadError = OnboardingController.describe(error, l10n: l10n) }
             if downloadsVerified {
                 state.markComplete(.download)
             }
         }
     }
 
-    private func describe(_ error: Error) -> String {
-        if let error = error as? DownloadStartError {
-            switch error {
-            case .termsNotAccepted:
-                return "Accept the model license first."
-            case .alreadyRunning:
-                return "Another download is running."
-            }
-        }
-        if let error = error as? DownloadManager.ManagerError {
-            switch error {
-            case .insufficientSpace(let free, let required):
-                return "Not enough disk space: \(freeLabel(free)) free, \(freeLabel(required)) needed."
-            case .checksumMismatch:
-                return "The downloaded file didn't match its checksum; it was removed. Press Download to try again."
-            case .unexpectedStatus(let code):
-                return "The server responded with status \(code)."
-            case .extractionFailed(let code):
-                return "Extracting the archive failed (tar exit \(code))."
-            }
-        }
-        return (error as any CustomStringConvertible).description
-    }
-
-    private func freeLabel(_ bytes: Int64) -> String {
-        String(format: "%.1f GB", Double(bytes) / 1_000_000_000)
-    }
-
     private func runPrepare() {
         guard !preparing else { return }
         preparing = true
-        prepareStatus = "Starting…"
+        prepareStatus = string("prepare.starting")
         Task {
             do {
                 prepareResult = try await controller.prepare { message in
@@ -902,7 +901,9 @@ public struct OnboardingRootView: View {
                 state.setPrepareDone(true)
                 prepareStatus = nil
             } catch {
-                prepareStatus = "Prepare failed: \(describe(error))"
+                prepareStatus = l10n.format(
+                    "prepare.failed", table: .onboarding, OnboardingController.describe(error, l10n: l10n)
+                )
             }
             preparing = false
         }

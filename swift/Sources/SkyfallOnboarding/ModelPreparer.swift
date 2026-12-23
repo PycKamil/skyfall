@@ -1,5 +1,6 @@
 import Foundation
 import SkyfallCore
+import SkyfallL10n
 
 // ---------------------------------------------------------------------------
 // ModelPreparer — the prepare step: load the downloaded model and run one
@@ -22,15 +23,16 @@ public final class ModelPreparer: @unchecked Sendable {
     /// phase text for the step's status line.
     public func prepare(
         modelsRoot: URL,
+        l10n: L10n = .english,
         progress: @escaping @Sendable (String) -> Void
     ) async throws -> Result {
         let modelURL = modelsRoot.appendingPathComponent(SkyfallCore.LITERT_MODEL_FILENAME)
         return try await Task.detached(priority: .userInitiated) {
-            progress("Loading the model (first run compiles the Core AI kernels)…")
+            progress(l10n.string("prepare.loading", table: .onboarding))
             let model = try FfiModel(model: modelURL, libOverride: nil, dispatchOverride: nil)
             let loadMs = try model.ensureReady()
 
-            progress("Running a warm-up request…")
+            progress(l10n.string("prepare.warming", table: .onboarding))
             let decideStarted = Date()
             _ = try model.decide(
                 [
