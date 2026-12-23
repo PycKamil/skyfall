@@ -433,8 +433,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var liveFrontAppProvider: (@Sendable () -> (pid: Int32, name: String)?)?
     /// Tests: deterministic app launching for `open` actions.
     public var liveAppOpener: (@Sendable (AppRef) async -> LiveOpenedApp)?
-    /// Tests/bench: opens a URL instead of the user's browser.
-    public var liveURLOpener: (@Sendable (URL) -> Bool)?
+    /// Tests/bench: opens a URL instead of the user's browser. The app is the
+    /// browser the request named, if any.
+    public var liveURLOpener: (@Sendable (URL, AppRef?) -> Bool)?
     /// Tests/bench: the focused field of the injected screen.
     public var focusedFieldProvider: (@Sendable () -> FocusedField?)?
     /// Tests: whether macOS shows a password or permission prompt.
@@ -3954,7 +3955,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             )
         case .openURL(let url, let browser):
             if let browser {
-                let opened = liveAppOpener != nil ? await liveAppOpener!(browser) : await openApplication(browser)
+                let opened = liveAppOpener != nil ? await liveAppOpener!(browser) : await openApplication(browser, reopen: false)
                 if opened.ok, let openedPid = opened.pid, openedPid > 0 {
                     if screenProbeOverride == nil {
                         _ = AXActions.waitForWindow(pid: pid_t(openedPid), cancelled: { active.cancelled.isSet })
@@ -3970,9 +3971,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             // Starting the browser took its time.
             guard goesOn() else { return .interrupted }
-            let ok = liveURLOpener?(parsed) ?? NSWorkspace.shared.open(parsed)
+            let ok: Bool
+            if let opener = liveURLOpener {
+                ok = opener(parsed, browser)
+            } else {
+                ok = await openAddress(parsed, in: browser)
+            }
             if ok, active.agent != nil, liveURLOpener == nil { await followBrowser(action, active: active) }
-            return LivePostResult(ok: ok, message: ok ? "opened \(url)" : "could not open \(url)")
+            let place = browser.map { " in \($0.name)" } ?? ""
+            return LivePostResult(ok: ok, message: (ok ? "opened " : "could not open ") + url + place)
         case .point, .highlight:
             return LivePostResult(ok: true, message: "shown")
         case .answer, .decline, .ask:
@@ -3980,34 +3987,66 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
-    private func openApplication(_ app: AppRef) async -> LiveOpenedApp {
+    /// Open an address in `browser`, or in the default browser when the request
+    /// named none. A named browser that fails is not replaced by the default
+    /// one: the person asked for, and allowed, that very app.
+    private func openAddress(_ url: URL, in browser: AppRef?) async -> Bool {
+        guard let browser else { return NSWorkspace.shared.open(url) }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleId) else {
+            return false
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        do {
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// `reopen` brings back the main window of a running app that has none.
+    /// Pass false when the caller opens a window itself, as a web address
+    /// does: the app would make an empty one first.
+    private func openApplication(_ app: AppRef, reopen: Bool = true) async -> LiveOpenedApp {
         if let running = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleIdentifier == app.bundleId
         }) {
             // AppKit activation must run on the main thread: this path is
             // invoked from a detached task, and activating off the main
             // thread is flaky and can silently fail to switch apps.
-            let ok = await MainActor.run {
-                running.activate(options: [.activateAllWindows])
+            let activate: @Sendable () async -> Bool = {
+                await MainActor.run { running.activate(options: [.activateAllWindows]) }
             }
-            if ok {
+            if !reopen, await activate() {
                 return LiveOpenedApp(ok: true, pid: running.processIdentifier, message: "activated")
             }
-            // Fallback: activate the running instance through LaunchServices.
+            // Reopen through LaunchServices so an already-running app with no
+            // open windows receives the reopen event and brings back its main
+            // window (like clicking its Dock icon). Activation alone only
+            // raises the menu bar in that case.
             if let url = running.bundleURL
-                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId) {
+                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId)
+            {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = true
                 do {
                     let launched = try await NSWorkspace.shared.openApplication(
                         at: url, configuration: configuration
                     )
-                    return LiveOpenedApp(ok: true, pid: launched.processIdentifier, message: "activated")
+                    return LiveOpenedApp(
+                        ok: true, pid: launched.processIdentifier, message: "activated"
+                    )
                 } catch {
-                    // Fall through to the failure below.
+                    // Fall through to AppKit activation below.
                 }
             }
-            return LiveOpenedApp(ok: false, pid: running.processIdentifier, message: "could not activate")
+            let ok = await activate()
+            return LiveOpenedApp(
+                ok: ok,
+                pid: running.processIdentifier,
+                message: ok ? "activated" : "could not activate"
+            )
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
@@ -4078,8 +4117,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 offer = nil
             }
         case .click(let element, _, _):
-            let label = element.label.lowercased()
-            if label.contains("trash") || label.contains("move to trash") {
+            if namesTrash(element.label) {
                 offer = UndoOffer(kind: .putBack, label: "Put Back", shortcut: "⌘Z", appName: appName)
             } else {
                 offer = nil
@@ -4207,7 +4245,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .type(let text, let named):
             if isDeniedTypedText(text) { return .blocked("I won't type that command.") }
             if let named {
-                if words(named.label).contains(where: { ["password", "passcode"].contains($0) }) {
+                if isSecretField(named.label) {
                     return .blocked("Type passwords yourself.")
                 }
                 return act(.type(text: text, into: named), on: named)

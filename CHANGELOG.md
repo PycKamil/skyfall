@@ -10,6 +10,8 @@
 - **Voice input stays off when you turn it off:** done while the microphone was still
   starting, Skyfall went on listening. A microphone chosen in that moment is no longer
   missed either.
+- **Adding in Calculator:** "add seven and four" works with number words too, and an
+  unfinished number on the display is cleared first.
 
 ## 0.3.0 — 2026-12-23
 

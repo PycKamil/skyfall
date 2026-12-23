@@ -272,7 +272,7 @@ func runTask(
     world.changed = update
     update()
     driver.liveAppOpener = { [world] in world.open($0) }
-    driver.liveURLOpener = { [world] in world.openURL($0) }
+    driver.liveURLOpener = { [world] url, _ in world.openURL(url) }
 
     let session = SkyfallSession(driver: driver)
     session.setActingPolicy(.always)
