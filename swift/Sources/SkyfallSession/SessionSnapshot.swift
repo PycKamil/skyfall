@@ -40,6 +40,16 @@ public struct SessionSnapshot: Sendable {
     public var confirmDetails: ConfirmationDetails?
     public var response: ResponseStatus?
     public var responseDoneAt: Date?
+    private var speakingAnswer = false
+    private var answerEndedAt: Date?
+
+    /// ReplySpeaker filters stale utterance callbacks. A new request also
+    /// clears this state so an old reply cannot extend the next card.
+    public mutating func setAnswerSpeaking(_ speaking: Bool, now: Date = Date()) {
+        guard speakingAnswer != speaking else { return }
+        speakingAnswer = speaking
+        answerEndedAt = speaking ? nil : now
+    }
 
     // Live control (round 12).
     /// What Skyfall does with an action it found.
@@ -71,7 +81,8 @@ public struct SessionSnapshot: Sendable {
     /// seconds after `responseDone` so the card can hide smoothly.
     public func isActive(now: Date = Date(), linger: TimeInterval = 4) -> Bool {
         if request == nil || dismissed { return false }
-        if confirming || paused { return true }
+        if confirming || paused || speakingAnswer { return true }
+        if let answerEndedAt, now.timeIntervalSince(answerEndedAt) < 2 { return true }
         guard let responseDoneAt else { return true }
         // A question waits for its answer.
         // An action that was only shown stays while the person finds it.
@@ -121,6 +132,8 @@ public struct SessionSnapshot: Sendable {
             shownOnly = false
             response = nil
             responseDoneAt = nil
+            speakingAnswer = false
+            answerEndedAt = nil
             paused = false
             pausedReason = nil
             pauseLatencyMs = nil

@@ -906,7 +906,7 @@ final class ReplySpeaker: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
     /// The microphone hears the reply too: the session has to know what is
     /// being said, and nil when it is over.
-    var onChange: ((String?) -> Void)?
+    var onChange: ((String?, Bool) -> Void)?
     private var current: AVSpeechUtterance?
 
     override init() {
@@ -927,11 +927,11 @@ final class ReplySpeaker: NSObject, AVSpeechSynthesizerDelegate {
             // A newer reply may have cut this one off.
             guard let current, ObjectIdentifier(current) == id else { return }
             self.current = nil
-            onChange?(nil)
+            onChange?(nil, false)
         }
     }
 
-    func speak(_ text: String) {
+    func speak(_ text: String, isAnswer: Bool = false) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         synthesizer.stopSpeaking(at: .immediate)
@@ -941,7 +941,7 @@ final class ReplySpeaker: NSObject, AVSpeechSynthesizerDelegate {
         // nil, also for a voice that was removed, is the system's.
         utterance.voice = settings.replyVoice.flatMap(AVSpeechSynthesisVoice.init(identifier:))
         current = utterance
-        onChange?(trimmed)
+        onChange?(trimmed, isAnswer)
         synthesizer.speak(utterance)
     }
 
@@ -1244,7 +1244,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     MainActor.assumeIsolated { self?.panels.pointerTrack.point = point }
                 }
             }
-            replySpeaker.onChange = { [weak real] text in
+            replySpeaker.onChange = { [weak self, weak real] text, isAnswer in
+                self?.store.snapshot.setAnswerSpeaking(isAnswer)
                 if let text { real?.replyStarted(text) } else { real?.replyEnded() }
             }
             settings.onSpeakRepliesChange = { [weak real] in real?.speakRepliesChanged() }
@@ -1324,7 +1325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .proposedAction(let proposed):
             switch proposed.kind {
             case .answer:
-                if let text = proposed.text { replySpeaker.speak(text) }
+                if let text = proposed.text { replySpeaker.speak(text, isAnswer: true) }
             case .ask:
                 if let question = proposed.question { replySpeaker.speak(question) }
             case .decline:
