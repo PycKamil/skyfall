@@ -289,14 +289,14 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
 
     @Test(
         "An agent hears that the person clicked something, and what only when it was its own step",
-        arguments: ["Saved Logins", "Search"]
+        arguments: [("Saved Logins", 4242), ("Search", 4242), ("Search", 77)]
     )
-    func personsClick(on label: String) async throws {
+    func personsClick(on label: String, pid: Int32) async throws {
         let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
         setup.harness.enableLive()
         let driver = setup.harness.driver
         let id = try await setup.id("Search")
-        driver.clickedControlProvider = { _ in label }
+        driver.clickedControlProvider = { _ in (label, pid) }
         // Paused before its step, and the person clicks meanwhile.
         driver.holdForTyping(true)
         setup.relay.receive(call(1, "click", "{\"id\":\"\(id)\"}"))
@@ -310,8 +310,9 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(answer.text.contains("Done: click Search"), "\(answer.text)")
         #expect(!answer.text.contains("Saved Logins"), "\(answer.text)")
         #expect(answer.text.contains("The person clicked something"), "\(answer.text)")
-        // A step they did themselves is not done again.
-        #expect(setup.harness.postedAnything() == (label != "Search"))
+        // A step they did themselves is not done again. A control of the same
+        // name in another app is not that step.
+        #expect(setup.harness.postedAnything() == (label != "Search" || pid != 4242))
     }
 
     @Test("An agent cannot send with Return; its owner can")

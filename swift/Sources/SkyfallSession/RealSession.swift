@@ -91,8 +91,8 @@ final class ActiveRequest: @unchecked Sendable {
     /// the next step from the original request.
     var screenFollowUp = false
     var performedSummaries: [String] = []
-    /// What the user did while the plan was paused, worded like the history.
-    var userSteps: [String] = []
+    /// What the user clicked while the plan was paused, and in which process.
+    var userClicks: [(name: String, pid: Int32)] = []
     /// The person clicked something during an agent's step. The agent hears
     /// that, and never what it was: it may be in an app the agent must not
     /// know of.
@@ -465,8 +465,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var coveringAppProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
     /// The control on top of the one to draw in, and its process (tests).
     public var controlOverProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
-    /// Names the control the user clicked (tests).
-    public var clickedControlProvider: (@Sendable (CGPoint) -> String?)?
+    /// The control the user clicked, and its process (tests).
+    public var clickedControlProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
     /// Whether "this" may mean the control under the mouse.
     public var pointing: PointingSettings {
         get { withLock { pointingValue } }
@@ -2835,10 +2835,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         takeoverQueue.async { [weak self] in
             guard let self else { return }
             let live = screenProbeOverride == nil && treeFileOverride == nil
-            guard let name = clickedControlProvider?(point)
+            guard let click = clickedControlProvider?(point)
                 ?? (live ? AXActions.clickedControl(at: point, ownPid: ownPid) : nil)
             else { return }
-            active.withLock { $0.userSteps.append("click \(name)") }
+            active.withLock { $0.userClicks.append(click) }
         }
     }
 
@@ -2854,8 +2854,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         let front = liveFrontApp()
         let forAgent = active.agent != nil
         active.withLock {
-            var steps = $0.userSteps
-            $0.userSteps = []
+            let clicks = $0.userClicks
+            var steps = clicks.map { "click \($0.name)" }
+            $0.userClicks = []
             if $0.screenFollowUp, let front, front.pid > 0, front.pid != ownPid, $0.expectedPid > 0,
                 front.pid != $0.expectedPid {
                 steps.append("open \(front.name)")
@@ -2878,7 +2879,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.lastActionSignature = nil
                 $0.lastStepChanged = nil
             } else if $0.planIndex < $0.plan.count, case .click(let element, _, _) = $0.plan[$0.planIndex],
-                steps.contains("click \(element.label)") {
+                case let pid = $0.expectedPid,
+                clicks.contains(where: {
+                    // Another app can have a control of the same name.
+                    $0.name == element.label && AXActions.belongs($0.pid, to: pid, or: element)
+                }) {
                 // The step the agent asked for itself, in its own words:
                 // without it the agent would take it for not done.
                 if forAgent { $0.performedSummaries.append(livePerformedSummary($0.plan[$0.planIndex])) }

@@ -199,9 +199,9 @@ public enum AXActions {
         return (top[kCGWindowOwnerName as String] as? String ?? "Another app", owner)
     }
 
-    /// The name of the control the user clicked at `point`; nil for text
-    /// fields, plain areas and Skyfall's own windows.
-    static func clickedControl(at point: CGPoint, ownPid: pid_t) -> String? {
+    /// The control the user clicked at `point`, and the process it belongs to;
+    /// nil for text fields, plain areas and Skyfall's own windows.
+    static func clickedControl(at point: CGPoint, ownPid: pid_t) -> (name: String, pid: pid_t)? {
         guard AXIsProcessTrusted(), var element = elementOnScreen(at: point) else { return nil }
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success, pid != ownPid else { return nil }
@@ -210,7 +210,7 @@ public enum AXActions {
             if let role = string(element, kAXRoleAttribute as String), clickableRoles.contains(role),
                 let label = [kAXTitleAttribute, kAXDescriptionAttribute]
                     .compactMap({ string(element, $0 as String) }).first(where: { !$0.isEmpty }) {
-                return String(label.prefix(labelMaxChars))
+                return (String(label.prefix(labelMaxChars)), pid)
             }
             var parent: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent) == .success,
@@ -219,6 +219,15 @@ public enum AXActions {
             element = parent as! AXUIElement
         }
         return nil
+    }
+
+    /// Whether a control of process `owner` is one of the app `pid`, or of the
+    /// helper process `element` belongs to, as on a web page.
+    static func belongs(_ owner: pid_t, to pid: pid_t, or element: Element) -> Bool {
+        if owner == pid { return true }
+        var elementPid: pid_t = 0
+        guard let ref = element.ref, AXUIElementGetPid(ref.element, &elementPid) == .success else { return false }
+        return owner == elementPid
     }
 
     /// The name of a button or another control on top of `field` at `point`:
