@@ -359,6 +359,11 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
     if let question = addressQuestion(args.task) {
         return InstantPlan(steps: [.ask(question: question)], continues: false, note: "unclear address")
     }
+    // "Turn off Calendar" with a switch called that on screen means the switch.
+    if let request = Language.appRequest(in: args.task), request.verb == .turnOn || request.verb == .turnOff,
+        elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
+        return nil
+    }
     guard let parse = parseRequest(args.task) else { return nil }
     switch parse {
     case .single(let command):
@@ -443,7 +448,7 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
 /// The app a spoken name means. A name that only sounds like an app's is left
 /// alone when something on the screen carries it.
 func heardApp(_ name: String, elements: [Element]) -> AppRef? {
-    if let app = AppIndex.shared.resolve(name).singleApp { return app }
+    if let app = AppIndex.shared.resolveSaid(name).singleApp { return app }
     guard case .found(let app) = AppIndex.shared.resolveHeard(name) else { return nil }
     let heard = AppIndex.joined(name)
     return elements.contains { $0.enabled && AppIndex.joined($0.label) == heard } ? nil : app
@@ -688,33 +693,9 @@ public func displayElementMatch(_ elements: [Element], task: String) -> Int? {
 // Irreversible-action check
 // ---------------------------------------------------------------------------
 
-let IRREVERSIBLE = [
-    "delete", "remove", "erase", "send", "pay", "buy", "purchase", "order",
-    "checkout", "submit", "confirm", "transfer", "publish", "post",
-    "empty trash", "uninstall", "format", "sign out", "log out", "quit",
-    "discard", "overwrite", "reset",
-]
-
-/// Word-boundary, case-insensitive phrase containment (punctuation is space).
-public func containsPhrase(haystack: String, needle: String) -> Bool {
-    let normalized = String(haystack.lowercased().map { character -> Character in
-        character.isLetter || character.isNumber ? character : " "
-    })
-    .split(separator: " ", omittingEmptySubsequences: true)
-    .joined(separator: " ")
-    return " \(normalized) ".contains(" \(needle) ")
-}
-
 /// True when the task or the picked label names an irreversible action.
 public func needsConfirmation(task: String, label: String) -> Bool {
-    if isHarmlessLabel(label),
-        !IRREVERSIBLE.contains(where: { containsPhrase(haystack: task, needle: $0) })
-    {
-        return false
-    }
-    return IRREVERSIBLE.contains { word in
-        containsPhrase(haystack: task, needle: word) || containsPhrase(haystack: label, needle: word)
-    }
+    Language.namesRiskyAct(task) || (!isHarmlessLabel(label) && Language.namesRiskyAct(label))
 }
 
 // ---------------------------------------------------------------------------
@@ -848,7 +829,8 @@ func quitSteps(for name: String, frontApp: FrontAppInfo? = nil) -> [PlannedActio
     if let frontApp, frontApp.name.lowercased() == trimmed.lowercased() {
         return [.press(KeyCombo(machine: "cmd+q")!)]
     }
-    if let app = AppIndex.shared.resolve(trimmed).singleApp {
+    if let app = AppIndex.shared.resolveSaid(trimmed).singleApp {
+        if let frontApp, frontApp.bundleId == app.bundleId { return [.press(KeyCombo(machine: "cmd+q")!)] }
         return [.open(app: app), .press(KeyCombo(machine: "cmd+q")!)]
     }
     return []
@@ -1906,7 +1888,10 @@ func routeTurn(
                 result.actions = steps
                 return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
             }
-            if let app = appToOpen(in: args.task) {
+            let said = Language.appRequest(in: args.task).flatMap { request in
+                request.verb == .open ? AppIndex.shared.resolveHeard(request.name).singleApp : nil
+            }
+            if let app = said ?? appToOpen(in: args.task) {
                 var result = baseDecision(
                     task: args.task, stage: .model, element: nil, click: nil, p: nil,
                     timings: timings, note: note

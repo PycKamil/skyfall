@@ -4041,8 +4041,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 offer = nil
             }
         case .click(let element, _, _):
-            let label = element.label.lowercased()
-            if label.contains("trash") || label.contains("move to trash") {
+            if namesTrash(element.label) {
                 offer = UndoOffer(kind: .putBack, label: "Put Back", shortcut: "⌘Z", appName: appName)
             } else {
                 offer = nil
@@ -4170,7 +4169,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .type(let text, let named):
             if isDeniedTypedText(text) { return .blocked("I won't type that command.") }
             if let named {
-                if words(named.label).contains(where: { ["password", "passcode"].contains($0) }) {
+                if isSecretField(named.label) {
                     return .blocked("Type passwords yourself.")
                 }
                 return act(.type(text: text, into: named), on: named)
