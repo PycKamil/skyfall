@@ -90,6 +90,14 @@
 "remove.label" = "移除 %@";
 "retry" = "重试";
 "separator" = " · ";
+"idleBar.title" = "悬浮栏";
+"idleBar.when" = "空闲时";
+"idleBar.icon" = "小图标";
+"idleBar.hidden" = "隐藏";
+"idleBar.open" = "完整显示";
+"idleBar.icon.detail" = "说话或输入时，悬浮栏会展开。";
+"idleBar.hidden.detail" = "说话或输入时，悬浮栏会出现。";
+"idleBar.open.detail" = "Skyfall 正在聆听或可在所有 App 中操作时保持展开。";
 "shortcuts.cancel" = "取消请求";
 "shortcuts.cancel.keys" = "600 毫秒内连按两次 Esc";
 "shortcuts.detail" = "在所有 App 中生效。Skyfall 运行时，其他 App 无法使用此快捷键。";

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The bar keeps out of the way:** it folds to its small icon while nothing goes on,
+  also with the microphone on or all apps allowed, and opens when you speak or type.
+  Settings › General hides the icon too, or keeps the whole bar open as before.
+- **Fix:** "Show/Hide bar" in the menu bar menu did not keep the bar hidden while the
+  microphone was on.
 - **Ignore sound from this Mac (off by default):** a video or a call playing on the Mac
   is no longer taken for you. Settings › Voice turns it on. It uses the echo
   cancellation that spoken replies already had, so it needs the microphone chosen in

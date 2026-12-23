@@ -2,8 +2,12 @@
 "icon.allowed" = "Allowed in all apps";
 "icon.allApps" = ", allowed in all apps";
 "icon.muted" = ", microphone muted";
+"icon.waiting" = ", waiting for “Hey Skyfall”";
+"icon.listening" = ", microphone on";
 "bar.drag" = "Drag to move. Double-click to reset position.";
-"bar.type" = "Click to type a request. Drag to move.";
+"bar.type.muted" = "Microphone off. Click to type a request. Drag to move.";
+"bar.type.waiting" = "Waiting for “Hey Skyfall”. Click to type a request. Drag to move.";
+"bar.type.listening" = "Microphone on. Click to type a request. Drag to move.";
 "bar.resumeHelp" = "Resume the paused live plan";
 "bar.resumeLabel" = "Resume live plan";
 "bar.undoShortcut" = "%@ %@";
