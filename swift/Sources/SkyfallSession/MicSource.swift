@@ -30,7 +30,7 @@ final class MicSource: @unchecked Sendable {
     /// The UID of the chosen microphone; nil follows the system.
     private let deviceUID: String?
     private var deviceListener: AudioObjectPropertyListenerBlock?
-    /// Take the Mac's own sound out of the signal; for spoken replies.
+    /// Take the Mac's own sound out of the signal: spoken replies, a video.
     private var cancelsEcho: Bool
     private var silentSamples = 0
     /// What `listen` set up. Not read back from the engine: with echo

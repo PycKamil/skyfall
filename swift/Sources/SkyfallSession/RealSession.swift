@@ -866,9 +866,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         withLock { replyEcho.ended(atMs: uptimeMs()) }
     }
 
-    /// "Speak replies" was switched: the microphone has to start again, with
-    /// or without taking the Mac's own sound out.
-    public func speakRepliesChanged() { inputDeviceChanged() }
+    /// `VoiceSettings.cancelsEcho` changed: the microphone has to start again,
+    /// with or without taking the Mac's own sound out.
+    public func echoCancellationChanged() { inputDeviceChanged() }
 
     public func setHoldToTalkPressed(_ pressed: Bool) {
         guard voiceSettings.holdToTalk else { return }
@@ -1217,7 +1217,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             send(.state(.micMuted))
             return
         }
-        let mic = MicSource(deviceUID: voiceSettings.inputDevice, cancelsEcho: voiceSettings.speakReplies)
+        let mic = MicSource(deviceUID: voiceSettings.inputDevice, cancelsEcho: voiceSettings.cancelsEcho)
         mic.onChunk = { [weak self] samples, rms in
             self?.handleMic(samples: samples, rms: rms)
         }
