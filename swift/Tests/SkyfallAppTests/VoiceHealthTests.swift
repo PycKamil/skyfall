@@ -43,4 +43,27 @@ import Testing
         #expect(snapshot.statusText?.hasPrefix("No sound") == true)
         #expect(snapshot.isAttending(wakes: true))
     }
+
+    @Test("With hold-to-talk a microphone is silent only while the key is down")
+    func silenceWithHoldToTalk() {
+        let root = FileManager.default.temporaryDirectory
+        let health = VoiceHealth()
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.state(.listening))
+        func hear(at now: Date) {
+            health.process(
+                .inputLevel(0), snapshot: &snapshot, modelsRoot: root, engine: .appleSpeechAnalyzer,
+                holdToTalk: true, now: now
+            )
+        }
+        let start = Date()
+        hear(at: start)
+        hear(at: start.addingTimeInterval(10))
+        #expect(!snapshot.statusIsError)
+        snapshot.apply(.holdingToTalk(true))
+        hear(at: start.addingTimeInterval(11))
+        #expect(!snapshot.statusIsError)
+        hear(at: start.addingTimeInterval(15))
+        #expect(snapshot.statusIsError)
+    }
 }

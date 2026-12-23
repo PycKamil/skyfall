@@ -1309,7 +1309,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.voiceHealth.process(
                         event, snapshot: &self.store.snapshot,
                         modelsRoot: SkyfallCore.modelRoot(),
-                        engine: self.settings.voiceEngine
+                        engine: self.settings.voiceEngine,
+                        holdToTalk: self.settings.holdToTalk
                     )
                 }
                 if self?.logEvents == true {
