@@ -433,8 +433,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var liveFrontAppProvider: (@Sendable () -> (pid: Int32, name: String)?)?
     /// Tests: deterministic app launching for `open` actions.
     public var liveAppOpener: (@Sendable (AppRef) async -> LiveOpenedApp)?
-    /// Tests/bench: opens a URL instead of the user's browser.
-    public var liveURLOpener: (@Sendable (URL) -> Bool)?
+    /// Tests/bench: opens a URL instead of the user's browser. The app is the
+    /// browser the request named, if any.
+    public var liveURLOpener: (@Sendable (URL, AppRef?) -> Bool)?
     /// Tests/bench: the focused field of the injected screen.
     public var focusedFieldProvider: (@Sendable () -> FocusedField?)?
     /// Tests: whether macOS shows a password or permission prompt.
@@ -3919,13 +3920,37 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             // Starting the browser took its time.
             guard goesOn() else { return .interrupted }
-            let ok = liveURLOpener?(parsed) ?? NSWorkspace.shared.open(parsed)
+            let ok: Bool
+            if let opener = liveURLOpener {
+                ok = opener(parsed, browser)
+            } else {
+                ok = await openAddress(parsed, in: browser)
+            }
             if ok, active.agent != nil, liveURLOpener == nil { await followBrowser(action, active: active) }
-            return LivePostResult(ok: ok, message: ok ? "opened \(url)" : "could not open \(url)")
+            let place = browser.map { " in \($0.name)" } ?? ""
+            return LivePostResult(ok: ok, message: (ok ? "opened " : "could not open ") + url + place)
         case .point, .highlight:
             return LivePostResult(ok: true, message: "shown")
         case .answer, .decline, .ask:
             return LivePostResult(ok: true, message: "finished")
+        }
+    }
+
+    /// Open an address in `browser`, or in the default browser when the request
+    /// named none. A named browser that fails is not replaced by the default
+    /// one: the person asked for, and allowed, that very app.
+    private func openAddress(_ url: URL, in browser: AppRef?) async -> Bool {
+        guard let browser else { return NSWorkspace.shared.open(url) }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleId) else {
+            return false
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        do {
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
+            return true
+        } catch {
+            return false
         }
     }
 
