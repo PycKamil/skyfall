@@ -26,6 +26,8 @@ public struct Language: Sendable {
     /// How a name written in this language's letters sounds (Sounds.swift);
     /// nil for Latin letters, which app names have anyway.
     var sounds: (@Sendable (_ name: String) -> String?)?
+    /// How a Latin letter or a digit is read out, for "티쓰리": T3.
+    var spelledOut: [Character: [String]] = [:]
     let safety: SafetyWords
 
     public static let all: [Language] = [.english, .korean]

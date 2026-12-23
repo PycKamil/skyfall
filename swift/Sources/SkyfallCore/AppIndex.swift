@@ -216,7 +216,7 @@ public struct AppIndex: Sendable {
         query = query.trimmingCharacters(in: .whitespaces)
         // "the" alone is no name, though it starts "The Unarchiver".
         guard !query.isEmpty, !["my", "the", "an", "a"].contains(query) else { return .none }
-        let queryWords = query.split(separator: " ").map(String.init)
+        let queryWords = AppIndex.spaced(query)
         if let alias = AppIndex.aliases[query], !alias.isEmpty, alias != query {
             // Aliases resolve through the normal exact-match path.
             return resolve(alias)
@@ -230,13 +230,20 @@ public struct AppIndex: Sendable {
         // the spaces where it likes.
         let joinedQuery = AppIndex.joined(query)
         var joined: [AppRef] = []
+        // After an app's own name: Siri AI is called "Siri" in Korean.
+        var called: [AppRef] = []
+        var beginning: [AppRef] = []
         var partial: [AppRef] = []
         for app in apps {
-            let nameWords = app.name.lowercased().split(separator: " ").map(String.init)
-            if nameWords == queryWords || isCalled(app, joinedQuery, byName: false) {
+            let nameWords = AppIndex.spaced(app.name)
+            if nameWords == queryWords {
                 exact.append(app)
             } else if !joinedQuery.isEmpty, AppIndex.joined(app.name) == joinedQuery {
                 joined.append(app)
+            } else if isCalled(app, joinedQuery) {
+                called.append(app)
+            } else if AppIndex.begins(AppIndex.words(app.name), with: joinedQuery) {
+                beginning.append(app)
             } else if queryWords.count == 1, let queryWord = queryWords.first, queryWord.count >= 3 {
                 for nameWord in nameWords where nameWord.count >= 3 {
                     // "maps" finds Map, but "appearance" is not the App Store.
@@ -251,7 +258,8 @@ public struct AppIndex: Sendable {
                 var matched = true
                 for queryWord in queryWords {
                     var any = false
-                    for nameWord in nameWords where nameWord.count >= 3 && nameWord.hasPrefix(queryWord) {
+                    for nameWord in nameWords
+                    where nameWord == queryWord || (nameWord.count >= 3 && nameWord.hasPrefix(queryWord)) {
                         any = true
                         break
                     }
@@ -260,7 +268,7 @@ public struct AppIndex: Sendable {
                 if matched { partial.append(app) }
             }
         }
-        let best = [exact, joined, partial].first { !$0.isEmpty } ?? []
+        let best = [exact, joined, called, beginning, partial].first { !$0.isEmpty } ?? []
         switch best.count {
         case 0: return .none
         case 1: return .found(best[0])
@@ -268,17 +276,46 @@ public struct AppIndex: Sendable {
         }
     }
 
+    /// Not split at a hyphen: "Signal" does not begin the "Sign" of
+    /// "Single Sign-On".
+    private static func spaced(_ name: String) -> [String] {
+        name.lowercased().split(separator: " ").map(String.init)
+    }
+
+    static func words(_ name: String) -> [String] {
+        name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    /// "t3code" and "t3" begin "T3 Code (Beta)". One word is enough only with
+    /// a digit in it: many names begin with "system".
+    private static func begins(_ nameWords: [String], with key: String) -> Bool {
+        var beginning = ""
+        for (index, word) in nameWords.dropLast().enumerated() {
+            beginning += word
+            if beginning == key { return index > 0 || (key.count > 1 && key.contains(where: \.isNumber) && key.contains(where: \.isLetter)) }
+        }
+        return false
+    }
+
+    /// The app with this name or, when there is none, the one whose name
+    /// begins with it.
+    func namedOrBegins(_ raw: String) -> AppRef? {
+        if let app = named(raw) { return app }
+        let key = AppIndex.joined(raw)
+        let hits = apps.filter { AppIndex.begins(AppIndex.words($0.name), with: key) }
+        return hits.count == 1 ? hits[0] : nil
+    }
+
     /// Letters and digits only: "What's App" and "WhatsApp" are one name.
     static func joined(_ name: String) -> String {
         String(name.lowercased().filter { $0.isLetter || $0.isNumber })
     }
 
-    /// `key` is a name of the app, as `joined`: its own, the one macOS shows
-    /// in another language, or a nickname.
-    private func isCalled(_ app: AppRef, _ key: String, byName: Bool = true) -> Bool {
+    /// `key` is another name of the app, as `joined`: the one macOS shows in
+    /// another language, or a nickname.
+    private func isCalled(_ app: AppRef, _ key: String) -> Bool {
         guard !key.isEmpty else { return false }
-        let own = AppIndex.joined(app.name)
-        return (byName && own == key) || Language.nicknames[key] == own
+        return Language.nicknames[key] == AppIndex.joined(app.name)
             || localNames[app.bundleId]?.contains { AppIndex.joined($0) == key } == true
     }
 
@@ -296,24 +333,52 @@ public struct AppIndex: Sendable {
         for name in names {
             var rest = name
             while let shorter = Language.withoutKind(rest) {
-                if let app = named(shorter) { return .found(app) }
+                if let app = namedOrBegins(shorter) { return .found(app) }
                 rest = shorter
             }
         }
         return .none
     }
 
-    /// The one app that sounds like a name in other letters. Short
-    /// ones sound like too much else, and an app macOS has another name for is
-    /// called that: the Korean "channel" is not Journal.
+    /// The one app that sounds like a name in other letters, or in a mix of
+    /// two alphabets.
     func soundsLike(_ name: String) -> AppRef? {
-        guard let sound = Language.all.lazy.compactMap({ $0.sounds?(name) }).first, sound.count >= 3 else { return nil }
+        let said = AppIndex.words(name)
+        // Latin letters alone are compared as they are written.
+        guard said.contains(where: { !$0.allSatisfy(\.isASCII) }) else { return nil }
+        let sounds = said.map { word in Language.all.lazy.compactMap { $0.sounds?(word) }.first }
+        let whole = Language.all.lazy.compactMap { $0.sounds?(name) }.first ?? ""
         let hits = apps.filter { app in
             // Agents and helpers that run in the background are nobody's words.
-            let inBackground = app.url.map { $0.hasPrefix("/System/Library/") || $0.contains(".app/Contents/") } ?? false
-            return !inBackground && localNames[app.bundleId]?.isEmpty != false && latinSounds(app.name).contains(sound)
+            if let url = app.url, url.hasPrefix("/System/Library/") || url.contains(".app/Contents/") { return false }
+            let translated = localNames[app.bundleId] ?? []
+            // One word is no sign of an app that macOS has another name for:
+            // the Korean "channel" sounds like Journal.
+            guard said.count > 1 || translated.isEmpty else { return false }
+            if ([app.name] + translated).contains(where: { AppIndex.reads(said, sounds, AppIndex.words($0)) }) { return true }
+            // Short ones sound like too much else.
+            return whole.count >= 3 && translated.isEmpty && latinSounds(app.name).contains(whole)
         }
         return hits.count == 1 ? hits[0] : nil
+    }
+
+    /// True when the words said are those a name begins with, each written the
+    /// same, spelled out or by its sound.
+    private static func reads(_ said: [String], _ sounds: [String?], _ name: [String]) -> Bool {
+        guard said.count <= name.count else { return false }
+        var exact = false
+        var heard = 0
+        for (index, word) in said.enumerated() {
+            if word == name[index] || spellsOut(word[...], name[index][...]) {
+                exact = exact || name[index].count > 1
+            } else if let sound = sounds[index], latinSounds(name[index]).contains(sound) {
+                heard += sound.count
+            } else {
+                return false
+            }
+        }
+        // Two short words, like "new tab", sound like too much.
+        return exact || heard >= 4
     }
 
     /// The app with exactly this name or alias, give or take the spaces.
@@ -323,7 +388,8 @@ public struct AppIndex: Sendable {
         let key = AppIndex.joined(AppIndex.aliases[query] ?? query)
         // Two Korean syllables can be a name, two letters are not.
         guard key.count >= 3 || (key.count == 2 && !key.utf8.contains { $0 < 0x80 }) else { return nil }
-        let hits = apps.filter { isCalled($0, key) }
+        let own = apps.filter { AppIndex.joined($0.name) == key }
+        let hits = own.isEmpty ? apps.filter { isCalled($0, key) } : own
         return hits.count == 1 ? hits[0] : nil
     }
 

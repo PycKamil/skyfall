@@ -6,7 +6,8 @@ import Testing
 /// have in another language.
 @Suite struct AppRequestTests {
     private let index = AppIndex(scanDirs: [], running: [
-        "Aside", "ara browser", "Slack", "Tailscale", "Claude", "News", "Safari", "KakaoTalk", "Bluetooth File Exchange",
+        "Aside", "ara browser", "Slack", "Tailscale", "Claude", "News", "Safari", "KakaoTalk",
+        "T3 Code (Beta)", "Parallels Desktop", "FL Studio", "FL Cloud Plugins", "BIG-IP Edge Client",
     ].map { AppRef(bundleId: "com.fake.\($0)", name: $0, url: nil) })
 
     private func steps(_ task: String, elements: [Element] = [], front: String? = nil) -> [String] {
@@ -60,6 +61,27 @@ import Testing
         #expect(index.resolveSaid(said) == .none)
     }
 
+    @Test("A name of several words, short ones too", arguments: [
+        ("t3 code", "T3 Code (Beta)"), ("T3Code", "T3 Code (Beta)"), ("t3", "T3 Code (Beta)"), ("t3 code 앱을", "T3 Code (Beta)"),
+        ("fl studio", "FL Studio"), ("fl cloud", "FL Cloud Plugins"), ("big ip", "BIG-IP Edge Client"),
+    ])
+    func severalWords(said: String, app: String) {
+        #expect(index.resolveSaid(said).singleApp?.name == app)
+    }
+
+    @Test("Each word in the letters it is said in", arguments: [
+        ("T3 코드", "T3 Code (Beta)"), ("티쓰리 코드", "T3 Code (Beta)"), ("티3 코드", "T3 Code (Beta)"), ("에프엘 스튜디오", "FL Studio"),
+        ("패러렐즈", "Parallels Desktop"), ("패러렐즈 데스크탑", "Parallels Desktop"), ("아라 브라우저", "ara browser"),
+    ])
+    func mixedLetters(said: String, app: String) {
+        #expect(index.resolveHeard(said).singleApp?.name == app)
+    }
+
+    @Test("Part of a name that says too little", arguments: ["fl", "t3 channel", "새 탭", "새 창", "코드 리뷰", "code review"])
+    func tooLittle(said: String) {
+        #expect(index.resolveHeard(said) == .none)
+    }
+
     @Test("Everyday words sound like no app", arguments: [
         "사이트", "링크", "파일", "폴더", "페이지", "다운로드 폴더", "첨부파일", "이슈 목록", "채널", "리스트", "사이드바", "aside 탭", "slack 채널", "블루투스",
     ])
@@ -69,6 +91,7 @@ import Testing
 
     @Test("macOS names its apps in Korean", arguments: [
         ("메모 열어줘", "open Notes"), ("계산기 켜줘", "open Calculator"), ("활성 상태 보기 열어줘", "open Activity Monitor"), ("설정 열어줘", "open System Settings"),
+        ("아이폰 미러링 열어줘", "open iPhone Mirroring"),
     ])
     func macApps(task: String, step: String) {
         #expect(steps(task) == [step])
@@ -79,6 +102,8 @@ import Testing
         #expect(steps("메모 앱 꺼줘", front: "notes") == ["cmd+q"])
         #expect(requestsQuit(of: "Notes", task: "메모 종료해줘"))
         #expect(!requestsQuit(of: "Calculator", task: "메모 종료해줘"))
+        // The switch of the system, not one of the apps that begin with it.
+        #expect(steps("블루투스 켜줘").isEmpty)
         // Not the app in front, whatever it is.
         for task in ["창 닫아줘", "팝업 닫아줘", "컴퓨터 꺼줘", "시스템 종료해줘", "블루투스 꺼줘"] { #expect(steps(task, front: "notes").isEmpty, "\(task)") }
     }
@@ -91,20 +116,44 @@ import Testing
         #expect(steps("캘린더 꺼줘") == ["open Calendar", "cmd+q"])
     }
 
+    /// A folder of apps, each with its Korean name if it has one.
+    private func folder(of apps: [(name: String, korean: String?)]) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("skyfall-apps-\(UUID().uuidString)")
+        for app in apps {
+            func write(_ plist: [String: Any], _ path: String) throws {
+                let url = dir.appendingPathComponent("\(app.name).app/Contents/\(path)")
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0).write(to: url)
+            }
+            try write(["CFBundleIdentifier": "com.fake.\(app.name)", "CFBundleName": app.name], "Info.plist")
+            if let korean = app.korean { try write(["CFBundleDisplayName": korean], "Resources/ko.lproj/InfoPlist.strings") }
+        }
+        return dir
+    }
+
     @Test("A translated name is read from an app, and again from the cache")
     func localNames() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("skyfall-apps-\(UUID().uuidString)")
+        let dir = try folder(of: [("Fake", "가짜")])
         defer { try? FileManager.default.removeItem(at: dir) }
-        let contents = dir.appendingPathComponent("Fake.app/Contents")
-        func write(_ plist: [String: Any], _ path: String) throws {
-            let url = contents.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0).write(to: url)
-        }
-        try write(["CFBundleIdentifier": "com.fake.notes", "CFBundleName": "Fake"], "Info.plist")
-        try write(["CFBundleDisplayName": "가짜"], "Resources/ko.lproj/InfoPlist.strings")
         for _ in 1...2 {
             #expect(AppIndex(scanDirs: [dir], running: []).resolve("가짜").singleApp?.name == "Fake")
         }
+    }
+
+    @Test("An app's own name comes before the same name in another language")
+    func ownNameFirst() throws {
+        // As macOS has it: Siri AI is called "Siri" in Korean.
+        let dir = try folder(of: [("Siri", nil), ("Siri AI", "Siri")])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let index = AppIndex(scanDirs: [dir], running: [])
+        #expect(index.apps.count == 2)
+        #expect(index.resolve("siri").singleApp?.name == "Siri")
+        #expect(index.named("siri")?.name == "Siri")
+    }
+
+    @Test("A word is not the part of a name before its hyphen", arguments: ["signal", "Signal app", "signum"])
+    func hyphens(said: String) {
+        let index = AppIndex(scanDirs: [], running: [AppRef(bundleId: "com.fake.sso", name: "Single Sign-On", url: nil)])
+        #expect(index.resolveHeard(said) == .none)
     }
 }

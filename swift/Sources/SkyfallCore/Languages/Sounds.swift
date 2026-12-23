@@ -34,6 +34,8 @@ func latinSounds(_ name: String) -> Set<String> {
         case "c", "k", "q", "g": sounds = ["K"]
         case "b", "p", "f", "v": sounds = ["P"]
         case "d", "t": sounds = ["T"]
+        // "browser", "Parallels"
+        case "s" where index > 0 && next().map("aeiouy".contains) != false: sounds = ["S", "J"]
         case "s": sounds = ["S"]
         case "z": sounds = ["J", "S"]
         case "j": sounds = ["J"]
@@ -41,6 +43,7 @@ func latinSounds(_ name: String) -> Set<String> {
         case "l": sounds = ["L"]
         case "r": sounds = next().map("aeiouy".contains) == true ? ["L"] : ["L", ""]
         case "m": sounds = ["M"]
+        case "n" where next() == "g": (sounds, length) = (["N", "NK"], 2)
         case "n": sounds = ["N"]
         case "h": sounds = next().map("aeiouy".contains) == true ? ["H"] : [""]
         default: sounds = [""]
@@ -52,6 +55,14 @@ func latinSounds(_ name: String) -> Set<String> {
         index += length
     }
     return results
+}
+
+/// True when `said` reads `word` out, character by character: "티쓰리" and
+/// "티3" are T3.
+func spellsOut(_ said: Substring, _ word: Substring) -> Bool {
+    guard let character = word.first else { return said.isEmpty }
+    let forms = Language.all.flatMap { $0.spelledOut[character] ?? [] } + [String(character)]
+    return forms.contains { said.hasPrefix($0) && spellsOut(said.dropFirst($0.count), word.dropFirst()) }
 }
 
 /// How a name in Hangul sounds; nil when there is anything else in it.
