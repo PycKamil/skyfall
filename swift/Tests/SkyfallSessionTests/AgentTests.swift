@@ -287,6 +287,33 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(try await setup.lines.answer(1).text.contains("In front now: Skyfall Fixture"))
     }
 
+    @Test(
+        "An agent hears that the person clicked something, and what only when it was its own step",
+        arguments: ["Saved Logins", "Search"]
+    )
+    func personsClick(on label: String) async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        setup.harness.enableLive()
+        let driver = setup.harness.driver
+        let id = try await setup.id("Search")
+        driver.clickedControlProvider = { _ in label }
+        // Paused before its step, and the person clicks meanwhile.
+        driver.holdForTyping(true)
+        setup.relay.receive(call(1, "click", "{\"id\":\"\(id)\"}"))
+        try await setup.wait { if case .livePaused(.some) = $0 { true } else { false } }
+        driver.holdForTyping(false)
+        setup.harness.tap.firePhysical(type: .leftMouseDown)
+        driver.waitForUserSteps()
+        driver.resumeLiveRequest()
+        let answer = try await setup.lines.answer(1)
+        #expect(!answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("Done: click Search"), "\(answer.text)")
+        #expect(!answer.text.contains("Saved Logins"), "\(answer.text)")
+        #expect(answer.text.contains("The person clicked something"), "\(answer.text)")
+        // A step they did themselves is not done again.
+        #expect(setup.harness.postedAnything() == (label != "Search"))
+    }
+
     @Test("An agent cannot send with Return; its owner can")
     func returnSends() async throws {
         let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))

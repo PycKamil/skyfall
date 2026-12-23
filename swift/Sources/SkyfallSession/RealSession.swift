@@ -93,6 +93,10 @@ final class ActiveRequest: @unchecked Sendable {
     var performedSummaries: [String] = []
     /// What the user did while the plan was paused, worded like the history.
     var userSteps: [String] = []
+    /// The person clicked something during an agent's step. The agent hears
+    /// that, and never what it was: it may be in an app the agent must not
+    /// know of.
+    var personClicked = false
     var lastActionSignature: String?
     var lastAction: PlannedAction?
     /// Whether the screen reacted to the last step; nil when not checked.
@@ -2267,8 +2271,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         if let agent = active.agent {
             agentBox.clear(agent)
-            let (performed, changed) = active.withLock { ($0.performedSummaries, $0.lastStepChanged) }
-            agent.end(status, performed: performed, changed: changed)
+            let (performed, changed, personClicked) = active.withLock {
+                ($0.performedSummaries, $0.lastStepChanged, $0.personClicked)
+            }
+            agent.end(status, performed: performed, changed: changed, personClicked: personClicked)
         }
         if let next { submitRequest(next) }
     }
@@ -2795,6 +2801,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// at it again instead of going on with steps for the old one.
     private func adoptUserSteps(_ active: ActiveRequest) {
         let front = liveFrontApp()
+        let forAgent = active.agent != nil
         active.withLock {
             var steps = $0.userSteps
             $0.userSteps = []
@@ -2805,7 +2812,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.expectedPid = front.pid
             }
             guard !steps.isEmpty else { return }
-            $0.performedSummaries += steps
+            // The history of an agent's step becomes its reply, which the
+            // agent may pass on: what the person clicked stays out of it.
+            if forAgent {
+                $0.personClicked = true
+            } else {
+                $0.performedSummaries += steps
+            }
             if $0.screenFollowUp {
                 $0.plan = []
                 $0.planIndex = 0
@@ -2815,6 +2828,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.lastStepChanged = nil
             } else if $0.planIndex < $0.plan.count, case .click(let element, _, _) = $0.plan[$0.planIndex],
                 steps.contains("click \(element.label)") {
+                // The step the agent asked for itself, in its own words:
+                // without it the agent would take it for not done.
+                if forAgent { $0.performedSummaries.append(livePerformedSummary($0.plan[$0.planIndex])) }
                 $0.planIndex += 1
             }
         }
