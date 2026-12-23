@@ -246,9 +246,12 @@
 "reason.prompt" = "macOS 正在请求密码或权限。请先自行处理，再重新发出请求。";
 "reason.password" = "此 App 正在读取密码。请自行输入。";
 "reason.cover" = "“%@”挡住了要点按的位置。请移开窗口，再重新发出请求。";
+"reason.coverScroll" = "“%@”挡住了要滚动的位置。请移开窗口，再重新发出请求。";
+"reason.anotherApp" = "另一个 App";
 "reason.offscreen" = "控件已滚出可见区域。请滚动到能看到它的位置，再查看一次";
 "reason.command" = "已拒绝输入该命令";
 "reason.line" = "一条线的起点位于“%@”上，请避开它";
+"reason.lineOther" = "一条线的起点位于另一个控件上，请避开它";
 "reason.open" = "无法打开%@";
 "reason.find" = "找不到%@";
 "reason.activate" = "无法激活 App";

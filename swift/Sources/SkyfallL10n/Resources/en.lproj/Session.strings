@@ -246,9 +246,12 @@
 "reason.prompt" = "macOS is asking for a password or a permission. Answer that yourself, then ask again.";
 "reason.password" = "This app is reading a password. Type that yourself.";
 "reason.cover" = "%@ covers the place to click. Move its window aside, then ask again.";
+"reason.coverScroll" = "%@ covers the place to scroll. Move its window aside, then ask again.";
+"reason.anotherApp" = "Another app";
 "reason.offscreen" = "that control is scrolled out of view: scroll until it shows, then look again";
 "reason.command" = "refused to type that command";
 "reason.line" = "a line starts on “%@”: keep away from it";
+"reason.lineOther" = "a line starts on another control: keep away from it";
 "reason.open" = "could not open %@";
 "reason.find" = "could not find %@";
 "reason.activate" = "could not activate";

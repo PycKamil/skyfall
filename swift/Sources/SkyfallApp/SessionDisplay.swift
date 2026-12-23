@@ -71,7 +71,7 @@ struct SessionDisplay {
         "reason.cancelled", "reason.repeat", "reason.gone", "reason.blocked", "reason.agent",
         "reason.expired", "reason.noApps", "reason.limited", "reason.doubt", "reason.noOpinion",
         "reason.read", "reason.frontChanged", "reason.menu", "reason.changed", "reason.dialog",
-        "reason.moved", "reason.missing", "reason.prompt", "reason.password", "reason.cover",
+        "reason.moved", "reason.missing", "reason.prompt", "reason.password", "reason.cover", "reason.coverScroll", "reason.anotherApp", "reason.lineOther",
         "reason.offscreen", "reason.command", "reason.line", "reason.open", "reason.find",
         "reason.activate", "reason.screen", "reason.model", "reason.plan", "reason.explore",
         "reason.stuck", "reason.denied", "reason.secure", "reason.noField", "reason.noChange",
@@ -121,7 +121,10 @@ struct SessionDisplay {
 
     func reason(_ text: String) -> String {
         guard l10n.language != .english else { return text }
-        return Self.reasons.translate(text, l10n) ?? text
+        // Said to an agent in place of a name it may not know.
+        return Self.reasons.translate(text, l10n) {
+            $0 == "Another app" ? l10n.string("reason.anotherApp", table: .session) : $0
+        } ?? text
     }
 
     func question(_ text: String) -> String {

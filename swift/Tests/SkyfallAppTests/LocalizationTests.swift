@@ -175,6 +175,8 @@ struct LocalizationTests {
         #expect(display.status(snapshot) == "建议输入“50% %@”")
         #expect(display.step("Find target") == "查找目标")
         #expect(display.stage("vision") == "视觉")
+        #expect(display.reason("Another app covers the place to scroll. Move its window aside, then ask again.")
+            == "“另一个 App”挡住了要滚动的位置。请移开窗口，再重新发出请求。")
         #expect(display.question("Which app did you mean?") == "Which app did you mean?")
         snapshot.apply(.error("An unknown error"))
         #expect(display.status(snapshot) == "An unknown error")
@@ -206,6 +208,10 @@ struct LocalizationTests {
             "status.undoTyping": ["label = \"Undo typing\"", "\"%@ — %@\""],
             "status.reopen": ["label = \"Reopen tab\"", "\"%@ — %@\""],
             "status.putBack": ["label = \"Put Back\"", "\"%@ — %@\""],
+            "reason.cover": ["%@ covers the place to %@. Move its window aside, then ask again.", "to verb: String = \"click\""],
+            "reason.coverScroll": ["%@ covers the place to %@. Move its window aside, then ask again.", "to: \"scroll\""],
+            "reason.line": ["a line starts on %@: keep away from it", "\"“%@”\""],
+            "reason.lineOther": ["a line starts on %@: keep away from it", "\"another control\""],
             "question.twins": ["There are %@ ", "controls called “", "Say the name next to the one you mean."],
             "reason.noApps": ["The person has not given this agent that app (Skyfall, Settings › Agents). It may use ", "\"no apps.\""],
             "reason.limited": ["The person has not given this agent that app (Skyfall, Settings › Agents). It may use ", "\"only: %@.\""],

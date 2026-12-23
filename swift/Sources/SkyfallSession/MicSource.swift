@@ -20,18 +20,43 @@ public enum MicError: Error {
     case noInputFormat
 }
 
+/// What Settings asks of the microphone.
+struct MicChoice: Equatable {
+    var deviceUID: String?
+    var cancelsEcho: Bool
+
+    enum Outcome { case listen, reopen, discard }
+
+    /// What to do with a microphone that was opened with this choice, now that
+    /// it runs: the person may have changed something meanwhile.
+    func outcome(enabled: Bool, wanted: MicChoice) -> Outcome {
+        guard enabled else { return .discard }
+        return self == wanted ? .listen : .reopen
+    }
+}
+
+extension MicChoice {
+    init(_ settings: VoiceSettings) {
+        self.init(deviceUID: settings.inputDevice, cancelsEcho: settings.cancelsEcho)
+    }
+}
+
 final class MicSource: @unchecked Sendable {
     private var engine = AVAudioEngine()
     /// 16 kHz mono float samples, plus the chunk's RMS level.
     var onChunk: (([Float], Double) -> Void)?
+    /// After each start: true when echo cancellation is wanted and left out.
+    var onEchoCancellation: ((Bool) -> Void)?
     private var observer: NSObjectProtocol?
     private let restarts = DispatchQueue(label: "skyfall.mic.restart")
     private var stopped = false
     /// The UID of the chosen microphone; nil follows the system.
     private let deviceUID: String?
     private var deviceListener: AudioObjectPropertyListenerBlock?
-    /// Take the Mac's own sound out of the signal; for spoken replies.
-    private var cancelsEcho: Bool
+    /// Take the Mac's own sound out of the signal: spoken replies, a video.
+    private let cancelsEcho: Bool
+    /// The system input it did not work with. Another one gets a new try.
+    private var echoFailedOn: AudioDeviceID?
     private var silentSamples = 0
     /// What `listen` set up. Not read back from the engine: with echo
     /// cancellation that names another device.
@@ -51,8 +76,12 @@ final class MicSource: @unchecked Sendable {
 
         /// Echo cancellation always listens to the system's input. For another
         /// microphone it is left out; `ReplyEcho` still knows the replies.
-        init(wanted: AudioDeviceID?, systemDefault: AudioDeviceID?, cancelsEcho: Bool) {
+        init(
+            wanted: AudioDeviceID?, systemDefault: AudioDeviceID?, cancelsEcho: Bool,
+            echoFailedOn: AudioDeviceID? = nil
+        ) {
             self.cancelsEcho = cancelsEcho && (wanted == nil || wanted == systemDefault)
+                && echoFailedOn != (systemDefault ?? AudioDeviceID(kAudioObjectUnknown))
             device = self.cancelsEcho ? nil : wanted
         }
     }
@@ -81,8 +110,13 @@ final class MicSource: @unchecked Sendable {
         deviceUID.flatMap { AudioInputs.device(uid: $0) ?? AudioInputs.systemDefault() }
     }
 
-    private var currentSetup: Setup {
-        Setup(wanted: wantedDevice, systemDefault: AudioInputs.systemDefault(), cancelsEcho: cancelsEcho)
+    private var currentSetup: Setup { setup(systemDefault: AudioInputs.systemDefault()) }
+
+    private func setup(systemDefault: AudioDeviceID?) -> Setup {
+        Setup(
+            wanted: wantedDevice, systemDefault: systemDefault, cancelsEcho: cancelsEcho,
+            echoFailedOn: echoFailedOn
+        )
     }
 
     /// An engine set to one device no longer follows the system, and does not
@@ -113,11 +147,12 @@ final class MicSource: @unchecked Sendable {
     }
 
     private func listen() throws {
-        var setup = currentSetup
+        let systemDefault = AudioInputs.systemDefault()
+        var setup = setup(systemDefault: systemDefault)
         if engine.inputNode.isVoiceProcessingEnabled, !setup.cancelsEcho { renewEngine() }
         if setup.cancelsEcho, !startEchoCancellation() {
-            cancelsEcho = false
-            setup = currentSetup
+            echoFailedOn = systemDefault ?? AudioDeviceID(kAudioObjectUnknown)
+            setup = self.setup(systemDefault: systemDefault)
             renewEngine()
         }
         let input = engine.inputNode
@@ -136,11 +171,12 @@ final class MicSource: @unchecked Sendable {
         silentSamples = 0
         input.installTap(onBus: 0, bufferSize: 2400, format: nil) { [weak self] buffer, _ in
             guard let (samples, rms) = resampler.convert(buffer) else { return }
-            if processed { self?.checkEchoCancellation(samples: samples.count, rms: rms) }
+            if processed { self?.checkEchoCancellation(samples: samples.count, rms: rms, on: systemDefault) }
             self?.onChunk?(samples, rms)
         }
         engine.prepare()
         try engine.start()
+        onEchoCancellation?(cancelsEcho && !setup.cancelsEcho)
     }
 
     /// An engine that has cancelled echo refuses to change to another device,
@@ -169,12 +205,12 @@ final class MicSource: @unchecked Sendable {
 
     /// A device that delivers nothing but zeros this way is used without.
     /// Runs on the tap's thread.
-    private func checkEchoCancellation(samples: Int, rms: Double) {
+    private func checkEchoCancellation(samples: Int, rms: Double, on device: AudioDeviceID?) {
         silentSamples = rms == 0 ? silentSamples + samples : 0
         guard silentSamples > 32000 else { return }
         silentSamples = 0
         restarts.async {
-            self.cancelsEcho = false
+            self.echoFailedOn = device ?? AudioDeviceID(kAudioObjectUnknown)
             self.restart(attemptsLeft: 5)
         }
     }

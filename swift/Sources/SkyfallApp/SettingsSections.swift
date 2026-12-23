@@ -230,6 +230,29 @@ struct AddAppMenu: View {
 
 // MARK: - Voice
 
+struct IgnoreMacSoundRow: View {
+    @Environment(\.l10n) private var l10n
+    @ObservedObject var store: SnapshotStore
+    let speakReplies: Bool
+    @Binding var isOn: Bool
+
+    var body: some View {
+        // Shown as on while spoken replies turn it on; the choice is kept.
+        Toggle(isOn: speakReplies ? .constant(true) : $isOn) {
+            Text(l10n.string("voice.ignoreMac", table: .settings))
+            Text(caption)
+        }
+        .disabled(speakReplies)
+    }
+
+    private var caption: String {
+        if speakReplies || isOn, store.snapshot.micEnabled, store.snapshot.echoCancellationMissing {
+            return l10n.string("voice.ignoreMac.missing", table: .settings)
+        }
+        return l10n.string(speakReplies ? "voice.ignoreMac.replies" : "voice.ignoreMac.detail", table: .settings)
+    }
+}
+
 struct MicrophoneRows: View {
     @Environment(\.l10n) private var l10n
     @ObservedObject var store: SnapshotStore

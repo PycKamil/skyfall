@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Ignore sound from this Mac (off by default):** a video or a call playing on the Mac
+  is no longer taken for you. Settings › Voice turns it on. It uses the echo
+  cancellation that spoken replies already had, so it needs the microphone chosen in
+  Sound settings, and does nothing about a TV or other people in the room. Settings
+  says so when it doesn't work with your microphone.
+- **Voice input stays off when you turn it off:** done while the microphone was still
+  starting, Skyfall went on listening. A microphone chosen in that moment is no longer
+  missed either.
+- **Adding in Calculator:** "add seven and four" works with number words too, and an
+  unfinished number on the display is cleared first.
+
 ## 0.3.0 — 2026-12-23
 
 - **"This" is what's under the mouse:** point at a button and say "click this" or

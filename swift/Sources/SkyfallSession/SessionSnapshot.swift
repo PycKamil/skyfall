@@ -15,6 +15,8 @@ public struct SessionSnapshot: Sendable {
     public var awaitsPhrase = false
     /// Latest `inputLevel` value.
     public var inputLevel: Double = 0
+    /// Sound from this Mac should be ignored, but the microphone can't do it.
+    public var echoCancellationMissing = false
     /// Latest partial transcript (live speech).
     public var transcript: String = ""
 
@@ -111,6 +113,8 @@ public struct SessionSnapshot: Sendable {
             awaitsPhrase = awaits
         case let .inputLevel(level):
             inputLevel = level
+        case let .echoCancellationMissing(missing):
+            echoCancellationMissing = missing
         case let .transcriptPartial(text):
             transcript = text
         case .transcriptFinal:
