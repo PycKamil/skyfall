@@ -18,4 +18,22 @@ import SkyfallSession
         #expect(width > 0)
         #expect(width < 900)
     }
+
+    @MainActor
+    @Test("Recovery instructions grow the bar vertically within its width limit")
+    func multilineError() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.requestStarted(id: "a", text: "Click"))
+        snapshot.apply(.error("Permission required"))
+        let short = NSHostingView(rootView: SkyfallBarView(snapshot: snapshot)).fittingSize
+        snapshot.apply(.error("""
+            Skyfall needs Input Monitoring to click or type.
+            Open System Settings and select Privacy & Security.
+            Enable Input Monitoring for Skyfall.
+            Then reopen Skyfall and try again.
+            """))
+        let expanded = NSHostingView(rootView: SkyfallBarView(snapshot: snapshot)).fittingSize
+        #expect(expanded.height > short.height)
+        #expect(expanded.width < 900)
+    }
 }

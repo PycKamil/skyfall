@@ -160,10 +160,10 @@ public struct SkyfallBarView: View {
                                 .frame(width: 240, height: 3)
                         }
                     }
-                    .frame(width: BarMorph.statusWidth, alignment: .leading)
+                    .frame(minWidth: BarMorph.statusWidth, maxWidth: 420, alignment: .leading)
                 }
             }
-            .frame(height: 32)
+            .frame(minHeight: 32)
             .contentShape(Rectangle())
             // The field is only as high as its text; around it, and on what
             // is said while the microphone is off, a click means typing too.
@@ -235,7 +235,10 @@ public struct SkyfallBarView: View {
             Text(statusWords)
                 .font(.callout)
                 .foregroundStyle(snapshot.statusIsError ? Color.red : .primary)
-                .lineLimit(1)
+                // Errors can contain recovery instructions. Keep them readable
+                // even when the microphone disables hit testing and tooltips.
+                .lineLimit(snapshot.statusIsError ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement()
         .accessibilityLabel(statusWords)
