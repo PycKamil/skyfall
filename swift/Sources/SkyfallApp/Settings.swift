@@ -514,14 +514,7 @@ private struct SettingsPane: View {
         Section {
             Toggle("Voice input", isOn: $micEnabled)
             MicrophoneRows(store: store, onChange: onInputDeviceChange)
-            // Shown as on while spoken replies turn it on; the choice is kept.
-            Toggle(isOn: speakReplies ? .constant(true) : $ignoresMacSound) {
-                Text("Ignore sound from this Mac")
-                Text(speakReplies
-                    ? "On while Skyfall speaks its replies."
-                    : "So that a video is not taken for you. Needs the microphone chosen in Sound settings.")
-            }
-            .disabled(speakReplies)
+            IgnoreMacSoundRow(store: store, speakReplies: speakReplies, isOn: $ignoresMacSound)
         }
         ListeningSections(
             activation: $activation, nameAlone: $wakesOnNameAlone, staysAwakeSeconds: $staysAwakeSeconds

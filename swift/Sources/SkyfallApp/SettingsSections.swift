@@ -217,6 +217,30 @@ struct AddAppMenu: View {
 
 // MARK: - Voice
 
+struct IgnoreMacSoundRow: View {
+    @ObservedObject var store: SnapshotStore
+    let speakReplies: Bool
+    @Binding var isOn: Bool
+
+    var body: some View {
+        // Shown as on while spoken replies turn it on; the choice is kept.
+        Toggle(isOn: speakReplies ? .constant(true) : $isOn) {
+            Text("Ignore sound from this Mac")
+            Text(caption)
+        }
+        .disabled(speakReplies)
+    }
+
+    private var caption: String {
+        if speakReplies || isOn, store.snapshot.micEnabled, store.snapshot.echoCancellationMissing {
+            return "Not working with this microphone. Try another one, chosen in Sound settings."
+        }
+        return speakReplies
+            ? "On while Skyfall speaks its replies."
+            : "So that a video is not taken for you. Needs the microphone chosen in Sound settings."
+    }
+}
+
 struct MicrophoneRows: View {
     @ObservedObject var store: SnapshotStore
     let onChange: () -> Void
