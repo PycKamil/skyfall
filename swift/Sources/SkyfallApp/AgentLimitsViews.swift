@@ -1,3 +1,4 @@
+import SkyfallL10n
 import SkyfallSession
 import SwiftUI
 
@@ -7,21 +8,28 @@ import SwiftUI
 
 extension AgentLimits {
     /// In a few words, for the list.
-    func summary(at now: Date = Date()) -> String {
-        guard !isEmpty else { return "No limits of its own" }
+    func summary(at now: Date = Date(), l10n: L10n = .english) -> String {
+        guard !isEmpty else { return l10n.string("limits.none", table: .settings) }
         var parts: [String] = []
         if let until {
-            let time = Calendar.current.isDate(until, inSameDayAs: now)
-                ? until.formatted(date: .omitted, time: .shortened) : until.formatted(date: .abbreviated, time: .shortened)
-            parts.append(hasEnded(at: now) ? "Ended \(time)" : "Until \(time)")
+            let today = Calendar.current.isDate(until, inSameDayAs: now)
+            let time = until.formatted(Date.FormatStyle(
+                date: today ? .omitted : .abbreviated, time: .shortened, locale: l10n.locale
+            ))
+            parts.append(l10n.format(hasEnded(at: now) ? "limits.ended" : "limits.until", table: .settings, time))
         }
-        if readsOnly { parts.append("Reads only") }
-        if apps != nil { parts.append(appNames.isEmpty ? "No apps" : appNames.joined(separator: ", ")) }
-        return parts.joined(separator: " \u{00B7} ")
+        if readsOnly { parts.append(l10n.string("limits.readsOnly", table: .settings)) }
+        if apps != nil {
+            let names = appNames
+            parts.append(names.isEmpty ? l10n.string("limits.noApps", table: .settings)
+                : names.joined(separator: l10n.string("limits.listSeparator", table: .settings)))
+        }
+        return parts.joined(separator: l10n.string("separator", table: .settings))
     }
 }
 
 struct AgentLimitsSection: View {
+    @Environment(\.l10n) private var l10n
     @Binding var agents: AgentSettings
     /// Agents that are there now, by the name they are shown with.
     let connected: [String]
@@ -39,21 +47,21 @@ struct AgentLimitsSection: View {
             Section {
                 ForEach(names, id: \.self) { name in
                     LabeledContent {
-                        Button("Limits\u{2026}") { edited = Edited(id: name) }
+                        Button(l10n.string("limits.edit", table: .settings)) { edited = Edited(id: name) }
                             .controlSize(.small)
-                            .accessibilityLabel("Limits of \(name)")
+                            .accessibilityLabel(l10n.format("limits.label", table: .settings, name))
                     } label: {
                         Text(name).lineLimit(1)
                         TimelineView(.everyMinute) { context in
-                            Text(agents.limits(for: name).summary(at: context.date)).lineLimit(2)
+                            Text(agents.limits(for: name).summary(at: context.date, l10n: l10n)).lineLimit(2)
                         }
                     }
                 }
             } header: {
-                Text("Limits for each agent")
+                Text(l10n.string("limits.title", table: .settings))
             } footer: {
                 SettingsFootnote(
-                    "Limits go by the name an agent gives itself, so all its sessions share them. An agent that uses another name does not have them.",
+                    l10n.string("limits.detail", table: .settings),
                     symbol: "person.badge.shield.checkmark"
                 )
             }
@@ -61,76 +69,88 @@ struct AgentLimitsSection: View {
                 AgentLimitsSheet(name: agent.id, limits: Binding(
                     get: { agents.limits(for: agent.id) }, set: { agents.setLimits($0, for: agent.id) }
                 ))
+                .skyfallLocalization(l10n)
             }
         }
     }
 }
 
 struct AgentLimitsSheet: View {
+    @Environment(\.l10n) private var l10n
     let name: String
     @Binding var limits: AgentLimits
     @Environment(\.dismiss) private var dismiss
 
-    private static let hours: [(title: String, count: Double)] = [
-        ("In 1 hour", 1), ("In 8 hours", 8), ("In 1 day", 24), ("In 7 days", 168),
-    ]
+    private var hours: [(title: String, count: Double)] {
+        [
+            (l10n.string("limits.hour", table: .settings), 1),
+            (l10n.string("limits.hours", table: .settings), 8),
+            (l10n.string("limits.day", table: .settings), 24),
+            (l10n.string("limits.days", table: .settings), 168),
+        ]
+    }
+
+    private var endTime: String {
+        limits.until?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: l10n.locale))
+            ?? l10n.string("limits.never", table: .settings)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
                 Section {
                     Toggle(isOn: $limits.readsOnly) {
-                        Text("Read only")
-                        Text("It can look at windows, but not click, type or open anything.")
+                        Text(l10n.string("limits.readOnly", table: .settings))
+                        Text(l10n.string("limits.readOnly.detail", table: .settings))
                     }
                     LabeledContent {
-                        Menu(limits.until?.formatted(date: .abbreviated, time: .shortened) ?? "Never") {
-                            Button("Never") { limits.until = nil }
+                        Menu(endTime) {
+                            Button(l10n.string("limits.never", table: .settings)) { limits.until = nil }
                             Divider()
-                            ForEach(Self.hours, id: \.count) { choice in
+                            ForEach(hours, id: \.count) { choice in
                                 Button(choice.title) { limits.until = Date().addingTimeInterval(choice.count * 3600) }
                             }
                         }
                         .fixedSize()
-                        .accessibilityLabel("Access ends")
+                        .accessibilityLabel(l10n.string("limits.end", table: .settings))
                     } label: {
-                        Text("Access ends")
-                        Text("After that it can do nothing until you change this.")
+                        Text(l10n.string("limits.end", table: .settings))
+                        Text(l10n.string("limits.end.detail", table: .settings))
                     }
                 } header: {
-                    Text("Limits for \(name)")
+                    Text(l10n.format("limits.for", table: .settings, name))
                 }
                 Section {
-                    Picker("Apps", selection: Binding(
+                    Picker(l10n.string("limits.apps", table: .settings), selection: Binding(
                         get: { limits.apps != nil }, set: { limits.apps = $0 ? limits.apps ?? [:] : nil }
                     )) {
-                        Text("All apps").tag(false)
-                        Text("Only these").tag(true)
+                        Text(l10n.string("limits.all", table: .settings)).tag(false)
+                        Text(l10n.string("limits.only", table: .settings)).tag(true)
                     }
                     if let apps = limits.apps {
                         ForEach(apps.sorted { $0.value < $1.value }, id: \.key) { bundleId, app in
                             LabeledContent(app) {
-                                Button("Remove") { limits.apps?[bundleId] = nil }
+                                Button(l10n.string("remove", table: .settings)) { limits.apps?[bundleId] = nil }
                                     .controlSize(.small)
-                                    .accessibilityLabel("Remove \(app)")
+                                    .accessibilityLabel(l10n.format("remove.label", table: .settings, app))
                             }
                         }
-                        AddAppMenu(chosen: apps, prompt: "Add") { limits.apps?[$0] = $1 }
+                        AddAppMenu(chosen: apps, prompt: l10n.string("limits.add", table: .settings)) { limits.apps?[$0] = $1 }
                     }
                 } footer: {
                     SettingsFootnote(
                         limits.apps?.isEmpty == true
-                            ? "Without an app on the list it can use none."
-                            : "The list approves nothing: questions come as before. Web addresses open only if your browser is allowed.",
+                            ? l10n.string("limits.empty", table: .settings)
+                            : l10n.string("limits.note", table: .settings),
                         symbol: "macwindow"
                     )
                 }
             }
             .formStyle(.grouped)
             HStack {
-                Button("Remove Limits") { limits = AgentLimits() }.disabled(limits.isEmpty)
+                Button(l10n.string("limits.remove", table: .settings)) { limits = AgentLimits() }.disabled(limits.isEmpty)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(l10n.string("limits.done", table: .settings)) { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding()
         }
