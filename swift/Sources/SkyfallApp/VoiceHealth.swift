@@ -80,10 +80,10 @@ final class VoiceHealth {
     /// Adjust the status line after `event` was applied to `snapshot`.
     func process(
         _ event: SessionEvent, snapshot: inout SessionSnapshot, modelsRoot: URL,
-        engine: VoiceEngineKind = .parakeet, now: Date = Date()
+        engine: VoiceEngineKind = .parakeet, holdToTalk: Bool = false, now: Date = Date()
     ) {
         switch event {
-        case .error where snapshot.isVoiceMissingError:
+        case .error where snapshot.isVoiceMissingError, .voiceFailed where snapshot.isVoiceMissingError:
             // The session's own error for a missing stack is terse; replace
             // it with what is missing and where to get it.
             let missing = Self.missingVoiceParts(modelsRoot: modelsRoot, engine: engine, l10n: l10n)
@@ -94,8 +94,17 @@ final class VoiceHealth {
             snapshot.statusText = Self.missingMessage(missing, l10n: l10n)
             snapshot.statusIsError = true
             snapshot.isVoiceMissingError = true
+        case .requestStarted:
+            // It took the warning down: say it again if there is still no sound.
+            shownWarning = nil
+            silentSince = nil
         case let .inputLevel(level):
-            trackSilence(level: level, snapshot: &snapshot, now: now)
+            // While the talk key is up the session reports no level at all.
+            if holdToTalk, !snapshot.holdingToTalk {
+                silentSince = nil
+            } else {
+                trackSilence(level: level, snapshot: &snapshot, now: now)
+            }
         case let .state(state):
             if state == .micMuted {
                 clearWarning(&snapshot)
@@ -120,11 +129,15 @@ final class VoiceHealth {
         let since = silentSince ?? now
         silentSince = since
         guard shownWarning == nil, now.timeIntervalSince(since) >= silenceWindow else { return }
-        // Never cover another error (a missing model, a failed request).
-        if snapshot.statusIsError { return }
+        // Never cover another error (a missing model, a failed request), unless
+        // it is of a request whose card has gone.
+        let isOver = snapshot.response == .failed && !snapshot.errorIsAboutVoice && !snapshot.isActive(now: now)
+        if snapshot.statusIsError, !isOver { return }
         let warning = Self.silenceMessage(l10n: l10n)
         snapshot.statusText = warning
         snapshot.statusIsError = true
+        snapshot.errorIsAboutVoice = true
+        snapshot.noticesHidden = false
         shownWarning = warning
     }
 
