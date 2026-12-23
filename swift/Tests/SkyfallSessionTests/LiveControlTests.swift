@@ -1208,6 +1208,29 @@ final class LiveHarness: @unchecked Sendable {
         #expect(performed.filter { $0 == .key }.count == keys.count)
     }
 
+    @Test("Adding by voice clears an unfinished number first, and does not stop itself")
+    func addingClearsTheDisplay() async throws {
+        var text = try String(contentsOf: calculatorTree().0, encoding: .utf8)
+        for (symbol, name) in ["AC": "Clear", "+": "Add", "=": "Equals"] {
+            text = text.replacingOccurrences(of: "AXButton|\(symbol)|", with: "AXButton|\(name)|")
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("calculator-\(UUID().uuidString).txt")
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let harness = LiveHarness(tree: url, elements: try parseTreeFile(url), appName: "Calculator")
+        harness.enableLive()
+        harness.driver.submitRequest("Add seven and four.")
+        try await harness.collector.waitUntil(timeout: 20) { $0.lastResponse() != nil }
+        #expect(harness.collector.all.lastResponse() == .completed)
+        let performed = harness.collector.all.compactMap { event -> ActionKind? in
+            if case .performing(let action) = event { action.kind } else { nil }
+        }
+        #expect(performed == [.click, .key, .key, .key, .key])
+        let keys = harness.poster.events.filter { $0.hasPrefix("keyDown ") }
+        // Esc would stop the request.
+        #expect(keys == ["keyDown 7", "keyDown +", "keyDown 4", "keyDown ="])
+    }
+
     @Test("A screen-dependent request keeps going after the first live step")
     func screenFollowUpRunsNextStep() async throws {
         let model = FakeModel()

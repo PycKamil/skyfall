@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Adding in Calculator:** "add seven and four" works with number words too, and an
+  unfinished number on the display is cleared first.
+
 ## 0.3.0 — 2026-12-23
 
 - **"This" is what's under the mouse:** point at a button and say "click this" or
