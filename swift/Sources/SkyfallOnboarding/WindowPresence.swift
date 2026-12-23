@@ -1,4 +1,5 @@
 import AppKit
+import SkyfallL10n
 
 // ---------------------------------------------------------------------------
 // WindowPresence — Skyfall is a menu-bar agent (LSUIElement, `.accessory`):
@@ -18,7 +19,7 @@ public enum WindowPresence {
     private static var observers: [ObjectIdentifier: NSObjectProtocol] = [:]
 
     /// Track `window`: the app is a regular app until it closes.
-    public static func track(_ window: NSWindow) {
+    public static func track(_ window: NSWindow, l10n: L10n = .english) {
         let id = ObjectIdentifier(window)
         if open.insert(id).inserted {
             observers[id] = NotificationCenter.default.addObserver(
@@ -27,7 +28,7 @@ public enum WindowPresence {
                 MainActor.assumeIsolated { untrack(id) }
             }
         }
-        installMainMenuIfNeeded()
+        installMainMenuIfNeeded(l10n: l10n)
         if NSApp.activationPolicy() != .regular {
             NSApp.setActivationPolicy(.regular)
         }
@@ -46,34 +47,64 @@ public enum WindowPresence {
 
     /// A minimal main menu, shown only while the app is regular: ⌘Q, ⌘H,
     /// the standard Edit shortcuts for text fields, and ⌘W / ⌘M.
-    private static func installMainMenuIfNeeded() {
+    private static func installMainMenuIfNeeded(l10n: L10n = .english) {
         guard NSApp.mainMenu == nil else { return }
         let main = NSMenu()
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Hide Skyfall", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(
+            withTitle: l10n.string("menu.hide", table: .onboarding),
+            action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"
+        )
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit Skyfall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(
+            withTitle: l10n.string("menu.quit", table: .onboarding),
+            action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
+        )
         appItem.submenu = appMenu
         main.addItem(appItem)
 
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        let edit = NSMenu(title: l10n.string("menu.edit", table: .onboarding))
+        edit.addItem(
+            withTitle: l10n.string("menu.undo", table: .onboarding),
+            action: Selector(("undo:")), keyEquivalent: "z"
+        )
+        edit.addItem(
+            withTitle: l10n.string("menu.redo", table: .onboarding),
+            action: Selector(("redo:")), keyEquivalent: "Z"
+        )
         edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(
+            withTitle: l10n.string("menu.cut", table: .onboarding),
+            action: #selector(NSText.cut(_:)), keyEquivalent: "x"
+        )
+        edit.addItem(
+            withTitle: l10n.string("menu.copy", table: .onboarding),
+            action: #selector(NSText.copy(_:)), keyEquivalent: "c"
+        )
+        edit.addItem(
+            withTitle: l10n.string("menu.paste", table: .onboarding),
+            action: #selector(NSText.paste(_:)), keyEquivalent: "v"
+        )
+        edit.addItem(
+            withTitle: l10n.string("menu.selectAll", table: .onboarding),
+            action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"
+        )
         editItem.submenu = edit
         main.addItem(editItem)
 
         let windowItem = NSMenuItem()
-        let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let windowMenu = NSMenu(title: l10n.string("menu.window", table: .onboarding))
+        windowMenu.addItem(
+            withTitle: l10n.string("menu.minimize", table: .onboarding),
+            action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"
+        )
+        windowMenu.addItem(
+            withTitle: l10n.string("menu.close", table: .onboarding),
+            action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"
+        )
         windowItem.submenu = windowMenu
         main.addItem(windowItem)
         NSApp.windowsMenu = windowMenu

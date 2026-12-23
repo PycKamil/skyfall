@@ -103,7 +103,7 @@ import Testing
     @Test("After a pause the plan goes on from what the user did")
     func plansOnFromTheUsersStep() async throws {
         let (harness, _) = try harness(payload: "Fresh milk")
-        harness.driver.clickedControlProvider = { _ in "New Note" }
+        harness.driver.clickedControlProvider = { _ in ("New Note", 4242) }
         let seen = Mutex<[String]>([])
         harness.driver.screenFollowUpProvider = { _, history in
             seen.withLock { $0 = history }

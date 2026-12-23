@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import SkyfallCore
@@ -286,6 +287,34 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(try await setup.lines.answer(1).text.contains("In front now: Skyfall Fixture"))
     }
 
+    @Test(
+        "An agent hears that the person clicked something, and what only when it was its own step",
+        arguments: [("Saved Logins", 4242), ("Search", 4242), ("Search", 77)]
+    )
+    func personsClick(on label: String, pid: Int32) async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        setup.harness.enableLive()
+        let driver = setup.harness.driver
+        let id = try await setup.id("Search")
+        driver.clickedControlProvider = { _ in (label, pid) }
+        // Paused before its step, and the person clicks meanwhile.
+        driver.holdForTyping(true)
+        setup.relay.receive(call(1, "click", "{\"id\":\"\(id)\"}"))
+        try await setup.wait { if case .livePaused(.some) = $0 { true } else { false } }
+        driver.holdForTyping(false)
+        setup.harness.tap.firePhysical(type: .leftMouseDown)
+        driver.waitForUserSteps()
+        driver.resumeLiveRequest()
+        let answer = try await setup.lines.answer(1)
+        #expect(!answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("Done: click Search"), "\(answer.text)")
+        #expect(!answer.text.contains("Saved Logins"), "\(answer.text)")
+        #expect(answer.text.contains("The person clicked something"), "\(answer.text)")
+        // A step they did themselves is not done again. A control of the same
+        // name in another app is not that step.
+        #expect(setup.harness.postedAnything() == (label != "Search" || pid != 4242))
+    }
+
     @Test("An agent cannot send with Return; its owner can")
     func returnSends() async throws {
         let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
@@ -382,6 +411,38 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         try await setup.wait(for: Self.isConfirm)
         setup.harness.driver.globalStop()
         #expect(try await setup.lines.answer(3).isError)
+    }
+
+    // Finder always runs, and "Findings" stands for an app that does not.
+    @Test("Looking at an app does not tell whether one outside the list is running", arguments: [
+        ("Finder", "has not given this agent that app"),
+        ("No Such App", "has not given this agent that app"),
+        ("Findings", "is running"),
+        ("find", "is running"),
+    ])
+    func lookOutsideTheList(name: String, expected: String) async throws {
+        let setup = try Setup(Self.limited(AgentLimits(apps: ["com.example.findings": "Findings"])))
+        setup.harness.driver.appIdentifierProvider = {
+            NSRunningApplication(processIdentifier: $0)?.bundleIdentifier
+        }
+        setup.relay.receive(call(1, "look", "{\"app\":\"\(name)\"}"))
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError && answer.text.contains(expected), "\(answer.text)")
+        #expect(!answer.text.contains("Finder"), "\(answer.text)")
+    }
+
+    @Test("An agent can look at a running app on its list, and without a list hears what is not running")
+    func lookOnTheList() async throws {
+        let listed = try Setup(Self.limited(AgentLimits(apps: ["com.apple.finder": "Finder"])))
+        listed.harness.driver.appIdentifierProvider = {
+            NSRunningApplication(processIdentifier: $0)?.bundleIdentifier
+        }
+        listed.relay.receive(call(1, "look", "{\"app\":\"finder\"}"))
+        let answer = try await listed.lines.answer(1)
+        #expect(!answer.isError, "\(answer.text)")
+        let free = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        free.relay.receive(call(1, "look", "{\"app\":\"No Such App\"}"))
+        #expect(try await free.lines.answer(1).text.contains("is running"))
     }
 
     @Test("An agent hears which app covers a control only when that app is on its list", arguments: [true, false])
