@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import SkyfallL10n
 
 /// The shortcut that opens the text field from any app. While it is set, no
 /// other app gets that key, so it can be changed or turned off.
@@ -14,12 +15,14 @@ enum TypeShortcut: String, CaseIterable {
 
     func save(in defaults: UserDefaults = .standard) { defaults.set(rawValue, forKey: Self.defaultsKey) }
 
-    var title: String {
+    var title: String { title(l10n: .english) }
+
+    func title(l10n: L10n) -> String {
         switch self {
-        case .controlSpace: "⌃Space"
-        case .controlShiftSpace: "⌃⇧Space"
-        case .commandShiftSpace: "⇧⌘Space"
-        case .off: "Off"
+        case .controlSpace: l10n.string("shortcuts.control", table: .settings)
+        case .controlShiftSpace: l10n.string("shortcuts.controlShift", table: .settings)
+        case .commandShiftSpace: l10n.string("shortcuts.commandShift", table: .settings)
+        case .off: l10n.string("off", table: .settings)
         }
     }
 
@@ -32,7 +35,7 @@ enum TypeShortcut: String, CaseIterable {
         }
     }
 
-    @MainActor func hotKey(_ pressed: @escaping () -> Void) -> GlobalHotKey? {
+    @MainActor func hotKey(l10n: L10n = .english, _ pressed: @escaping () -> Void) -> GlobalHotKey? {
         let modifiers: Int
         switch self {
         case .controlSpace: modifiers = controlKey
@@ -40,7 +43,7 @@ enum TypeShortcut: String, CaseIterable {
         case .commandShiftSpace: modifiers = cmdKey | shiftKey
         case .off: return nil
         }
-        return GlobalHotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(modifiers), pressed: pressed)
+        return GlobalHotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(modifiers), l10n: l10n, pressed: pressed)
     }
 }
 
@@ -58,7 +61,7 @@ final class GlobalHotKey {
     nonisolated(unsafe) private var handler: EventHandlerRef?
 
     /// nil when the system refuses the shortcut.
-    init?(keyCode: UInt32, modifiers: UInt32, pressed: @escaping () -> Void) {
+    init?(keyCode: UInt32, modifiers: UInt32, l10n: L10n = .english, pressed: @escaping () -> Void) {
         Self.lastId += 1
         id = EventHotKeyID(signature: Self.signature, id: Self.lastId)
         self.pressed = pressed
@@ -87,7 +90,7 @@ final class GlobalHotKey {
         guard installed == noErr,
             RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &hotKey) == noErr
         else {
-            NSLog("Skyfall: the shortcut for typing a request is not available")
+            NSLog("%@", l10n.string("shortcuts.unavailable", table: .settings))
             return nil
         }
     }

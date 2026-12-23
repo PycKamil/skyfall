@@ -15,6 +15,8 @@ public struct SessionSnapshot: Sendable {
     public var awaitsPhrase = false
     /// Latest `inputLevel` value.
     public var inputLevel: Double = 0
+    /// Sound from this Mac should be ignored, but the microphone can't do it.
+    public var echoCancellationMissing = false
     /// Latest partial transcript (live speech).
     public var transcript: String = ""
 
@@ -25,7 +27,17 @@ public struct SessionSnapshot: Sendable {
     public var requestedBy: String?
     public var steps: [Step] = []
     public var progress: Double?
-    public var statusText: String?
+    /// Raw session text. A replacement also replaces the meaning of this line.
+    public var statusText: String? {
+        didSet {
+            isActionDone = false
+            isVoiceMissingError = false
+        }
+    }
+    /// The action finished, before responseDone. A question can also complete a response.
+    public var isActionDone: Bool = false
+    /// A missing voice stack, including the app's more detailed warning.
+    public var isVoiceMissingError: Bool = false
     /// True when `statusText` is an error message (red).
     public var statusIsError: Bool = false
     public var target: TargetInfo?
@@ -112,6 +124,8 @@ public struct SessionSnapshot: Sendable {
             awaitsPhrase = awaits
         case let .inputLevel(level):
             inputLevel = level
+        case let .echoCancellationMissing(missing):
+            echoCancellationMissing = missing
         case let .transcriptPartial(text):
             transcript = text
         case .transcriptFinal:
@@ -148,6 +162,7 @@ public struct SessionSnapshot: Sendable {
         case let .statusText(text):
             statusText = text
             statusIsError = false
+            isActionDone = text == "Done"
         case let .target(target):
             self.target = target
         case let .proposedAction(action):
@@ -171,6 +186,7 @@ public struct SessionSnapshot: Sendable {
             confirmDetails = details
         case let .responseDone(status):
             response = status
+            if status != .completed { isActionDone = false }
             partialAnswer = nil
             responseDoneAt = Date()
             confirming = false
@@ -182,6 +198,10 @@ public struct SessionSnapshot: Sendable {
         case let .error(message):
             statusText = message
             statusIsError = true
+            // Classify the driver's raw error here, before VoiceHealth replaces
+            // the line. A different failure must survive model installation.
+            isVoiceMissingError = message == "voice stack unavailable"
+                || message == "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
         case let .actingPolicy(policy):
             self.policy = policy
         case let .permissionRequest(app):

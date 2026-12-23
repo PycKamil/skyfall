@@ -45,6 +45,10 @@ import SkyfallSession
 
         snapshot.apply(.state(.listening))
         snapshot.apply(.inputLevel(0.5))
+        snapshot.apply(.echoCancellationMissing(true))
+        #expect(snapshot.echoCancellationMissing)
+        snapshot.apply(.echoCancellationMissing(false))
+        #expect(!snapshot.echoCancellationMissing)
         snapshot.apply(.transcriptPartial("open the"))
         snapshot.apply(.transcriptPartial("open the weather"))
         #expect(snapshot.transcript == "open the weather")
