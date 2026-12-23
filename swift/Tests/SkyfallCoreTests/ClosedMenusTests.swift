@@ -194,9 +194,46 @@ import Testing
 
     @Test("A move done with the app's own control is done", arguments: [
         ("maximize the window", "click Maximize"), ("center this window", "click Center Window"),
+        ("maximize the window", "click Zoom"), ("put the window in the middle", "click Center Window"),
+        ("put the window on the left half", "click Move Window to Left Side of Screen"),
+        ("snap the window to the right", "click Tile Window to Right of Screen"),
     ])
     func ownControlEnds(goal: String, step: String) throws {
         let end = try next(goal, [step], menus: [])
+        guard case .complete = end else { Issue.record("\(end)"); return }
+    }
+
+    @Test("A click for an earlier part is not the move", arguments: [
+        ("click left and then move the window to the left", "click Left", "Left"),
+        ("center the text and then center the window", "click Center", "Center"),
+        ("go back and then put the window back", "click Back", "Return to Previous Size"),
+        ("select the left column and then move the window to the left", "click Left Column", "Left"),
+    ])
+    func earlierClickIsNoMove(goal: String, step: String, expected: String) throws {
+        let move = try next(goal, [step], menus: windowMenus)
+        guard case .click(let element) = move else { Issue.record("\(move)"); return }
+        #expect(element.label == expected)
+        #expect(element.menu?.first == "Window")
+        let end = try next(goal, [step, "click \(expected)"], menus: windowMenus)
+        guard case .complete = end else { Issue.record("\(end)"); return }
+    }
+
+    @Test("The next app's own button of the same name is clicked too, once")
+    func ownButtonInTwoApps() throws {
+        let goal = "open Safari and maximize the window and then open Calculator and maximize the window"
+        let button = Element(
+            id: "A", role: "AXButton", label: "Maximize", x: 0, y: 0, width: 9, height: 9, enabled: true
+        )
+        let model = SilentModel()
+        model.pick = "Maximize"
+        func next(_ done: [String]) throws -> NextStep {
+            try planNextStep(goal: goal, done: done, elements: [button], appName: "Calculator", model: model).step
+        }
+        let two = ["open Safari", "click Maximize", "open Calculator"]
+        let again = try next(two)
+        guard case .click(let element) = again else { Issue.record("\(again)"); return }
+        #expect(element.label == "Maximize")
+        let end = try next(two + ["click Maximize"])
         guard case .complete = end else { Issue.record("\(end)"); return }
     }
 
