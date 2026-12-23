@@ -43,8 +43,28 @@ SKYFALL_REAL_MODEL=1 swift test   # + the three real-model tests
 See the repository layout in the README. The short version: `SkyfallCore` is
 the cascade and the model boundary, `SkyfallLiteRT` the dlopen bindings,
 `SkyfallVoice` the speech stack, `SkyfallSession` the event contract between
-drivers and UI, `SkyfallOnboarding` the download and first-run flow,
+drivers and UI, `SkyfallL10n` the shared UI string tables and language
+negotiation, `SkyfallOnboarding` the download and first-run flow,
 `SkyfallApp` the menu-bar app, `skyfall` the CLI.
+
+## Adding a UI localization
+
+No Swift code or build-script changes are required to add another UI language:
+
+1. Copy `swift/Sources/SkyfallL10n/Resources/en.lproj/` to `<lang>.lproj/`
+   (using a BCP-47 identifier such as `ja`, `ko`, `zh-Hant`, `fr`) and
+   translate the five `.strings` tables (`Common`, `App`, `Settings`,
+   `Onboarding`, `Session`).
+2. Copy `config/Localization/en.lproj/InfoPlist.strings` to
+   `config/Localization/<lang>.lproj/InfoPlist.strings` and translate the
+   usage descriptions.
+3. Run `swift test --no-parallel --filter "SkyfallAppTests|SkyfallOnboardingTests"`.
+   `LocalizationTests` automatically discovers every bundled `.lproj`, checks
+   key parity, duplicate keys, empty values, format specifiers, and verifies
+   all 9 Settings toolbar tabs fit within the window width.
+   `scripts/build_app.sh` automatically populates `CFBundleLocalizations` from
+   the shipped `.lproj` folders, and Settings › General picks up the new
+   language automatically.
 
 ## Releasing
 
