@@ -264,8 +264,8 @@ open Notes" becomes "open Notes" (`Corrections.swift`).
 
 The decide prompt addresses 51 elements. On larger screens
 `screenCandidates` ranks what it shows by label match (stems and common
-synonyms) and keeps text fields in reach; when the click route finds nothing
-there, the remaining elements are scored in up to three further batches, with
+synonyms) and keeps text fields in reach; when the click route or a later step
+finds nothing there, the remaining elements are scored in up to three further batches, with
 a stricter threshold.
 
 Repeated requests in one conversation reuse work: the live AX walk is cached

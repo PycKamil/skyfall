@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Later steps see all of a large screen:** when nothing among the 51 best matches
+  fits, the rest is looked through as well, as the first step already did.
 - **The bar keeps out of the way:** it folds to its small icon while nothing goes on,
   also with the microphone on or all apps allowed, and opens when you speak or type.
   Settings › General hides the icon too, or keeps the whole bar open as before.
