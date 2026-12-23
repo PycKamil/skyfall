@@ -231,6 +231,13 @@ final class LiveHarness: @unchecked Sendable {
     func postedAnything() -> Bool { !poster.events.isEmpty }
 }
 
+private final class OpenedAddresses: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String] = []
+    var all: [String] { lock.withLock { stored } }
+    func add(_ address: String) { lock.withLock { stored.append(address) } }
+}
+
 @Suite struct LiveControlTests {
     private var repoRoot: URL { SkyfallCore.repoRoot() }
 
@@ -1353,6 +1360,30 @@ final class LiveHarness: @unchecked Sendable {
         try await harness.collector.waitUntil(timeout: 20) { $0.lastResponse() != nil }
         #expect(harness.collector.all.lastResponse() == .completed)
         #expect(opened.current.name == "Safari,Mail")
+    }
+
+    @Test("An address goes to the browser the request named", arguments: [
+        ("open example.com in safari", "com.apple.Safari"), ("open example.com", nil),
+    ])
+    func addressInNamedBrowser(request: String, bundleId: String?) async throws {
+        let (url, elements) = try finderTree()
+        let harness = LiveHarness(tree: url, elements: elements, appName: "Finder")
+        harness.enableLive()
+        harness.driver.liveAppOpener = { app in
+            harness.front.set(pid: 7001, name: app.name)
+            harness.probe.ack()
+            return LiveOpenedApp(ok: true, pid: 7001, message: "opened")
+        }
+        let opened = OpenedAddresses()
+        harness.driver.liveURLOpener = { address, browser in
+            opened.add("\(address.absoluteString) \(browser?.bundleId ?? "default")")
+            harness.probe.ack()
+            return true
+        }
+        harness.driver.submitRequest(request)
+        try await harness.collector.waitUntil(timeout: 20) { $0.lastResponse() != nil }
+        #expect(harness.collector.all.lastResponse() == .completed)
+        #expect(opened.all == ["https://example.com \(bundleId ?? "default")"])
     }
 
     @Test("Hardware confirmation gate rejects tagged and non-HID events")
