@@ -415,8 +415,14 @@ extension RealSession {
     private func readable(_ name: String?, front: TargetInfo, limits: AgentLimits) throws -> TargetInfo {
         var target = front, isAskedFor = false
         if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty {
-            guard let app = Self.runningApp(named: name) else {
-                throw Refusal("No app called \u{201C}\(name.prefix(60))\u{201D} is running.")
+            // Only among the apps the agent may use, so that the answer is the
+            // same whether or not another one is running.
+            let permitted = { [self] (app: NSRunningApplication) in
+                limits.permits(bundleId: bundleIdentifier(pid: app.processIdentifier))
+            }
+            guard let app = Self.runningApp(named: name, where: permitted) else {
+                throw Refusal(limits.lists(name)
+                    ? "No app called \u{201C}\(name.prefix(60))\u{201D} is running." : limits.appRefusal)
             }
             isAskedFor = true
             target = TargetInfo(
@@ -482,9 +488,11 @@ extension RealSession {
         ))
     }
 
-    private static func runningApp(named name: String) -> NSRunningApplication? {
+    private static func runningApp(
+        named name: String, where isIncluded: (NSRunningApplication) -> Bool = { _ in true }
+    ) -> NSRunningApplication? {
         let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
-        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && isIncluded($0) }
         return apps.first { $0.localizedName?.lowercased() == wanted }
             ?? apps.first { $0.localizedName?.lowercased().hasPrefix(wanted) == true }
     }
