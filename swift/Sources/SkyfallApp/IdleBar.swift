@@ -1,4 +1,5 @@
 import Foundation
+import SkyfallL10n
 
 /// What is left of the bar while nothing goes on.
 enum IdleBar: String, CaseIterable {
@@ -17,19 +18,7 @@ enum IdleBar: String, CaseIterable {
 
     func save(in defaults: UserDefaults = .standard) { defaults.set(rawValue, forKey: Self.defaultsKey) }
 
-    var title: String {
-        switch self {
-        case .icon: "Small icon"
-        case .hidden: "Hidden"
-        case .open: "Whole bar"
-        }
-    }
+    func title(l10n: L10n) -> String { l10n.string("idleBar." + rawValue, table: .settings) }
 
-    var detail: String {
-        switch self {
-        case .icon: "The bar opens when you speak or type."
-        case .hidden: "The bar appears when you speak or type."
-        case .open: "Open while Skyfall listens or may use all apps."
-        }
-    }
+    func detail(l10n: L10n) -> String { l10n.string("idleBar." + rawValue + ".detail", table: .settings) }
 }

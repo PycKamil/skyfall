@@ -20,6 +20,19 @@ import Testing
         #expect(snapshot.statusIsError)
     }
 
+    @Test("Voice that did not start for want of models says which, and that opens the bar")
+    func missingModelsOpenTheBar() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("none-\(UUID().uuidString)")
+        let failed = SessionEvent.voiceFailed("voice stack unavailable")
+        var snapshot = SessionSnapshot()
+        snapshot.apply(failed)
+        VoiceHealth().process(failed, snapshot: &snapshot, modelsRoot: root)
+        #expect(snapshot.statusText?.contains("not installed") == true)
+        #expect(snapshot.isAttending(wakes: true))
+        VoiceHealth.clearMissing(&snapshot)
+        #expect(!snapshot.isAttending(wakes: true))
+    }
+
     @Test("A dead microphone is reported after a failed request, once its card has gone")
     func silenceAfterAFailedRequest() {
         let root = FileManager.default.temporaryDirectory

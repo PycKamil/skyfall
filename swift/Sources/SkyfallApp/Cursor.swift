@@ -1,5 +1,6 @@
 import AppKit
 import SkyfallCore
+import SkyfallL10n
 import SkyfallSession
 import SwiftUI
 
@@ -13,19 +14,23 @@ import SwiftUI
 enum CursorStyle: String, CaseIterable {
     case tag, ring, glow
 
-    var title: String {
+    var title: String { title(l10n: .english) }
+
+    func title(l10n: L10n) -> String {
         switch self {
-        case .tag: return "Tag"
-        case .ring: return "Ring"
-        case .glow: return "Glow"
+        case .tag: return l10n.string("cursor.tag", table: .settings)
+        case .ring: return l10n.string("cursor.ring", table: .settings)
+        case .glow: return l10n.string("cursor.glow", table: .settings)
         }
     }
 
-    var detail: String {
+    var detail: String { detail(l10n: .english) }
+
+    func detail(l10n: L10n) -> String {
         switch self {
-        case .tag: return "Says what it’s doing"
-        case .ring: return "Circles the target"
-        case .glow: return "A soft highlight"
+        case .tag: return l10n.string("cursor.tag.detail", table: .settings)
+        case .ring: return l10n.string("cursor.ring.detail", table: .settings)
+        case .glow: return l10n.string("cursor.glow.detail", table: .settings)
         }
     }
 }
@@ -33,8 +38,18 @@ enum CursorStyle: String, CaseIterable {
 enum CursorTint: String, CaseIterable {
     case accent, blue, purple, pink, orange, green, graphite
 
-    var title: String {
-        self == .accent ? "System accent" : rawValue.capitalized
+    var title: String { title(l10n: .english) }
+
+    func title(l10n: L10n) -> String {
+        switch self {
+        case .accent: l10n.string("cursor.accent", table: .settings)
+        case .blue: l10n.string("cursor.blue", table: .settings)
+        case .purple: l10n.string("cursor.purple", table: .settings)
+        case .pink: l10n.string("cursor.pink", table: .settings)
+        case .orange: l10n.string("cursor.orange", table: .settings)
+        case .green: l10n.string("cursor.green", table: .settings)
+        case .graphite: l10n.string("cursor.graphite", table: .settings)
+        }
     }
 
     var nsColor: NSColor {
@@ -131,28 +146,41 @@ struct CursorWords: Equatable {
         self.pointsOut = pointsOut
     }
 
-    init(action: ProposedAction, phase: ActionPhase) {
+    init(action: ProposedAction, phase: ActionPhase, l10n: L10n = .english) {
         let name = [action.label, action.visionTarget].compactMap { $0 }.first { !$0.isEmpty }
-        func words(_ proposed: String, _ performing: String, _ performed: String) -> String {
+        func phaseKey(_ proposed: String, _ performing: String, _ performed: String) -> String {
             switch phase {
-            case .proposed: return proposed
-            case .performing: return performing
-            case .performed: return performed
+            case .proposed: proposed
+            case .performing: performing
+            case .performed: performed
             }
         }
         switch action.kind {
         case .click:
-            tag = words(name.map { "Click \($0)" } ?? "Click", "Clicking", "Clicked")
+            if phase == .proposed, let name {
+                tag = l10n.format("cursor.clickTarget", table: .settings, name)
+            } else {
+                tag = l10n.string(phaseKey("action.click", "cursor.clicking", "cursor.clicked"), table: .settings)
+            }
         case .type:
-            tag = words("Type “\(action.text ?? "")”", "Typing", "Typed")
+            switch phase {
+            case .proposed: tag = l10n.format("cursor.type", table: .settings, action.text ?? "")
+            case .performing: tag = l10n.string("cursor.typing", table: .settings)
+            case .performed: tag = l10n.string("cursor.typed", table: .settings)
+            }
         case .scroll:
-            let way = action.direction?.rawValue ?? ""
-            tag = words("Scroll \(way)", "Scrolling \(way)", "Scrolled \(way)")
+            let way = switch action.direction {
+            case .up: l10n.string("cursor.up", table: .settings)
+            case .down: l10n.string("cursor.down", table: .settings)
+            case nil: ""
+            }
+            let key = phaseKey("cursor.scroll", "cursor.scrolling.direction", "cursor.scrolled")
+            tag = l10n.format(key, table: .settings, way)
             symbol = action.direction == .up ? "arrow.up" : "arrow.down"
         case .drag:
-            tag = words("Draw", "Drawing", "Drawn")
+            tag = l10n.string(phaseKey("action.draw", "cursor.drawing", "cursor.drawn"), table: .settings)
         case .point, .highlight:
-            tag = name ?? "Look here"
+            tag = name ?? l10n.string("cursor.look", table: .settings)
             pointsOut = true
         default:
             tag = name ?? ""
@@ -313,6 +341,7 @@ struct AgentCursorView: View {
 
 /// The Cursor tab.
 struct CursorSections: View {
+    @Environment(\.l10n) private var l10n
     @Binding var look: CursorLook
 
     var body: some View {
@@ -327,21 +356,23 @@ struct CursorSections: View {
             }
             .frame(height: 196)
         }
-        Section("While Skyfall works") {
+        Section(l10n.string("cursor.working", table: .settings)) {
             HStack(spacing: 0) {
-                CursorTile(look: look, words: CursorWords(tag: "Clicking")) {
+                CursorTile(look: look, words: CursorWords(tag: l10n.string("cursor.clicking", table: .settings))) {
                     RoundedRectangle(cornerRadius: 5).fill(.quaternary).frame(width: 54, height: 20)
                 }
                 Divider()
-                CursorTile(look: look, words: CursorWords(tag: "Typing")) {
-                    Text("Finan")
+                CursorTile(look: look, words: CursorWords(tag: l10n.string("cursor.typing", table: .settings))) {
+                    Text(l10n.string("cursor.example", table: .settings))
                         .font(.system(size: 11))
                         .frame(width: 66, height: 18, alignment: .leading)
                         .padding(.leading, 6)
                         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.tertiary))
                 }
                 Divider()
-                CursorTile(look: look, words: CursorWords(tag: "Scrolling", symbol: "arrow.down")) {
+                CursorTile(
+                    look: look, words: CursorWords(tag: l10n.string("cursor.scrolling", table: .settings), symbol: "arrow.down")
+                ) {
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach([46, 34, 42], id: \.self) { width in
                             Capsule().fill(.quaternary).frame(width: width, height: 4)
@@ -349,35 +380,37 @@ struct CursorSections: View {
                     }
                 }
                 Divider()
-                CursorTile(look: look, words: CursorWords(tag: "Look here", pointsOut: true)) { EmptyView() }
+                CursorTile(
+                    look: look, words: CursorWords(tag: l10n.string("cursor.look", table: .settings), pointsOut: true)
+                ) { EmptyView() }
             }
             .frame(height: 72)
             .accessibilityElement()
-            .accessibilityLabel("The cursor while clicking, typing, scrolling and pointing something out")
+            .accessibilityLabel(l10n.string("cursor.examples.label", table: .settings))
         }
         Section {
-            Picker("Color", selection: $look.tint) {
+            Picker(l10n.string("cursor.color", table: .settings), selection: $look.tint) {
                 ForEach(CursorTint.allCases, id: \.self) { tint in
-                    Label { Text(tint.title) } icon: { Image(nsImage: tint.swatch) }
+                    Label { Text(tint.title(l10n: l10n)) } icon: { Image(nsImage: tint.swatch) }
                         .labelStyle(.titleAndIcon)
                         .tag(tint)
                 }
             }
-            LabeledContent("Size") {
+            LabeledContent(l10n.string("cursor.size", table: .settings)) {
                 Slider(value: $look.size, in: CursorLook.sizes, step: 0.25) {
-                    Text("Size")
+                    Text(l10n.string("cursor.size", table: .settings))
                 } minimumValueLabel: {
-                    Text("Small").font(.caption)
+                    Text(l10n.string("cursor.small", table: .settings)).font(.caption)
                 } maximumValueLabel: {
-                    Text("Large").font(.caption)
+                    Text(l10n.string("cursor.large", table: .settings)).font(.caption)
                 }
                 .labelsHidden()
                 .foregroundStyle(.secondary)
                 .frame(width: 240)
             }
             Toggle(isOn: $look.glides) {
-                Text("Glide between targets")
-                Text("Off while Reduce Motion is on in System Settings.")
+                Text(l10n.string("cursor.glide", table: .settings))
+                Text(l10n.string("cursor.glide.detail", table: .settings))
             }
         }
     }
@@ -393,8 +426,8 @@ struct CursorSections: View {
             HStack(spacing: 10) {
                 CursorIcon(look: icon).frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(style.title).fontWeight(selected ? .semibold : .regular)
-                    Text(style.detail).font(.caption).foregroundStyle(.secondary)
+                    Text(style.title(l10n: l10n)).fontWeight(selected ? .semibold : .regular)
+                    Text(style.detail(l10n: l10n)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -405,7 +438,7 @@ struct CursorSections: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(style.title), \(style.detail)")
+        .accessibilityLabel(l10n.format("cursor.style.label", table: .settings, style.title(l10n: l10n), style.detail(l10n: l10n)))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -450,6 +483,7 @@ private struct CursorTile<Scene: View>: View {
 /// A window under the cursor, half in Light and half in Dark: the cursor has
 /// to read on both.
 private struct CursorPreview: View {
+    @Environment(\.l10n) private var l10n
     let look: CursorLook
 
     var body: some View {
@@ -460,14 +494,15 @@ private struct CursorPreview: View {
                     .mask(alignment: .trailing) { Rectangle().frame(width: geo.size.width / 2) }
                 AgentCursorView(
                     look: look, point: CGPoint(x: geo.size.width / 2 - 14, y: 108),
-                    canvas: CGSize(width: 1000, height: 1000), words: CursorWords(tag: "Clicking")
+                    canvas: CGSize(width: 1000, height: 1000),
+                    words: CursorWords(tag: l10n.string("cursor.clicking", table: .settings))
                 )
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
         .accessibilityElement()
-        .accessibilityLabel("Preview of the cursor clicking a button")
+        .accessibilityLabel(l10n.string("cursor.preview", table: .settings))
     }
 
     private func scene(dark: Bool) -> some View {
@@ -483,7 +518,7 @@ private struct CursorPreview: View {
             ForEach([120, 146], id: \.self) { width in
                 Capsule().fill(line).frame(width: width, height: 6).padding(.leading, 14)
             }
-            Text("New Folder")
+            Text(l10n.string("cursor.newFolder", table: .settings))
                 .font(.system(size: 12))
                 .foregroundStyle(dark ? .white : .black)
                 .frame(width: 100, height: 26)
