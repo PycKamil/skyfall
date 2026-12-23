@@ -366,8 +366,9 @@ private func actionSummary(_ action: PlannedAction) -> String {
     case .openURL(let url, _): return "Proposed: open \(url)"
     case .point(_, _, _, let target): return "Proposed: point at \(target)"
     case .highlight(let text, _, _, _, _): return "Proposed: highlight \(text)"
-    case .answer(let text):
-        return "Answer: \(text.split(separator: "\n").first.map(String.init) ?? text)"
+    case .answer:
+        // The card owns the answer. Its first line can be an entire paragraph.
+        return "Answering…"
     case .decline(let reason): return "Declined: \(reason)"
     case .ask(let question): return question
     }

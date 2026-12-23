@@ -157,7 +157,7 @@ public struct SkyfallBarView: View {
                                 .frame(width: 240, height: 3)
                         }
                     }
-                    .frame(minWidth: BarMorph.statusWidth, alignment: .leading)
+                    .frame(width: BarMorph.statusWidth, alignment: .leading)
                 }
             }
             .frame(height: 32)
@@ -234,6 +234,7 @@ public struct SkyfallBarView: View {
         }
         .accessibilityElement()
         .accessibilityLabel(statusWords)
+        .help(statusWords)
     }
 
     private var statusWords: String {
@@ -540,9 +541,13 @@ struct TargetChipView: View {
                         .frame(width: 22, height: 22)
                         .accessibilityHidden(true)
                 }
-                Text(target?.location ?? target?.appName ?? "—")
+                let title = target?.location ?? target?.appName ?? "—"
+                Text(title)
                     .font(.callout.weight(.medium))
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 200, alignment: .leading)
+                    .help(title)
             }
             Button(action: onReveal) {
                 Image(systemName: "arrow.up.forward")
