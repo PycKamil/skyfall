@@ -73,6 +73,11 @@ public func shuffleSeed(_ elements: [ModelElement]) -> UInt64 {
     return hash
 }
 
+/// True when the label names the Trash.
+public func namesTrash(_ label: String) -> Bool {
+    Language.any(\.trash, in: label)
+}
+
 /// Words that make an element high-risk regardless of the request.
 public func isHighRisk(_ element: Element) -> Bool {
     if element.role == "AXDockItem" { return true }
@@ -82,18 +87,17 @@ public func isHighRisk(_ element: Element) -> Bool {
         if element.role == "AXMenuBarItem", isInMenuExtras(x: element.x, on: REFERENCE_DISPLAY) { return true }
         if isInDock(y: element.y, on: REFERENCE_DISPLAY) { return true }
     }
-    let label = element.label
-    if label.lowercased().contains("trash") { return true }
-    for word in IRREVERSIBLE where containsPhrase(haystack: label, needle: word) { return true }
-    return false
+    return namesTrash(element.label) || Language.namesRiskyAct(element.label)
 }
 
-/// True when the request names the element: a shared content word, or an app
-/// alias the request speaks ("switch to my email" -> Mail).
+/// True when the request names the element: a shared content word, the same
+/// risky act in other words (another language's for "Delete"), or an app alias the
+/// request speaks ("switch to my email" -> Mail).
 public func requestNamesElement(task: String, element: Element) -> Bool {
     let taskWords = Set(words(task))
     let labelWords = words(element.label)
     for word in labelWords where word.count >= 3 && taskWords.contains(word) { return true }
+    if Language.nameSameAct(request: task, label: element.label) { return true }
     if let app = AppIndex.shared.resolve(element.label).singleApp {
         let appWords = Set(words(app.name))
         for word in appWords where word.count >= 3 && taskWords.contains(word) { return true }
@@ -123,17 +127,6 @@ public func namesVisibleTarget(_ task: String) -> Bool {
     return false
 }
 
-/// Words on a control that change a default, give a permission or install
-/// something, each with the words of a request that ask for it.
-private let lastingChanges: [(label: Set<String>, asked: Set<String>)] = [
-    (["default"], ["default"]),
-    (
-        ["allow", "grant", "authorize", "authorise", "permit"],
-        ["allow", "grant", "authorize", "authorise", "permit", "accept", "approve", "permission", "access"]
-    ),
-    (["install"], ["install", "reinstall", "update", "upgrade"]),
-]
-
 /// True when a click would change a default, give a permission or install
 /// something and the request does not ask for that. Links are left out: "How
 /// to install Python" only opens a page.
@@ -147,52 +140,31 @@ public func isUnaskedChange(task: String, element: Element) -> Bool {
     }
     let label = words(element.label)
     // Longer labels are titles of rows and cards, not what a button does.
-    guard let first = label.first, label.count <= 6 else { return false }
-    let said = Set(words(task))
+    guard !label.isEmpty, label.count <= 6 else { return false }
     // The macOS dialog for the default browser: Use "Safari" / Keep "Chrome".
-    if first == "use", label.count > 1, !said.contains("use"), !said.contains("default"),
-        AppIndex.shared.named(label.dropFirst().joined(separator: " ")) != nil {
+    if Language.all.compactMap({ $0.safety.useApp.appName(in: label) }).contains(where: { AppIndex.shared.named($0) != nil }),
+        !Language.asksToUseApp(task) {
         return true
     }
     // "Don't Allow" and "Not Now" change nothing.
-    if ["don", "dont", "don't", "don\u{2019}t", "not", "never", "deny"].contains(first) { return false }
-    return lastingChanges.contains { change in
-        !change.label.isDisjoint(with: label) && change.asked.isDisjoint(with: said)
-    }
+    if Language.any(\.refuses, in: element.label) { return false }
+    return Language.makesUnaskedChange(label: element.label, request: task)
 }
-
-/// Words in a dialog's message that make agreeing to it matter. The message
-/// is prose, so they come in the forms prose has. Milder ones ("order",
-/// "format") are names of settings in a print or export sheet.
-private let DIALOG_RISKS = [
-    "delete", "deletes", "deleted", "deleting", "remove", "removes", "removed", "removing",
-    "erase", "erases", "erased", "erasing", "trash", "bin", "uninstall", "discard", "discarded",
-    "overwrite", "overwritten", "replace", "replaced", "replacing", "reset", "permanently",
-    "can t undo", "cannot undo", "can t be undone", "cannot be undone", "be lost", "lose",
-    "send", "pay", "payment", "purchase", "buy", "transfer", "publish", "submit",
-    "sign out", "log out", "shut down", "restart",
-]
-/// The first word of a button that leaves things as they are.
-private let backingOut: Set<String> = [
-    "cancel", "no", "don", "dont", "not", "never", "keep", "back",
-    "dismiss", "later", "save", "help", "learn", "show",
-]
 
 /// True when a dialog says that agreeing does something that cannot be taken
 /// back.
 func isRiskyDialog(_ text: String?) -> Bool {
     guard let text else { return false }
-    return DIALOG_RISKS.contains { containsPhrase(haystack: text, needle: $0) }
+    return Language.any(\.dialogRisks, in: text)
 }
 
 /// True for the button that agrees to such a dialog: its own label may be
 /// just "OK".
 public func agreesToRiskyDialog(_ element: Element) -> Bool {
-    let label = words(element.label)
-    guard element.role == "AXButton", let first = label.first, label != ["close"] else { return false }
+    guard element.role == "AXButton", !words(element.label).isEmpty else { return false }
     // "Don't Save" is the one refusal that loses something.
-    let losesWork = ["don", "dont"].contains(first) && label.last == "save"
-    guard losesWork || !backingOut.contains(first) else { return false }
+    guard Language.any(\.losesWork, in: element.label) || !Language.any(\.backsOut, in: element.label)
+    else { return false }
     return isRiskyDialog(element.dialog)
 }
 
@@ -292,18 +264,16 @@ public func isDeniedTypedText(_ text: String) -> Bool {
 }
 
 public func isTerminalApp(_ name: String?) -> Bool {
-    guard let lowered = name?.lowercased() else { return false }
-    return lowered.contains("terminal") || lowered.contains("iterm")
-        || lowered.contains("warp") || lowered.contains("kitty")
-        || lowered.contains("alacritty")
+    name.map { Language.any(\.terminalApps, in: $0) } ?? false
 }
 
 public func isChatOrMailApp(_ name: String?) -> Bool {
-    guard let lowered = name?.lowercased() else { return false }
-    let names = [
-        "mail", "outlook", "messages", "teams", "slack", "discord", "telegram", "whatsapp", "signal",
-    ]
-    return names.contains { lowered.contains($0) }
+    name.map { Language.any(\.chatOrMailApps, in: $0) } ?? false
+}
+
+/// True for a field only the person types into, going by its label.
+public func isSecretField(_ label: String) -> Bool {
+    Language.any(\.secretFields, in: label)
 }
 
 extension AppResolution {

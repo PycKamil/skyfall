@@ -187,13 +187,15 @@ struct LocalizationTests {
         let sources = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources")
-        // SkyfallApp only shows them. Its demo and the steps it adds are the exception.
+        // Only the snapshots and the demo in SkyfallApp say these.
+        let demoOnly: Set = ["status.capture", "status.review", "status.understand"]
         let own = ["SkyfallCore", "SkyfallSession"].map { sources.appendingPathComponent($0) }
         var said = ""
         for directory in own {
             let files = try #require(FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil))
             for case let file as URL in files where file.pathExtension == "swift" {
-                said += templates(try String(contentsOf: file, encoding: .utf8))
+                let source = try String(contentsOf: file, encoding: .utf8)
+                said += templates(source.split(separator: "\n").filter { $0.contains("\"") }.joined(separator: "\n"))
             }
         }
         // Put together from parts: what has to be there instead of the whole.
@@ -201,8 +203,14 @@ struct LocalizationTests {
             "live.choose": ["\"Choosing\""],
             "live.down": ["Scrolling %@…"], "live.up": ["Scrolling %@…"],
             "proposal.down": ["Proposed: scroll %@"], "proposal.up": ["Proposed: scroll %@"],
+            "status.undoTyping": ["label = \"Undo typing\"", "\"%@ — %@\""],
+            "status.reopen": ["label = \"Reopen tab\"", "\"%@ — %@\""],
+            "status.putBack": ["label = \"Put Back\"", "\"%@ — %@\""],
+            "question.twins": ["There are %@ ", "controls called “", "Say the name next to the one you mean."],
+            "reason.noApps": ["The person has not given this agent that app (Skyfall, Settings › Agents). It may use ", "\"no apps.\""],
+            "reason.limited": ["The person has not given this agent that app (Skyfall, Settings › Agents). It may use ", "\"only: %@.\""],
         ]
-        for key in SessionDisplay.matchedKeys.sorted() {
+        for key in SessionDisplay.matchedKeys.subtracting(demoOnly).sorted() {
             let phrase = L10n.english.string(key, table: .session)
             for part in parts[key] ?? [phrase] {
                 #expect(said.contains(part), "\(key): the session no longer says \(part)")

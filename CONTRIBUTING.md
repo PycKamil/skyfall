@@ -38,6 +38,16 @@ SKYFALL_REAL_MODEL=1 swift test   # + the three real-model tests
   `NAME_DENYLIST` CI secret) and scrub patterns (personal absolute paths,
   emails) committed in the script itself.
 
+## Adding a language
+
+The words that depend on a language are data in `SkyfallCore/Languages/`, one file per
+language. Copy `Korean.swift` (endings attached to words) or `English.swift` (words
+stand apart), translate it and add it to `Language.all`. `LanguageTests` then checks that
+nothing is missing; add the language's own risky and ordinary labels next to
+`KoreanSafetyTests`. `apps` holds how to ask for an app: verbs that come last,
+and nicknames; macOS itself says what its apps are called. The rest of the rules
+(`Grammar.swift`, `NextStep.swift`, …) still knows English only.
+
 ## Layout
 
 See the repository layout in the README. The short version: `SkyfallCore` is
