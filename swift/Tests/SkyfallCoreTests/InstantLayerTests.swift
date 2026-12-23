@@ -80,6 +80,25 @@ struct GrammarTests {
         #expect(arithmeticInstantPlan("add 2 and 2", elements: calculator) != nil)
     }
 
+    @Test func arithmeticKnowsTheRealCalculatorKeyNames() {
+        // Calculator on macOS 27 calls its keys "Add" and "Equals".
+        let names = ["+": "Add", "=": "Equals"]
+        let calculator = try! parseTreeFile(repoRoot().appendingPathComponent("bench/everyday/calculator_tree.txt"))
+            .map { element in
+                var element = element
+                element.label = names[element.label] ?? element.label
+                return element
+            }
+        let plan = arithmeticInstantPlan("add 7 and 4", elements: calculator)
+        let keys = plan?.steps.map { step -> String? in
+            if case .press(let combo) = step { return combo.key }
+            return nil
+        }
+        #expect(keys == ["7", "+", "4", "="])
+        let withoutEquals = calculator.filter { $0.label != "Equals" }
+        #expect(arithmeticInstantPlan("add 7 and 4", elements: withoutEquals) == nil)
+    }
+
     @Test func unrecognizedRequestsParseToNil() {
         #expect(parseRequest("what is on this page?") == nil)
         #expect(parseRequest("") == nil)
