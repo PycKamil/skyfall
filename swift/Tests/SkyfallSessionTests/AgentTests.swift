@@ -384,6 +384,22 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(try await setup.lines.answer(3).isError)
     }
 
+    @Test("An agent hears which app covers a control only when that app is on its list", arguments: [true, false])
+    func coveredBy(isListed: Bool) async throws {
+        var apps = ["com.example.fixture": "Skyfall Fixture"]
+        if isListed { apps["com.apple.Music"] = "Music" }
+        let setup = try Setup(Self.limited(AgentLimits(apps: apps)))
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { $0 == 4242 ? "com.example.fixture" : "com.apple.Music" }
+        setup.harness.driver.coveringAppProvider = { _ in ("Music", 77) }
+        try await setup.click(1, "Search")
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("covers the place to click"), "\(answer.text)")
+        #expect(answer.text.contains("Music") == isListed, "\(answer.text)")
+        #expect(!setup.harness.postedAnything())
+    }
+
     @Test("A doubt of the model asks the person, who can only answer with a click", arguments: [0.9, nil])
     func doubt(p: Double?) async throws {
         let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))

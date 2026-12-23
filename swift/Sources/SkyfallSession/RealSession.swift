@@ -456,8 +456,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Tests: fixed target chip instead of reading the frontmost app.
     public var targetOverride: TargetInfo?
     /// Tests: the request before this one, instead of the recorded decision.
-    /// Names the app that covers a point (tests).
-    public var coveringAppProvider: (@Sendable (CGPoint) -> String?)?
+    /// The app that covers a point, and its process (tests).
+    public var coveringAppProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
     /// Names the control the user clicked (tests).
     public var clickedControlProvider: (@Sendable (CGPoint) -> String?)?
     /// Whether "this" may mean the control under the mouse.
@@ -3704,14 +3704,20 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     /// A real click lands on whatever is on top. Pressing through
-    /// Accessibility does not, so this is asked only before a click.
-    private func coveredRefusal(_ point: CGPoint, pid: Int32, element: Element?) -> LivePostResult? {
+    /// Accessibility does not, so this is asked only before a click. An agent
+    /// with a list of apps is told which app it is only when that app is on
+    /// the list: it may not know what else is open.
+    private func coveredRefusal(
+        _ point: CGPoint, pid: Int32, element: Element?, agent: AgentTask?
+    ) -> LivePostResult? {
         let live = screenProbeOverride == nil && pid > 0
         guard let app = coveringAppProvider?(point)
             ?? (live ? AXActions.appCovering(point, pid: pid_t(pid), element: element, ownPid: ownPid) : nil)
         else { return nil }
+        let isNamed = agent?.limits.permits(bundleId: bundleIdentifier(pid: app.pid)) ?? true
         return LivePostResult(
-            ok: false, message: "\(app) covers the place to click. Move its window aside, then ask again."
+            ok: false,
+            message: "\(isNamed ? app.name : "Another app") covers the place to click. Move its window aside, then ask again."
         )
     }
 
@@ -3766,7 +3772,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(pid)) { return Self.outOfView }
-            if let refusal = coveredRefusal(point, pid: pid, element: element) { return refusal }
+            if let refusal = coveredRefusal(point, pid: pid, element: element, agent: active.agent) { return refusal }
             guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .clickPoint(let x, let y, let target):
@@ -3779,7 +3785,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 }
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
-            if let refusal = coveredRefusal(point, pid: pid, element: nil) { return refusal }
+            if let refusal = coveredRefusal(point, pid: pid, element: nil, agent: active.agent) { return refusal }
             guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .press(let combo):
@@ -3800,7 +3806,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 let point = CGPoint(x: c.x, y: c.y)
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }
                 if forAgent, !AXActions.isInView(into, pid: pid_t(pid)) { return Self.outOfView }
-                if let refusal = coveredRefusal(point, pid: pid, element: into) { return refusal }
+                if let refusal = coveredRefusal(point, pid: pid, element: into, agent: active.agent) { return refusal }
                 guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             }
             if inserted { return LivePostResult(ok: true, message: "typed") }
@@ -3839,7 +3845,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             let blocked = { [self] () -> LivePostResult? in
                 for start in onScreen.compactMap(\.first) {
-                    if let refusal = coveredRefusal(start, pid: pid, element: element) { return refusal }
+                    if let refusal = coveredRefusal(start, pid: pid, element: element, agent: active.agent) {
+                        return refusal
+                    }
                     if liveAX, let other = AXActions.controlOver(element, at: start) {
                         return LivePostResult(
                             ok: false, message: "a line starts on \u{201C}\(other)\u{201D}: keep away from it"

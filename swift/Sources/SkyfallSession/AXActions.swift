@@ -172,7 +172,9 @@ public enum AXActions {
     /// `pid` (or for `element`, which can belong to a helper of that app); nil
     /// when nothing is in the way. The window list alone would report overlays
     /// that let clicks through, so both it and Accessibility must agree.
-    static func appCovering(_ point: CGPoint, pid: pid_t, element: Element? = nil, ownPid: pid_t) -> String? {
+    static func appCovering(
+        _ point: CGPoint, pid: pid_t, element: Element? = nil, ownPid: pid_t
+    ) -> (name: String, pid: pid_t)? {
         var allowed: Set<pid_t> = [pid, ownPid]
         var elementPid: pid_t = 0
         if let ref = element?.ref, AXUIElementGetPid(ref.element, &elementPid) == .success { allowed.insert(elementPid) }
@@ -194,7 +196,7 @@ public enum AXActions {
         else { return nil }
         var hitPid: pid_t = 0
         guard AXUIElementGetPid(hit, &hitPid) == .success, !allowed.contains(hitPid) else { return nil }
-        return top[kCGWindowOwnerName as String] as? String ?? "Another app"
+        return (top[kCGWindowOwnerName as String] as? String ?? "Another app", owner)
     }
 
     /// The name of the control the user clicked at `point`; nil for text

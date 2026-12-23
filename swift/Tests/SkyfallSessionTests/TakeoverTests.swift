@@ -99,7 +99,7 @@ import SkyfallCore
     @Test("A target under another app's window is not clicked")
     func coveredTarget() async throws {
         let harness = try makeHarness()
-        harness.driver.coveringAppProvider = { _ in "Music" }
+        harness.driver.coveringAppProvider = { _ in ("Music", 77) }
         harness.driver.submitRequest("Search")
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
         #expect(harness.collector.all.lastResponse() == .failed)
