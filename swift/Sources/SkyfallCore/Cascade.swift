@@ -341,8 +341,11 @@ func arithmeticInstantPlan(_ task: String, elements: [Element]) -> InstantPlan? 
         words[1].allSatisfy({ $0.isNumber }), words[3].allSatisfy({ $0.isNumber })
     else { return nil }
     let labels = Set(elements.filter { $0.enabled }.map { $0.label })
-    let needed = Set((words[1] + words[3]).map(String.init) + ["+", "="])
-    guard needed.isSubset(of: labels) else { return nil }
+    let digits = Set((words[1] + words[3]).map(String.init))
+    // The macOS Calculator names these keys "Add" and "Equals".
+    guard digits.isSubset(of: labels),
+        !labels.isDisjoint(with: ["+", "Add"]), !labels.isDisjoint(with: ["=", "Equals"])
+    else { return nil }
     var steps: [PlannedAction] = []
     for ch in words[1] { steps.append(.press(KeyCombo(modifiers: [], key: String(ch)))) }
     steps.append(.press(KeyCombo(modifiers: [], key: "+")))
@@ -929,7 +932,7 @@ func keymapFallback(
     let candidates = shortcutCandidates(keymap: table, frontApp: frontApp)
     guard !candidates.isEmpty else { return nil }
     let shortcutElements = candidates.map { ModelElement(role: "Shortcut", label: $0.description) }
-    let decision = try model.decide(shortcutElements, task: args.task, shortlist: nil)
+    let decision = try model.decideShortcuts(shortcutElements, task: args.task, shortlist: nil)
     timings.decideMs = decision.decideMs
     guard let index = decision.index, index < candidates.count,
           decision.p >= args.threshold
@@ -960,6 +963,7 @@ func elementFallback(
     _ model: any Model, args: ActArgs, elements: [Element], modelElements: [ModelElement],
     note: inout String?, timings: inout Timings
 ) throws -> Decision? {
+    prepareModel(model: model, elements: modelElements, timings: &timings)
     let decision = try model.decide(modelElements, task: args.task, shortlist: args.shortlist)
     timings.decideMs = decision.decideMs
     guard let index = decision.index, index < elements.count else {
@@ -1553,7 +1557,8 @@ private func decideStages(
     }
     let activeModel = model!
     timings.loadMs = try activeModel.ensureReady()
-    prepareModel(model: activeModel, elements: modelElements, timings: &timings)
+    // Base tree prefill is deferred until `.click` or `elementFallback` so
+    // non-click routes never pay a wasted prefill.
 
     // Stage 2: the router - one short call, then the route's turn.
     let summary = routerSummary(elements)
@@ -1648,6 +1653,7 @@ func routeTurn(
 
     switch route {
     case .click:
+        prepareModel(model: model, elements: modelElements, timings: &timings)
         let decision = try model.decide(modelElements, task: args.task, shortlist: args.shortlist)
         timings.decideMs = decision.decideMs
         if decision.index == nil || decision.p < args.threshold,
@@ -1756,7 +1762,7 @@ func routeTurn(
         let candidates = shortcutCandidates(keymap: keymap, frontApp: frontApp)
         if !candidates.isEmpty {
             let shortcutElements = candidates.map { ModelElement(role: "Shortcut", label: $0.description) }
-            let shortcutDecision = try model.decide(shortcutElements, task: args.task, shortlist: nil)
+            let shortcutDecision = try model.decideShortcuts(shortcutElements, task: args.task, shortlist: nil)
             timings.decideMs = shortcutDecision.decideMs
             if let index = shortcutDecision.index, index < candidates.count,
                shortcutDecision.p >= args.threshold
