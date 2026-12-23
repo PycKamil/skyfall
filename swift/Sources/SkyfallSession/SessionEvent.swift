@@ -256,6 +256,9 @@ public enum SessionEvent: Sendable {
     case awaitsPhrase(Bool)
     /// Microphone RMS level (0...1-ish).
     case inputLevel(Double)
+    /// The Mac's own sound should be taken out of the microphone's signal, and
+    /// this microphone can't do it.
+    case echoCancellationMissing(Bool)
     case transcriptPartial(String)
     case transcriptFinal(String)
     case requestStarted(id: String, text: String)

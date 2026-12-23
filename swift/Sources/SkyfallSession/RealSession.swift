@@ -873,9 +873,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         withLock { replyEcho.ended(atMs: uptimeMs()) }
     }
 
-    /// "Speak replies" was switched: the microphone has to start again, with
-    /// or without taking the Mac's own sound out.
-    public func speakRepliesChanged() { inputDeviceChanged() }
+    /// `VoiceSettings.cancelsEcho` changed: the microphone has to start again,
+    /// with or without taking the Mac's own sound out.
+    public func echoCancellationChanged() { inputDeviceChanged() }
 
     public func setHoldToTalkPressed(_ pressed: Bool) {
         guard voiceSettings.holdToTalk else { return }
@@ -1190,13 +1190,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     private func startMic() async {
         let proceed = withLock { () -> Bool in
-            if micStarting || mic != nil { return false }
+            if !micEnabled || micStarting || mic != nil { return false }
             micStarting = true
             audioEnded = false
             return true
         }
         guard proceed else { return }
-        defer { withLock { micStarting = false } }
 
         let status = AVCaptureDevice.authorizationStatus(for: .audio)
         switch status {
@@ -1205,39 +1204,91 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .notDetermined:
             // Ask in the background: a prompt nobody answers (headless run)
             // must not block session start; the mic stays muted until it is.
+            withLock { micStarting = false }
             Task.detached(priority: .userInitiated) { [weak self] in
                 guard let self else { return }
                 let granted = await AVCaptureDevice.requestAccess(for: .audio)
-                if granted { await self.beginListening() }
+                if granted { await self.startMic() }
             }
             send(.state(.micMuted))
         default:
             // Denied or restricted: the waveform shows a muted state.
+            withLock { micStarting = false }
             send(.state(.micMuted))
         }
     }
 
+    /// Ends the start that `startMic` began: `micStarting` is cleared together
+    /// with the outcome, so a change made meanwhile is either seen here or
+    /// finds the microphone.
     private func beginListening() async {
         // Round 6's stack loads lazily (~0.7 s, ~1.1 GB): on the first mic
         // start, not on session start.
         if await loadVoice() == false {
+            withLock { micStarting = false }
             send(.state(.micMuted))
             return
         }
-        let mic = MicSource(deviceUID: voiceSettings.inputDevice, cancelsEcho: voiceSettings.speakReplies)
-        mic.onChunk = { [weak self] samples, rms in
-            self?.handleMic(samples: samples, rms: rms)
+        while true {
+            // Turned off while the voice model loaded: do not open it at all.
+            let stillWanted = withLock { () -> Bool in
+                if !micEnabled { micStarting = false }
+                return micEnabled
+            }
+            guard stillWanted else { return reportMicOff() }
+
+            let choice = MicChoice(voiceSettings)
+            let mic = MicSource(deviceUID: choice.deviceUID, cancelsEcho: choice.cancelsEcho)
+            mic.onChunk = { [weak self] samples, rms in
+                // It may be turned off while it is still starting.
+                guard let self, withLock({ self.micEnabled }) else { return }
+                handleMic(samples: samples, rms: rms)
+            }
+            mic.onEchoCancellation = { [weak self] missing in
+                self?.send(.echoCancellationMissing(missing))
+            }
+            do {
+                try mic.start()
+            } catch {
+                mic.stop()
+                // Another one chosen meanwhile may work.
+                let reopens = withLock { () -> Bool in
+                    let outcome = choice.outcome(enabled: micEnabled, wanted: MicChoice(voiceSettings))
+                    if outcome != .reopen { micStarting = false }
+                    return outcome == .reopen
+                }
+                if reopens { continue }
+                send(.error("microphone failed to start (\(error))"))
+                send(.state(.micMuted))
+                return
+            }
+            // It took a moment, and `self.mic` was nil: turning the microphone
+            // off or choosing another one had nothing to stop.
+            let outcome = withLock { () -> MicChoice.Outcome in
+                let outcome = choice.outcome(enabled: micEnabled, wanted: MicChoice(voiceSettings))
+                if outcome != .reopen { micStarting = false }
+                if outcome == .listen {
+                    self.mic = mic
+                    // Under the lock, so that it comes before a later "muted".
+                    send(.state(.listening))
+                }
+                return outcome
+            }
+            switch outcome {
+            case .listen: return stayAwake(forMs: 0)
+            case .reopen: mic.stop()
+            case .discard:
+                mic.stop()
+                return reportMicOff()
+            }
         }
-        do {
-            try mic.start()
-        } catch {
-            send(.error("microphone failed to start (\(error))"))
-            send(.state(.micMuted))
-            return
-        }
-        withLock { self.mic = mic }
-        send(.state(.listening))
-        stayAwake(forMs: 0)
+    }
+
+    /// The microphone was turned off while it was starting.
+    private func reportMicOff() {
+        send(.inputLevel(0))
+        // Under the lock, so that it comes before a later "listening".
+        withLock { if request == nil, !micEnabled { send(.state(.micMuted)) } }
     }
 
     /// Load the voice session once; false when the assets are missing.

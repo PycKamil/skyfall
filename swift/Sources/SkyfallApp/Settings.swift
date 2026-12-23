@@ -46,7 +46,7 @@ enum SettingsTab: CaseIterable {
         case .actions: return 560
         case .pointing: return 500
         case .cursor: return 545
-        case .voice: return 700
+        case .voice: return 750
         case .agents: return 640
         case .privacy: return 270
         case .models: return 470
@@ -66,13 +66,20 @@ final class SettingsController {
         didSet { UserDefaults.standard.set(threshold, forKey: "skyfall.confidenceThreshold") }
     }
     var micEnabled: Bool = VoiceSettings().voiceInput
-    var onSpeakRepliesChange: (() -> Void)?
+    var onEchoCancellationChange: (() -> Void)?
     var speakReplies: Bool = VoiceSettings().speakReplies {
-        didSet {
-            var settings = VoiceSettings()
-            settings.speakReplies = speakReplies
-            if speakReplies != oldValue { onSpeakRepliesChange?() }
-        }
+        didSet { changeEcho { $0.speakReplies = speakReplies } }
+    }
+    var ignoresMacSound: Bool = VoiceSettings().ignoresMacSound {
+        didSet { changeEcho { $0.ignoresMacSound = ignoresMacSound } }
+    }
+
+    /// The microphone restarts only when the two switches together change it.
+    private func changeEcho(_ change: (VoiceSettings) -> Void) {
+        let settings = VoiceSettings()
+        let before = settings.cancelsEcho
+        change(settings)
+        if settings.cancelsEcho != before { onEchoCancellationChange?() }
     }
     var confirmAppLaunches = UserDefaults.standard.bool(forKey: "skyfall.confirmAppLaunches") {
         didSet { UserDefaults.standard.set(confirmAppLaunches, forKey: "skyfall.confirmAppLaunches") }
@@ -199,6 +206,10 @@ final class SettingsController {
                 // refresh the switch would not repaint and would snap back.
                 self.refresh()
             }),
+            ignoresMacSound: Binding(get: { self.ignoresMacSound }, set: {
+                self.ignoresMacSound = $0
+                self.refresh()
+            }),
             confirmAppLaunches: Binding(get: { self.confirmAppLaunches }, set: {
                 self.confirmAppLaunches = $0
                 self.onConfirmationPreferencesChange?($0, self.confirmRoutineActions)
@@ -299,6 +310,7 @@ private struct SettingsPane: View {
     @Binding var threshold: Double
     @Binding var micEnabled: Bool
     @Binding var speakReplies: Bool
+    @Binding var ignoresMacSound: Bool
     @Binding var confirmAppLaunches: Bool
     @Binding var confirmRoutineActions: Bool
     @Binding var policy: ActingPolicy
@@ -502,6 +514,7 @@ private struct SettingsPane: View {
         Section {
             Toggle("Voice input", isOn: $micEnabled)
             MicrophoneRows(store: store, onChange: onInputDeviceChange)
+            IgnoreMacSoundRow(store: store, speakReplies: speakReplies, isOn: $ignoresMacSound)
         }
         ListeningSections(
             activation: $activation, nameAlone: $wakesOnNameAlone, staysAwakeSeconds: $staysAwakeSeconds

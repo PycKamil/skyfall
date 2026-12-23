@@ -120,8 +120,8 @@ control under the mouse. A red dot on the bar means every app is allowed.
 General also has start at login and the state of the three permissions. Actions has
 a list of apps Skyfall never opens, clicks or types in, whatever the policy; it can
 still read them. Voice picks when Skyfall listens (always, after "Hey Skyfall", or
-while ⌥Space is held), the microphone (with its level), the language for Apple
-SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
+while ⌥Space is held), the microphone (with its level), whether to ignore sound from this Mac, the language
+for Apple SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
 history off, limits how long it is kept, and clears it.
 It also has the update check: at launch and once a day Skyfall asks GitHub for a
 newer release, and installs it only after a click on Update and Relaunch. During a request
@@ -352,9 +352,10 @@ drawing is an example with the app's default timings. What happens on the way:
   running request. Your speech corrections are applied last, except to text you
   ask Skyfall to type.
 
-With "Speak replies" on, the Mac's own sound is taken out of the signal when the
-system's default microphone is in use, and what still sounds like the reply is
-ignored. You can talk over it.
+With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken
+out of the signal when the system's default microphone is in use. "Speak replies"
+turns this on too, and what still sounds like the reply is ignored. You can talk over
+it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
 download. It gets the names of your apps as hints, and a fresh analyzer for each

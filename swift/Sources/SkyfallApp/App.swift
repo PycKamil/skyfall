@@ -1247,7 +1247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             replySpeaker.onChange = { [weak real] text in
                 if let text { real?.replyStarted(text) } else { real?.replyEnded() }
             }
-            settings.onSpeakRepliesChange = { [weak real] in real?.speakRepliesChanged() }
+            settings.onEchoCancellationChange = { [weak real] in real?.echoCancellationChanged() }
             newDriver = real
         }
         let newSession = SkyfallSession(driver: newDriver)
