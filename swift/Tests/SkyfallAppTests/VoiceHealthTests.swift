@@ -19,4 +19,28 @@ import Testing
         VoiceHealth.clearMissing(&snapshot)
         #expect(snapshot.statusIsError)
     }
+
+    @Test("A dead microphone is reported after a failed request, once its card has gone")
+    func silenceAfterAFailedRequest() {
+        let root = FileManager.default.temporaryDirectory
+        let health = VoiceHealth()
+        var snapshot = SessionSnapshot()
+        func hear(at now: Date) {
+            snapshot.apply(.inputLevel(0))
+            health.process(
+                .inputLevel(0), snapshot: &snapshot, modelsRoot: root, engine: .appleSpeechAnalyzer, now: now
+            )
+        }
+        snapshot.apply(.requestStarted(id: "1", text: "Open Mail"))
+        snapshot.apply(.error("Failed"))
+        snapshot.apply(.responseDone(.failed))
+        snapshot.apply(.state(.listening))
+        let start = Date()
+        hear(at: start)
+        hear(at: start.addingTimeInterval(3.5))
+        #expect(snapshot.statusText == "Failed")
+        hear(at: start.addingTimeInterval(5))
+        #expect(snapshot.statusText?.hasPrefix("No sound") == true)
+        #expect(snapshot.isAttending(wakes: true))
+    }
 }

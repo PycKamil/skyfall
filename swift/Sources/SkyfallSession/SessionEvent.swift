@@ -278,6 +278,10 @@ public enum SessionEvent: Sendable {
     case confirmDetails(ConfirmationDetails?)
     case responseDone(ResponseStatus)
     case error(String)
+    /// The microphone or the voice models did not start.
+    case voiceFailed(String)
+    /// The talk key went down, or up again.
+    case holdingToTalk(Bool)
     /// What Skyfall does with an action it found (at start and on change).
     case actingPolicy(ActingPolicy)
     /// The next step needs a yes for this app (`confirmDetails` names it).

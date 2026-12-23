@@ -520,9 +520,10 @@ final class PanelController {
         return NSPoint(x: proposedBarOrigin.x + dx, y: proposedBarOrigin.y + dy)
     }
 
-    func showBar() {
+    /// `toFront`: also when it is on screen already.
+    func showBar(toFront: Bool = true) {
         hidesFolded = false
-        barPanel.orderFrontRegardless()
+        if toFront || !barPanel.isVisible { barPanel.orderFrontRegardless() }
     }
 
     /// Now, or as soon as it has folded.
@@ -615,6 +616,9 @@ struct TypingMode {
     /// The person asked for the field whatever else goes on: it also takes the
     /// place of a running request's status, and that request waits.
     var overRequest = false
+    /// The microphone was on when the person clicked the folded bar: it goes on
+    /// again when they are done.
+    var restoresMic = false
     /// Handed over; the session has not reported the request yet.
     var sent = false
 
@@ -1481,7 +1485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onToggleMic: { [weak self] in self?.toggleMute() }
         )
         bar.typing = typing.takesStatusLine(snapshot)
-        bar.onType = { [weak self] in self?.beginTyping() }
+        bar.onType = { [weak self] in self?.typeFromBar() }
         bar.idle = settings.idleBar
         bar.wakes = settings.activation == .wakePhrase
         let unfolding = !panels.isBarUnfolded
@@ -1512,7 +1516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         if bar.isBusy || (showsIdleBar ?? (settings.idleBar != .hidden)) {
             // The orb is not brought in front of other panels again and again.
-            if bar.isExpanded || !panels.barPanel.isVisible { panels.showBar() }
+            panels.showBar(toFront: bar.isExpanded)
         } else {
             panels.hideBar()
         }
@@ -1533,12 +1537,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 panels.hidePointer()
             }
-            startTick()
         } else {
             panels.hideCard()
             panels.hidePointer()
-            stopTick()
         }
+        // Also for what the bar shows for a while only: with the microphone
+        // off no other update would fold it.
+        if snapshot.isActive() || snapshot.isAttending(wakes: bar.wakes) { startTick() } else { stopTick() }
         // Menu state follows the snapshot.
         updateMenuState(snapshot: snapshot)
 
@@ -1740,7 +1745,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Kept: the next update, 30 times a second while Skyfall listens,
         // would bring it back.
         showsIdleBar = !panels.barPanel.isVisible
-        if showsIdleBar == false { typing = TypingMode() }
+        if showsIdleBar == false {
+            store.snapshot.dismissNotices()
+            endTyping()
+        }
         renderPanels(snapshot: store.snapshot)
     }
 
@@ -1866,7 +1874,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !demo, !focusTest { VoiceSettings().voiceInput = enabled }
         guard enabled else {
             beginTyping(focus: focusField)
-            // Asked for, so also when talking needs a key.
+            // Asked for, so also when talking needs a key, and it stays off.
+            typing.restoresMic = false
             muteForTyping()
             return
         }
@@ -1932,6 +1941,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if focus { field.focus() }
     }
 
+    /// A click on the folded bar, or beside the field. The bar folds with the
+    /// microphone on too, and a look at it must not turn that off for good.
+    private func typeFromBar() {
+        if !typing.isOn, store.snapshot.micEnabled, !settings.holdToTalk { typing.restoresMic = true }
+        beginTyping()
+    }
+
     private func muteForTyping() {
         settings.micEnabled = false
         store.snapshot.micEnabled = false
@@ -1960,9 +1976,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Esc: the bar folds. The microphone stays off.
+    /// Esc: the bar folds. The microphone stays off, unless a click on the
+    /// folded bar turned it off.
     private func endTyping() {
+        let restoresMic = typing.restoresMic
         typing = TypingMode()
+        store.snapshot.dismissVoiceError()
+        if restoresMic { setMicEnabled(true) }
         renderPanels(snapshot: store.snapshot)
     }
 

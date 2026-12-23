@@ -811,6 +811,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func setVoiceActivation(_ activation: VoiceActivation) {
         voiceSettings.activation = activation
         withLock { holdToTalkPressed = false }
+        send(.holdingToTalk(false))
         if activation == .holdToTalk {
             send(.statusText("Hold ⌥Space to talk"))
         }
@@ -878,6 +879,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return was != pressed
         }
         guard changed else { return }
+        send(.holdingToTalk(pressed))
         if pressed {
             send(.statusText("Listening…"))
             prefetchTree()
@@ -1224,7 +1226,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         do {
             try mic.start()
         } catch {
-            send(.error("microphone failed to start (\(error))"))
+            send(.voiceFailed("microphone failed to start (\(error))"))
             send(.state(.micMuted))
             return
         }
@@ -1241,7 +1243,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         do {
             try await startVoiceSession()
         } catch {
-            send(.error(voiceLoadError(error)))
+            send(.voiceFailed(voiceLoadError(error)))
             return false
         }
         // Round 11, section D: listening has started - load the language

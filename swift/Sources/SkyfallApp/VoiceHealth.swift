@@ -75,7 +75,7 @@ final class VoiceHealth {
         engine: VoiceEngineKind = .parakeet, now: Date = Date()
     ) {
         switch event {
-        case .error:
+        case .error, .voiceFailed:
             // The session's own error for a missing stack is terse; replace
             // it with what is missing and where to get it.
             let missing = Self.missingVoiceParts(modelsRoot: modelsRoot, engine: engine)
@@ -83,6 +83,10 @@ final class VoiceHealth {
                 snapshot.statusText = Self.missingMessage(missing)
                 snapshot.statusIsError = true
             }
+        case .requestStarted:
+            // It took the warning down: say it again if there is still no sound.
+            shownWarning = nil
+            silentSince = nil
         case let .inputLevel(level):
             trackSilence(level: level, snapshot: &snapshot, now: now)
         case let .state(state):
@@ -109,11 +113,14 @@ final class VoiceHealth {
         let since = silentSince ?? now
         silentSince = since
         guard shownWarning == nil, now.timeIntervalSince(since) >= silenceWindow else { return }
-        // Never cover another error (a missing model, a failed request).
-        if snapshot.statusIsError { return }
+        // Never cover another error (a missing model, a failed request), unless
+        // it is of a request whose card has gone.
+        let isOver = snapshot.response == .failed && !snapshot.errorIsAboutVoice && !snapshot.isActive(now: now)
+        if snapshot.statusIsError, !isOver { return }
         let warning = Self.silenceMessage()
         snapshot.statusText = warning
         snapshot.statusIsError = true
+        snapshot.errorIsAboutVoice = true
         shownWarning = warning
     }
 

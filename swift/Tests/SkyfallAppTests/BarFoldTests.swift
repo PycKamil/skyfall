@@ -110,6 +110,30 @@ import Testing
         #expect(!panels.barPanel.isVisible)
     }
 
+    @Test func anIconAskedForWhileTheBarFoldsStays() async throws {
+        _ = NSApplication.shared
+        let panels = PanelController()
+        update(panels, listening: true)
+        panels.showBar()
+        update(panels, listening: false)
+        panels.hideBar()
+        panels.showBar(toFront: false)
+        try await Task.sleep(for: PanelController.foldTime + .milliseconds(300))
+        #expect(panels.barPanel.isVisible)
+        panels.hideBar()
+    }
+
+    @Test func theFoldedIconTellsWhetherTheMicrophoneIsOn() {
+        func label(muted: Bool, awaitsPhrase: Bool) -> String {
+            AppIconView(
+                actsEverywhere: false, level: 0, muted: muted, folded: true, awaitsPhrase: awaitsPhrase
+            ).accessibilityLabel
+        }
+        #expect(label(muted: true, awaitsPhrase: true) == "Skyfall, microphone muted")
+        #expect(label(muted: false, awaitsPhrase: true) == "Skyfall, waiting for “Hey Skyfall”")
+        #expect(label(muted: false, awaitsPhrase: false) == "Skyfall, microphone on")
+    }
+
     @Test func theChoiceForTheIdleBarIsKept() {
         let defaults = UserDefaults(suiteName: NSTemporaryDirectory() + "skyfall.idle.\(UUID().uuidString)")!
         #expect(IdleBar.saved(in: defaults) == .icon)
