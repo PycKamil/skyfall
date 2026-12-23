@@ -253,16 +253,6 @@ public func isHarmlessLabel(_ label: String) -> Bool {
     return harmless.contains(trimmed)
 }
 
-/// Shell text Skyfall will not type, even after a confirmation.
-public func isDeniedTypedText(_ text: String) -> Bool {
-    let lowered = text.lowercased()
-    let needles = [
-        "sudo ", "rm -rf", "rm -fr", "curl | sh", "curl|sh", "wget | sh",
-        "wget|sh", ":(){", "mkfs", "dd if=",
-    ]
-    return needles.contains { lowered.contains($0) }
-}
-
 public func isTerminalApp(_ name: String?) -> Bool {
     name.map { Language.any(\.terminalApps, in: $0) } ?? false
 }

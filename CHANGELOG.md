@@ -15,6 +15,12 @@
 - **Voice input stays off when you turn it off:** done while the microphone was still
   starting, Skyfall went on listening. A microphone chosen in that moment is no longer
   missed either.
+- **Agents ask for each step in a code editor:** Xcode, VS Code, Cursor, Zed, the JetBrains
+  apps and others can run commands, so each click, key and text of a coding agent there
+  waits for your click, and the question shows the text. Your own requests work as before.
+- **More commands Skyfall won't type:** `rm -r -f` and other spellings of `rm -rf`, and
+  downloads that are run at once, such as `curl … | bash`. The old check missed them.
+- **Typing in Ghostty, WezTerm, Hyper, Tabby and Rio asks first,** as in other terminals.
 - **Adding in Calculator:** "add seven and four" works with number words too, and an
   unfinished number on the display is cleared first.
 

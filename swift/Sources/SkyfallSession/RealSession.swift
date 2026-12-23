@@ -2527,7 +2527,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         let cascadeIrreversible = decision.needsConfirmation
             || (decision.actions.first.map {
                 liveActionIsIrreversible(
-                    $0, task: active.goal, frontAppName: target.appName, forAgent: active.agent != nil
+                    $0, task: active.goal, frontAppName: target.appName, pid: target.pid,
+                    forAgent: active.agent != nil
                 )
             } ?? false)
         if !decision.needsConfirmation, let firstAction = decision.actions.first {
@@ -2639,7 +2640,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 }
                 scheduleConfirmationTimeout(active)
                 send(.confirmDetails(liveConfirmationDetails(
-                    first, appName: target.appName
+                    first, appName: target.appName, showsText: showsTypedText(active, app: target.appName, pid: target.pid)
                 )))
                 send(.confirmRequest)
                 return
@@ -3136,11 +3137,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     private func liveActionIsIrreversible(
-        _ action: PlannedAction, task: String, frontAppName: String?, forAgent: Bool
+        _ action: PlannedAction, task: String, frontAppName: String?, pid: Int32, forAgent: Bool
     ) -> Bool {
         if forAgent {
             return SkyfallCore.agentStepNeedsConfirmation(
-                action, frontAppName: frontAppName,
+                action, frontAppName: frontAppName, bundleId: bundleIdentifier(pid: pid),
                 focused: focusedFieldProvider.map { $0() } ?? SkyfallCore.focusedField(),
                 dialog: focusedFieldProvider == nil ? SkyfallCore.openDialogText() : nil
             )
@@ -3233,8 +3234,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
+    /// What an agent types in an editor can be a command.
+    private func showsTypedText(_ active: ActiveRequest, app: String?, pid: Int32) -> Bool {
+        active.agent != nil && runsCode(name: app, bundleId: bundleIdentifier(pid: pid))
+    }
+
+    /// `showsText` for a person who has to judge what is typed, not only where.
     private func liveConfirmationDetails(
-        _ action: PlannedAction, appName: String?
+        _ action: PlannedAction, appName: String?, showsText: Bool = false
     ) -> ConfirmationDetails {
         let app = appName ?? "the front app"
         switch action {
@@ -3247,7 +3254,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .press(let combo):
             return ConfirmationDetails(action: "Press", target: combo.display, app: app)
         case .type(let text, let into):
-            let target = into.map { "\"\($0.label)\"" } ?? "\"\(text)\""
+            let field = into.map { "\"\($0.label)\"" }
+            let target = showsText || field == nil
+                ? "\"\(text)\"" + (field.map { " \u{2192} \($0)" } ?? "") : field ?? ""
             return ConfirmationDetails(action: "Type", target: target, app: app)
         case .scroll(let direction, let amount, _):
             return ConfirmationDetails(action: "Scroll \(direction.rawValue) \(amount)", target: "the page", app: app)
@@ -3360,7 +3369,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 index == 0 ? ($0.planNeedsConfirm, $0.planIrreversible) : (false, false)
             }
             let irreversible = flagged.irreversible || liveActionIsIrreversible(
-                action, task: taskText, frontAppName: expectedName, forAgent: active.agent != nil
+                action, task: taskText, frontAppName: expectedName, pid: expectedPid, forAgent: active.agent != nil
             )
             let prefConfirm = flagged.needs || livePrefRequiresConfirmation(action)
             let approved = active.withLock { $0.approvedIndex == index }
@@ -3380,7 +3389,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 }
             }
             if confirms(active), !approved, irreversible || prefConfirm || doubt != nil {
-                var details = liveConfirmationDetails(action, appName: expectedName)
+                var details = liveConfirmationDetails(
+                    action, appName: expectedName,
+                    showsText: showsTypedText(active, app: expectedName, pid: expectedPid)
+                )
                 details.doubt = doubt
                 active.withLock {
                     $0.pendingConfirm = true

@@ -444,6 +444,8 @@ count for an agent's step.
   a question, and if it is not available you are asked. Settings › Agents turns it off.
 - **Limits for each agent.** Settings › Agents can hold one agent to reading, to certain
   apps, or to a time when its access ends. Limits only narrow what all agents may do.
+- **Every step in a code editor.** Xcode, VS Code, Cursor and others can run commands, so
+  each click, key and text of an agent there waits for your click. You see the text first.
 - **Off limits.** Agents can't act in terminals, System Settings and password apps, and can
   do nothing while macOS asks for a password or a permission.
 
