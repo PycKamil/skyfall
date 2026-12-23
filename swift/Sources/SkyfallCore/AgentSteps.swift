@@ -48,7 +48,7 @@ public func agentStepNeedsConfirmation(
         let button = Element(
             id: "", role: focused.role, label: focused.label, x: 0, y: 0, width: 0, height: 0, enabled: true
         )
-        return needsConfirmation(task: "", label: button.label) || isUnaskedChange(task: "", element: button)
+        return needsConfirmation(task: "", label: button.label) || isRiskyControl(button) || isUnaskedChange(task: "", element: button)
             || givesPermission(button)
     case .type(let text, let into) where text.contains(where: { $0.isNewline || $0 == "\t" }):
         // A line break can send what is in the field.

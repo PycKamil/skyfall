@@ -427,8 +427,47 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(try await setup.lines.answer(1).isError)
     }
 
-    @Test("The person's own request gets no second opinion")
-    func ownRequestIsNotJudged() async throws {
+    /// The model picks "Search" for a request that may or may not say so.
+    private func ownRequest(_ text: String, doubt: Double?, policy: ActingPolicy = .always) async throws -> Setup {
+        let setup = try Setup(policy: policy)
+        setup.model.doubt = doubt
+        setup.model.picker = { elements, _ in elements.firstIndex { $0.label == "Search" } }
+        setup.harness.driver.submitRequest(text)
+        return setup
+    }
+
+    @Test("A doubt about a control Skyfall picked for the person asks them, and a yes is enough")
+    func ownRequestIsJudged() async throws {
+        let setup = try await ownRequest("look up what I wrote", doubt: 0.9)
+        try await setup.wait(for: Self.isConfirm)
+        #expect(setup.harness.session.snapshot.confirmDetails?.doubt != nil)
+        #expect(!setup.harness.postedAnything())
+        #expect(setup.harness.driver.confirmPendingRequestByVoice())
+        try await setup.harness.collector.waitUntil { $0.lastResponse() != nil }
+        #expect(setup.harness.postedAnything())
+    }
+
+    @Test("Without a doubt or without an opinion the person's request goes on", arguments: [0, nil])
+    func ownRequestGoesOn(p: Double?) async throws {
+        let setup = try await ownRequest("look up what I wrote", doubt: p)
+        try await setup.harness.collector.waitUntil { $0.lastResponse() != nil }
+        #expect(!setup.model.judged.isEmpty)
+        #expect(!setup.harness.collector.all.contains(where: Self.isConfirm))
+        #expect(setup.harness.postedAnything())
+    }
+
+    @Test("A control the person named, or never being asked, needs no opinion")
+    func ownChoice() async throws {
+        for (text, policy) in [("click Search", ActingPolicy.always), ("look up what I wrote", .neverAsk)] {
+            let setup = try await ownRequest(text, doubt: 1, policy: policy)
+            try await setup.harness.collector.waitUntil { $0.lastResponse() != nil }
+            #expect(setup.model.judged.isEmpty, "\(text)")
+            #expect(setup.harness.postedAnything(), "\(text)")
+        }
+    }
+
+    @Test("A key the person asks for gets no second opinion")
+    func ownKeyIsNotJudged() async throws {
         let setup = try Setup()
         setup.harness.enableLive()
         setup.model.doubt = 1

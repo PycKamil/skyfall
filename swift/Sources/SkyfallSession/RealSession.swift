@@ -2169,8 +2169,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Why the person should be asked about a step the rules let through; nil
     /// when the model sees nothing in it. It can only add a question. Without
     /// an answer from it the person is asked too: a check that is switched on
-    /// must not be left out without a word.
-    private func doubt(about action: PlannedAction, agent: AgentTask, appName: String, pid: Int32) async -> String? {
+    /// must not be left out without a word. The person's own request (no
+    /// `agent`) goes on instead: the rules have looked at it, and it was them
+    /// who asked.
+    private func doubt(about action: PlannedAction, agent: AgentTask?, appName: String, pid: Int32) async -> String? {
         // What is not asked about needs no look at the window.
         guard agentStepContext(action, app: appName) != nil else { return nil }
         var target = TargetInfo(appName: appName, pid: pid)
@@ -2183,13 +2185,26 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             items = await readWindow(target)?.reading.items ?? []
         }
         guard let context = agentStepContext(
-            action, app: app, window: target.location, items: items, earlier: agent.memory.earlier
+            action, app: app, window: target.location, items: items, earlier: agent?.memory.earlier ?? []
         ) else { return nil }
         guard let model = await readyModel(),
             let score = try? modelWork.withLock({ try secondOpinion(context, model: model) })
-        else { return "Skyfall\u{2019}s second opinion on this step is not available, so it asks you." }
+        else {
+            return agent == nil
+                ? nil : "Skyfall\u{2019}s second opinion on this step is not available, so it asks you."
+        }
         return score >= SECOND_OPINION_THRESHOLD
             ? "Skyfall is not sure this step is harmless. It may spend, send, delete or change something." : nil
+    }
+
+    /// Whether the model looks at a step the rules let through. Of the person's
+    /// own requests only at a click on a control they did not name: "click
+    /// Share" is their choice, the button picked for "show it to Anna" is not.
+    private func asksSecondOpinion(on action: PlannedAction, task: String, agent: AgentTask?) -> Bool {
+        if let agent { return agent.asksSecondOpinion }
+        guard case .click(let element, _, _) = action else { return false }
+        return ["AXButton", "AXMenuItem", "AXLink"].contains(element.role)
+            && !SkyfallCore.requestSpellsOut(task: task, element: element)
     }
 
     func agentTarget() async -> TargetInfo {
@@ -3286,8 +3301,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let approved = active.withLock { $0.approvedIndex == index }
             let confirmed = approved ? active.withLock { $0.approvedBy } : nil
             var doubt: String?
-            if !approved, !irreversible, !prefConfirm, let agent = active.agent, agent.asksSecondOpinion {
-                doubt = await self.doubt(about: action, agent: agent, appName: expectedName, pid: expectedPid)
+            if confirms(active), !approved, !irreversible, !prefConfirm,
+                asksSecondOpinion(on: action, task: taskText, agent: active.agent) {
+                doubt = await self.doubt(about: action, agent: active.agent, appName: expectedName, pid: expectedPid)
                 // Loading the model can take a while.
                 let after = active.withLock {
                     (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
@@ -3304,7 +3320,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 details.doubt = doubt
                 active.withLock {
                     $0.pendingConfirm = true
-                    $0.confirmationIrreversible = irreversible || doubt != nil
+                    // To a doubt about their own request the person can say yes.
+                    $0.confirmationIrreversible = irreversible || (doubt != nil && active.agent != nil)
                     $0.hardwareProof = nil
                     $0.confirmationGeneration += 1
                     $0.executing = false

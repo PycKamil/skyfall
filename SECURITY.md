@@ -46,7 +46,8 @@ the running app, and the old version is put back if the new one does not start.
 Irreversible words in a task or an element label (`delete`, `submit`,
 `empty trash`, …) set `needs_confirmation`; the cascade reports it and never
 auto-acts, whatever the confidence. The app asks for a physical click before
-such an action, unless the user chose "Never ask" in Settings: that turns off
+such an action (a spoken yes is enough when only the local model had a doubt
+about a control Skyfall picked), unless the user chose "Never ask" in Settings: that turns off
 every confirmation, is off by default and is explained each time it is chosen.
 
 ## Reporting

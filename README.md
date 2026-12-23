@@ -277,6 +277,11 @@ set `needs_confirmation`; the cascade reports it and never auto-acts,
 regardless of confidence. So do a button or Return that agrees to a dialog whose
 message has such a word, and Return in a text field of a web page. While macOS
 shows a password or permission prompt no step is performed (`SystemPrompts`).
+Names that are risky only on a control ("Merge pull request", "Shut Down", "Cancel
+subscription", and the common words of six other languages) are in
+`RiskyControls.swift`. When Skyfall picked a button, menu command or link that the
+request does not name, the local model gives a second opinion first and can have you
+asked; a spoken yes is enough for that question.
 
 **Live loop.** When Skyfall acts, every step is checked against the current screen
 right before it is posted: a target that moved is followed when its match is

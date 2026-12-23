@@ -1,9 +1,10 @@
 import Foundation
 
 // ---------------------------------------------------------------------------
-// SecondOpinion — the local model looks at a coding agent's step
+// SecondOpinion — the local model looks at a step before it is done
 //
-// The rules in AgentSteps decide first. Only a step they let through is shown
+// Steps of coding agents, and clicks of the person's own requests on a control
+// that Skyfall picked. The rules decide first. Only a step they let through is shown
 // to the model, and all it can do is have the person asked. It approves
 // nothing: what is on the screen could talk it into anything.
 // ---------------------------------------------------------------------------

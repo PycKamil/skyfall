@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
+  Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
+  common words in German, French, Spanish, Portuguese, Italian and Dutch.
+- **Second opinion on your own requests:** when Skyfall picks a button you did not
+  name, the model on this Mac can have you asked before it is clicked.
+
 ## 0.3.0 — 2026-12-23
 
 - **"This" is what's under the mouse:** point at a button and say "click this" or
