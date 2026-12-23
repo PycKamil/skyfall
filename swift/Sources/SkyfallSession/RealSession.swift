@@ -3933,30 +3933,37 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if let running = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleIdentifier == app.bundleId
         }) {
-            // AppKit activation must run on the main thread: this path is
-            // invoked from a detached task, and activating off the main
-            // thread is flaky and can silently fail to switch apps.
-            let ok = await MainActor.run {
-                running.activate(options: [.activateAllWindows])
-            }
-            if ok {
-                return LiveOpenedApp(ok: true, pid: running.processIdentifier, message: "activated")
-            }
-            // Fallback: activate the running instance through LaunchServices.
+            // Reopen through LaunchServices so an already-running app with no
+            // open windows receives the reopen event and brings back its main
+            // window (like clicking its Dock icon). `running.activate(...)`
+            // alone only raises the menu bar in that case.
             if let url = running.bundleURL
-                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId) {
+                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId)
+            {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = true
                 do {
                     let launched = try await NSWorkspace.shared.openApplication(
                         at: url, configuration: configuration
                     )
-                    return LiveOpenedApp(ok: true, pid: launched.processIdentifier, message: "activated")
+                    return LiveOpenedApp(
+                        ok: true, pid: launched.processIdentifier, message: "activated"
+                    )
                 } catch {
-                    // Fall through to the failure below.
+                    // Fall through to AppKit activation below.
                 }
             }
-            return LiveOpenedApp(ok: false, pid: running.processIdentifier, message: "could not activate")
+            // AppKit activation must run on the main thread: this path is
+            // invoked from a detached task, and activating off the main
+            // thread is flaky and can silently fail to switch apps.
+            let ok = await MainActor.run {
+                running.activate(options: [.activateAllWindows])
+            }
+            return LiveOpenedApp(
+                ok: ok,
+                pid: running.processIdentifier,
+                message: ok ? "activated" : "could not activate"
+            )
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
