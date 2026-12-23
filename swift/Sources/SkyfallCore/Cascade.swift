@@ -341,8 +341,11 @@ func arithmeticInstantPlan(_ task: String, elements: [Element]) -> InstantPlan? 
         words[1].allSatisfy({ $0.isNumber }), words[3].allSatisfy({ $0.isNumber })
     else { return nil }
     let labels = Set(elements.filter { $0.enabled }.map { $0.label })
-    let needed = Set((words[1] + words[3]).map(String.init) + ["+", "="])
-    guard needed.isSubset(of: labels) else { return nil }
+    let digits = Set((words[1] + words[3]).map(String.init))
+    // The macOS Calculator names these keys "Add" and "Equals".
+    guard digits.isSubset(of: labels),
+        !labels.isDisjoint(with: ["+", "Add"]), !labels.isDisjoint(with: ["=", "Equals"])
+    else { return nil }
     var steps: [PlannedAction] = []
     for ch in words[1] { steps.append(.press(KeyCombo(modifiers: [], key: String(ch)))) }
     steps.append(.press(KeyCombo(modifiers: [], key: "+")))
