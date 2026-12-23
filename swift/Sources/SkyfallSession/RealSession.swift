@@ -433,8 +433,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var liveFrontAppProvider: (@Sendable () -> (pid: Int32, name: String)?)?
     /// Tests: deterministic app launching for `open` actions.
     public var liveAppOpener: (@Sendable (AppRef) async -> LiveOpenedApp)?
-    /// Tests/bench: opens a URL instead of the user's browser.
-    public var liveURLOpener: (@Sendable (URL) -> Bool)?
+    /// Tests/bench: opens a URL instead of the user's browser. The app is the
+    /// browser the request named, if any.
+    public var liveURLOpener: (@Sendable (URL, AppRef?) -> Bool)?
     /// Tests/bench: the focused field of the injected screen.
     public var focusedFieldProvider: (@Sendable () -> FocusedField?)?
     /// Tests: whether macOS shows a password or permission prompt.
@@ -456,8 +457,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Tests: fixed target chip instead of reading the frontmost app.
     public var targetOverride: TargetInfo?
     /// Tests: the request before this one, instead of the recorded decision.
-    /// Names the app that covers a point (tests).
-    public var coveringAppProvider: (@Sendable (CGPoint) -> String?)?
+    /// The app that covers a point, and its process (tests).
+    public var coveringAppProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
+    /// The control on top of the one to draw in, and its process (tests).
+    public var controlOverProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
     /// Names the control the user clicked (tests).
     public var clickedControlProvider: (@Sendable (CGPoint) -> String?)?
     /// Whether "this" may mean the control under the mouse.
@@ -3703,15 +3706,27 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return nil
     }
 
-    /// A real click lands on whatever is on top. Pressing through
-    /// Accessibility does not, so this is asked only before a click.
-    private func coveredRefusal(_ point: CGPoint, pid: Int32, element: Element?) -> LivePostResult? {
+    /// Whether an agent may hear about this app: it is on the agent's list, if
+    /// there is one, and does not hold passwords.
+    func mayName(_ app: String?, pid: Int32, to limits: AgentLimits) -> Bool {
+        let bundleId = bundleIdentifier(pid: pid)
+        return limits.permits(bundleId: bundleId) && !keepsSecrets(name: app, bundleId: bundleId)
+    }
+
+    /// A real click or scroll goes to whatever is on top. Pressing through
+    /// Accessibility does not, so this is asked only before the mouse is used.
+    /// An agent may not know what else is open: see `mayName`.
+    private func coveredRefusal(
+        _ point: CGPoint, pid: Int32, element: Element?, agent: AgentTask?, to verb: String = "click"
+    ) -> LivePostResult? {
         let live = screenProbeOverride == nil && pid > 0
         guard let app = coveringAppProvider?(point)
             ?? (live ? AXActions.appCovering(point, pid: pid_t(pid), element: element, ownPid: ownPid) : nil)
         else { return nil }
+        let isNamed = agent.map { mayName(app.name, pid: app.pid, to: $0.limits) } ?? true
         return LivePostResult(
-            ok: false, message: "\(app) covers the place to click. Move its window aside, then ask again."
+            ok: false,
+            message: "\(isNamed ? app.name : "Another app") covers the place to \(verb). Move its window aside, then ask again."
         )
     }
 
@@ -3766,7 +3781,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(pid)) { return Self.outOfView }
-            if let refusal = coveredRefusal(point, pid: pid, element: element) { return refusal }
+            if let refusal = coveredRefusal(point, pid: pid, element: element, agent: active.agent) { return refusal }
             guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .clickPoint(let x, let y, let target):
@@ -3779,7 +3794,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 }
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
-            if let refusal = coveredRefusal(point, pid: pid, element: nil) { return refusal }
+            if let refusal = coveredRefusal(point, pid: pid, element: nil, agent: active.agent) { return refusal }
             guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .press(let combo):
@@ -3800,7 +3815,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 let point = CGPoint(x: c.x, y: c.y)
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }
                 if forAgent, !AXActions.isInView(into, pid: pid_t(pid)) { return Self.outOfView }
-                if let refusal = coveredRefusal(point, pid: pid, element: into) { return refusal }
+                if let refusal = coveredRefusal(point, pid: pid, element: into, agent: active.agent) { return refusal }
                 guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             }
             if inserted { return LivePostResult(ok: true, message: "typed") }
@@ -3824,6 +3839,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     point = nil
                 }
             }
+            // Without a point the scroll goes to where the mouse is.
+            if let agent = active.agent, let place = point ?? CGEvent(source: nil)?.location,
+                let refusal = coveredRefusal(place, pid: pid, element: at, agent: agent, to: "scroll") {
+                return refusal
+            }
             input.scroll(direction: direction, amount: max(1, amount), at: point)
             withLock { lastScrollMemory = (direction, amount) }
             return LivePostResult(ok: true, message: "scrolled")
@@ -3839,11 +3859,16 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             let blocked = { [self] () -> LivePostResult? in
                 for start in onScreen.compactMap(\.first) {
-                    if let refusal = coveredRefusal(start, pid: pid, element: element) { return refusal }
-                    if liveAX, let other = AXActions.controlOver(element, at: start) {
-                        return LivePostResult(
-                            ok: false, message: "a line starts on \u{201C}\(other)\u{201D}: keep away from it"
-                        )
+                    if let refusal = coveredRefusal(start, pid: pid, element: element, agent: active.agent) {
+                        return refusal
+                    }
+                    if let other = controlOverProvider?(start)
+                        ?? (liveAX ? AXActions.controlOver(element, at: start, pid: pid_t(pid)) : nil) {
+                        let app = NSRunningApplication(processIdentifier: other.pid)?.localizedName
+                        let isNamed = other.pid == pid
+                            || active.agent.map { mayName(app, pid: other.pid, to: $0.limits) } ?? true
+                        let name = isNamed ? "\u{201C}\(other.name)\u{201D}" : "another control"
+                        return LivePostResult(ok: false, message: "a line starts on \(name): keep away from it")
                     }
                 }
                 return nil
@@ -3903,7 +3928,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             )
         case .openURL(let url, let browser):
             if let browser {
-                let opened = liveAppOpener != nil ? await liveAppOpener!(browser) : await openApplication(browser)
+                let opened = liveAppOpener != nil ? await liveAppOpener!(browser) : await openApplication(browser, reopen: false)
                 if opened.ok, let openedPid = opened.pid, openedPid > 0 {
                     if screenProbeOverride == nil {
                         _ = AXActions.waitForWindow(pid: pid_t(openedPid), cancelled: { active.cancelled.isSet })
@@ -3919,9 +3944,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             // Starting the browser took its time.
             guard goesOn() else { return .interrupted }
-            let ok = liveURLOpener?(parsed) ?? NSWorkspace.shared.open(parsed)
+            let ok: Bool
+            if let opener = liveURLOpener {
+                ok = opener(parsed, browser)
+            } else {
+                ok = await openAddress(parsed, in: browser)
+            }
             if ok, active.agent != nil, liveURLOpener == nil { await followBrowser(action, active: active) }
-            return LivePostResult(ok: ok, message: ok ? "opened \(url)" : "could not open \(url)")
+            let place = browser.map { " in \($0.name)" } ?? ""
+            return LivePostResult(ok: ok, message: (ok ? "opened " : "could not open ") + url + place)
         case .point, .highlight:
             return LivePostResult(ok: true, message: "shown")
         case .answer, .decline, .ask:
@@ -3929,34 +3960,66 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
-    private func openApplication(_ app: AppRef) async -> LiveOpenedApp {
+    /// Open an address in `browser`, or in the default browser when the request
+    /// named none. A named browser that fails is not replaced by the default
+    /// one: the person asked for, and allowed, that very app.
+    private func openAddress(_ url: URL, in browser: AppRef?) async -> Bool {
+        guard let browser else { return NSWorkspace.shared.open(url) }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleId) else {
+            return false
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        do {
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// `reopen` brings back the main window of a running app that has none.
+    /// Pass false when the caller opens a window itself, as a web address
+    /// does: the app would make an empty one first.
+    private func openApplication(_ app: AppRef, reopen: Bool = true) async -> LiveOpenedApp {
         if let running = NSWorkspace.shared.runningApplications.first(where: {
             $0.bundleIdentifier == app.bundleId
         }) {
             // AppKit activation must run on the main thread: this path is
             // invoked from a detached task, and activating off the main
             // thread is flaky and can silently fail to switch apps.
-            let ok = await MainActor.run {
-                running.activate(options: [.activateAllWindows])
+            let activate: @Sendable () async -> Bool = {
+                await MainActor.run { running.activate(options: [.activateAllWindows]) }
             }
-            if ok {
+            if !reopen, await activate() {
                 return LiveOpenedApp(ok: true, pid: running.processIdentifier, message: "activated")
             }
-            // Fallback: activate the running instance through LaunchServices.
+            // Reopen through LaunchServices so an already-running app with no
+            // open windows receives the reopen event and brings back its main
+            // window (like clicking its Dock icon). Activation alone only
+            // raises the menu bar in that case.
             if let url = running.bundleURL
-                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId) {
+                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleId)
+            {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = true
                 do {
                     let launched = try await NSWorkspace.shared.openApplication(
                         at: url, configuration: configuration
                     )
-                    return LiveOpenedApp(ok: true, pid: launched.processIdentifier, message: "activated")
+                    return LiveOpenedApp(
+                        ok: true, pid: launched.processIdentifier, message: "activated"
+                    )
                 } catch {
-                    // Fall through to the failure below.
+                    // Fall through to AppKit activation below.
                 }
             }
-            return LiveOpenedApp(ok: false, pid: running.processIdentifier, message: "could not activate")
+            let ok = await activate()
+            return LiveOpenedApp(
+                ok: ok,
+                pid: running.processIdentifier,
+                message: ok ? "activated" : "could not activate"
+            )
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
@@ -4027,8 +4090,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 offer = nil
             }
         case .click(let element, _, _):
-            let label = element.label.lowercased()
-            if label.contains("trash") || label.contains("move to trash") {
+            if namesTrash(element.label) {
                 offer = UndoOffer(kind: .putBack, label: "Put Back", shortcut: "⌘Z", appName: appName)
             } else {
                 offer = nil
@@ -4156,7 +4218,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .type(let text, let named):
             if isDeniedTypedText(text) { return .blocked("I won't type that command.") }
             if let named {
-                if words(named.label).contains(where: { ["password", "passcode"].contains($0) }) {
+                if isSecretField(named.label) {
                     return .blocked("Type passwords yourself.")
                 }
                 return act(.type(text: text, into: named), on: named)

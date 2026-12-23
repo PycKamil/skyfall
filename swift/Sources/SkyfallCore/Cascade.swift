@@ -337,18 +337,82 @@ func arithmeticInstantPlan(_ task: String, elements: [Element]) -> InstantPlan? 
     // Transcripts carry punctuation ("Add 2 and 2."): trim it per word.
     let words = task.lowercased().split(whereSeparator: { $0.isWhitespace })
         .map { String($0).trimmingCharacters(in: .punctuationCharacters) }
-    guard words.count == 4, words[0] == "add", words[2] == "and",
-        words[1].allSatisfy({ $0.isNumber }), words[3].allSatisfy({ $0.isNumber })
-    else { return nil }
+    guard words.first == "add", let (first, second) = twoNumbers(words.dropFirst()) else { return nil }
     let labels = Set(elements.filter { $0.enabled }.map { $0.label })
-    let needed = Set((words[1] + words[3]).map(String.init) + ["+", "="])
-    guard needed.isSubset(of: labels) else { return nil }
-    var steps: [PlannedAction] = []
-    for ch in words[1] { steps.append(.press(KeyCombo(modifiers: [], key: String(ch)))) }
-    steps.append(.press(KeyCombo(modifiers: [], key: "+")))
-    for ch in words[3] { steps.append(.press(KeyCombo(modifiers: [], key: String(ch)))) }
-    steps.append(.press(KeyCombo(modifiers: [], key: "=")))
-    return InstantPlan(steps: steps, continues: false, note: "calculator: add \(words[1]) and \(words[3])")
+    // The macOS Calculator names these keys "Add" and "Equals".
+    guard Set((first + second).map(String.init)).isSubset(of: labels),
+        !labels.isDisjoint(with: ["+", "Add"]), !labels.isDisjoint(with: ["=", "Equals"])
+    else { return nil }
+    let keys = first.map(String.init) + ["+"] + second.map(String.init) + ["="]
+    var steps: [PlannedAction] = keys.map { .press(KeyCombo(modifiers: [], key: $0)) }
+    // The key reads "Clear" while something unfinished is on the display and
+    // "All Clear" otherwise. Without this, 7 on the display makes it 77 + 4.
+    // A click, because Esc would stop this very request.
+    if let clear = elements.first(where: { $0.enabled && $0.role == "AXButton" && $0.label == "Clear" }) {
+        steps.insert(.click(element: clear, x: clear.x + clear.width / 2, y: clear.y + clear.height / 2), at: 0)
+    }
+    return InstantPlan(steps: steps, continues: false, note: "calculator: add \(first) and \(second)")
+}
+
+/// The digits of "7 and 4" or "one hundred and five and six". nil unless
+/// exactly one "and" can stand between two numbers.
+private func twoNumbers(_ words: ArraySlice<String>) -> (String, String)? {
+    let pairs = words.indices.filter { words[$0] == "and" }.compactMap { index -> (String, String)? in
+        guard let first = spokenNumber(words[..<index]), let second = spokenNumber(words[(index + 1)...])
+        else { return nil }
+        return (first, second)
+    }
+    return pairs.count == 1 ? pairs[0] : nil
+}
+
+private let smallNumbers: [String: Int] = Dictionary(uniqueKeysWithValues: [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+].enumerated().map { ($1, $0) })
+private let tens: [String: Int] = [
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+]
+
+/// The digits of one number, written ("42") or in words up to the thousands
+/// ("forty-two", "a hundred and five"). nil when it is not exactly one number.
+func spokenNumber(_ words: ArraySlice<String>) -> String? {
+    if words.count == 1, let word = words.first, !word.isEmpty, word.allSatisfy({ $0.isNumber }) { return word }
+    let words = words.flatMap { $0.split(separator: "-").map(String.init) }
+    if let index = words.firstIndex(of: "thousand") {
+        let count = words[..<index]
+        guard let head = count == ["a"] ? 1 : belowThousand(count), head > 0,
+            let rest = afterScale(words[(index + 1)...], belowThousand)
+        else { return nil }
+        return String(head * 1000 + rest)
+    }
+    return belowThousand(words[...]).map(String.init)
+}
+
+private func belowThousand(_ words: ArraySlice<String>) -> Int? {
+    guard let index = words.firstIndex(of: "hundred") else { return belowHundred(words) }
+    let head = words[..<index]
+    guard head.count == 1, let word = head.first,
+        let hundreds = word == "a" ? 1 : smallNumbers[word], (1...9).contains(hundreds),
+        let rest = afterScale(words[(index + 1)...], belowHundred)
+    else { return nil }
+    return hundreds * 100 + rest
+}
+
+/// What follows "hundred" or "thousand": nothing, "five" or "and five".
+private func afterScale(_ words: ArraySlice<String>, _ read: (ArraySlice<String>) -> Int?) -> Int? {
+    if words.isEmpty { return 0 }
+    guard let rest = read(words.first == "and" ? words.dropFirst() : words), rest > 0 else { return nil }
+    return rest
+}
+
+private func belowHundred(_ words: ArraySlice<String>) -> Int? {
+    guard let first = words.first else { return nil }
+    if words.count == 1 { return smallNumbers[first] ?? tens[first] }
+    guard words.count == 2, let ten = tens[first], let last = words.last,
+        let unit = smallNumbers[last], (1...9).contains(unit)
+    else { return nil }
+    return ten + unit
 }
 
 /// The instant layer for one request; `nil` falls through to rule matching.
@@ -358,6 +422,11 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
     }
     if let question = addressQuestion(args.task) {
         return InstantPlan(steps: [.ask(question: question)], continues: false, note: "unclear address")
+    }
+    // "Turn off Calendar" with a switch called that on screen means the switch.
+    if let request = Language.appRequest(in: args.task), request.verb == .turnOn || request.verb == .turnOff,
+        elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
+        return nil
     }
     guard let parse = parseRequest(args.task) else { return nil }
     switch parse {
@@ -443,7 +512,7 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
 /// The app a spoken name means. A name that only sounds like an app's is left
 /// alone when something on the screen carries it.
 func heardApp(_ name: String, elements: [Element]) -> AppRef? {
-    if let app = AppIndex.shared.resolve(name).singleApp { return app }
+    if let app = AppIndex.shared.resolveSaid(name).singleApp { return app }
     guard case .found(let app) = AppIndex.shared.resolveHeard(name) else { return nil }
     let heard = AppIndex.joined(name)
     return elements.contains { $0.enabled && AppIndex.joined($0.label) == heard } ? nil : app
@@ -688,33 +757,9 @@ public func displayElementMatch(_ elements: [Element], task: String) -> Int? {
 // Irreversible-action check
 // ---------------------------------------------------------------------------
 
-let IRREVERSIBLE = [
-    "delete", "remove", "erase", "send", "pay", "buy", "purchase", "order",
-    "checkout", "submit", "confirm", "transfer", "publish", "post",
-    "empty trash", "uninstall", "format", "sign out", "log out", "quit",
-    "discard", "overwrite", "reset",
-]
-
-/// Word-boundary, case-insensitive phrase containment (punctuation is space).
-public func containsPhrase(haystack: String, needle: String) -> Bool {
-    let normalized = String(haystack.lowercased().map { character -> Character in
-        character.isLetter || character.isNumber ? character : " "
-    })
-    .split(separator: " ", omittingEmptySubsequences: true)
-    .joined(separator: " ")
-    return " \(normalized) ".contains(" \(needle) ")
-}
-
 /// True when the task or the picked label names an irreversible action.
 public func needsConfirmation(task: String, label: String) -> Bool {
-    if isHarmlessLabel(label),
-        !IRREVERSIBLE.contains(where: { containsPhrase(haystack: task, needle: $0) })
-    {
-        return false
-    }
-    return IRREVERSIBLE.contains { word in
-        containsPhrase(haystack: task, needle: word) || containsPhrase(haystack: label, needle: word)
-    }
+    Language.namesRiskyAct(task) || (!isHarmlessLabel(label) && Language.namesRiskyAct(label))
 }
 
 // ---------------------------------------------------------------------------
@@ -848,7 +893,8 @@ func quitSteps(for name: String, frontApp: FrontAppInfo? = nil) -> [PlannedActio
     if let frontApp, frontApp.name.lowercased() == trimmed.lowercased() {
         return [.press(KeyCombo(machine: "cmd+q")!)]
     }
-    if let app = AppIndex.shared.resolve(trimmed).singleApp {
+    if let app = AppIndex.shared.resolveSaid(trimmed).singleApp {
+        if let frontApp, frontApp.bundleId == app.bundleId { return [.press(KeyCombo(machine: "cmd+q")!)] }
         return [.open(app: app), .press(KeyCombo(machine: "cmd+q")!)]
     }
     return []
@@ -1906,7 +1952,10 @@ func routeTurn(
                 result.actions = steps
                 return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
             }
-            if let app = appToOpen(in: args.task) {
+            let said = Language.appRequest(in: args.task).flatMap { request in
+                request.verb == .open ? AppIndex.shared.resolveHeard(request.name).singleApp : nil
+            }
+            if let app = said ?? appToOpen(in: args.task) {
                 var result = baseDecision(
                     task: args.task, stage: .model, element: nil, click: nil, p: nil,
                     timings: timings, note: note

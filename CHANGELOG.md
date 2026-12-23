@@ -6,6 +6,8 @@
   "maximize this window", "center the window" and "put the window back" choose the
   command macOS has for it in the Window menu, without asking the model. English only,
   and only in apps that have those commands.
+- **Adding in Calculator:** "add seven and four" works with number words too, and an
+  unfinished number on the display is cleared first.
 
 ## 0.3.0 — 2026-12-23
 

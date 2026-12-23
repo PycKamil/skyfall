@@ -294,7 +294,7 @@ extension RealSession {
         let limits = settings.limits(for: call.client)
         func inFront(_ place: AgentMemory.Place) throws {
             guard place.pid == front.pid else {
-                throw Refusal("\(place.app) is not in front, \(limits.permits(bundleId: bundleIdentifier(pid: front.pid)) ? front.appName : "another app") is. Use `open` to go to \(place.app).")
+                throw Refusal("\(place.app) is not in front, \(mayName(front.appName, pid: front.pid, to: limits) ? front.appName : "another app") is. Use `open` to go to \(place.app).")
             }
         }
         func control() throws -> Element? {
@@ -413,11 +413,12 @@ extension RealSession {
 
     /// The app to read: the one called `name`, or the one in front.
     private func readable(_ name: String?, front: TargetInfo, limits: AgentLimits) throws -> TargetInfo {
-        var target = front
+        var target = front, isAskedFor = false
         if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty {
             guard let app = Self.runningApp(named: name) else {
                 throw Refusal("No app called \u{201C}\(name.prefix(60))\u{201D} is running.")
             }
+            isAskedFor = true
             target = TargetInfo(
                 appName: app.localizedName ?? name, pid: app.processIdentifier,
                 location: TargetReader.windowTitle(pid: app.processIdentifier)
@@ -425,10 +426,13 @@ extension RealSession {
         }
         let bundleId = NSRunningApplication(processIdentifier: target.pid)?.bundleIdentifier
         guard !SystemPrompts.owns(bundleId: bundleId, name: target.appName) else { throw Refusal(promptNotice) }
-        guard !keepsSecrets(name: target.appName, bundleId: bundleId) else {
-            throw Refusal("\(target.appName) holds passwords. Skyfall does not read it for agents.")
-        }
         guard limits.permits(bundleId: bundleIdentifier(pid: target.pid)) else { throw Refusal(limits.appRefusal) }
+        guard !keepsSecrets(name: target.appName, bundleId: bundleId) else {
+            // An agent that did not ask for this app does not hear that it is in front.
+            throw Refusal(isAskedFor
+                ? "\(target.appName) holds passwords. Skyfall does not read it for agents."
+                : "Skyfall does not read the app in front for agents. Use `open` to go to another one.")
+        }
         return target
     }
 
