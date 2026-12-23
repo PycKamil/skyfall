@@ -125,9 +125,28 @@ import Testing
         "center the text", "center this", "fill the form", "restore the file", "put the window title on the left",
         "don't move the window to the left", "move the left window", "snap a photo of the screen",
         "move the window to the left and then close it",
+        // Another display, not a half of this one.
+        "move this window to the right display", "put the window on the left screen",
+        "move the window to the screen on the right", "put this window on the left half of the right screen",
+        // Something in the app, not its window.
+        "snap this to the left", "move it to the top of the screen", "tile that right", "fill the screen with this",
+        "center it in the window", "put this at the top of the window", "snap to the left of the window",
     ])
     func notTheWindow(request: String) {
         #expect(windowCommand(request) == nil)
+    }
+
+    @Test("The app's own command and button come before the ones of macOS")
+    func ownCommandFirst() {
+        let own = windowMenus + [command("Window > Center Window")]
+        #expect(menuCommand("center the window", screen: [], menus: { own })?.label == "Center Window")
+        #expect(menuCommand("center this window", screen: [], menus: { [own.last!] })?.label == "Center Window")
+        let button = Element(
+            id: "A", role: "AXButton", label: "Maximize Window", x: 0, y: 0, width: 9, height: 9, enabled: true
+        )
+        for request in ["maximize the window", "maximize this window"] {
+            #expect(menuCommand(request, screen: [button], menus: { windowMenus }) == nil)
+        }
     }
 
     @Test("An app without the command leaves it to the model")
@@ -150,5 +169,43 @@ import Testing
         #expect(element.shownName == "Window › Move & Resize › Right")
         let end = try next(goal, ["click Budget", "click Right"])
         guard case .complete = end else { Issue.record("\(end)"); return }
+    }
+
+    private func next(
+        _ goal: String, _ done: [String], app: String = "Test", menus: [Element], model: SilentModel = SilentModel()
+    ) throws -> NextStep {
+        try planNextStep(goal: goal, done: done, elements: [], appName: app, model: model, menus: { menus }).step
+    }
+
+    @Test("The same move can be asked for twice")
+    func windowMovedTwice() throws {
+        let goal = "open Safari and maximize the window and then open Calculator and maximize the window"
+        let one = ["open Safari", "click Fill"]
+        let open = try next(goal, one, app: "Safari", menus: windowMenus)
+        guard case .open(let app) = open else { Issue.record("\(open)"); return }
+        #expect(app.name == "Calculator")
+        let two = one + ["open Calculator"]
+        let again = try next(goal, two, app: "Calculator", menus: windowMenus)
+        guard case .click(let element) = again else { Issue.record("\(again)"); return }
+        #expect(element.label == "Fill")
+        let end = try next(goal, two + ["click Fill"], app: "Calculator", menus: windowMenus)
+        guard case .complete = end else { Issue.record("\(end)"); return }
+    }
+
+    @Test("A move done with the app's own control is done", arguments: [
+        ("maximize the window", "click Maximize"), ("center this window", "click Center Window"),
+    ])
+    func ownControlEnds(goal: String, step: String) throws {
+        let end = try next(goal, [step], menus: [])
+        guard case .complete = end else { Issue.record("\(end)"); return }
+    }
+
+    @Test("\"Put the window on the left\" carries no text to type")
+    func windowIsNoText() throws {
+        let model = SilentModel()
+        model.reply = "window"
+        let step = try next("open the budget and put the window on the left", ["click Budget"], menus: windowMenus, model: model)
+        guard case .click(let element) = step else { Issue.record("\(step)"); return }
+        #expect(element.label == "Left")
     }
 }

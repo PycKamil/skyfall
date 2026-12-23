@@ -139,8 +139,6 @@ private func hasTyped(_ text: String, _ done: [String]) -> Bool {
 
 /// True when the steps done finish this part of the request.
 func isFinished(part: String, payload: String?, done: [String], appName: String?) -> Bool {
-    // "Left" says less than "the left half of the screen".
-    if let command = windowCommand(part) { return hasClicked(command.label, done) }
     if let named = namedFieldText(part) { return hasTyped(named.text, done) }
     let mail = mailFieldTexts(part)
     if !mail.isEmpty {
@@ -287,7 +285,7 @@ func goalPayload(_ goal: String, done: [String] = [], model: any Model) throws -
         let partWords = words(part)
         return mentions(part, textCues) && !clickVerbs.contains(partWords.first ?? "")
             && !Set(partWords).subtracting(rankingStopWords).isSubset(of: clicked)
-            && namedFieldText(part) == nil
+            && namedFieldText(part) == nil && windowCommand(part) == nil
     }
     if let new = renamed(goal) { return new }
     guard let typing else { return nil }
@@ -408,8 +406,15 @@ public func planNextStep(
         let asked = parts[...index].count { keyRequest($0) == combo }
         return done.count { $0 == "press \(combo.display)" } >= asked
     }
+    /// So can the same move, for the windows of two apps. A click on the app's
+    /// own "Maximize" counts too.
+    func hasMoved(_ part: String, _ label: String, asOf index: Int) -> Bool {
+        let asked = parts[...index].count { windowCommand($0)?.label == label }
+        return done.count { hasClicked(label, [$0]) || isCovered(goal: part, done: [$0], appName: nil) } >= asked
+    }
     let open = parts.enumerated().filter { index, part in
         if let combo = keyRequest(part) { return !hasPressed(combo, asOf: index) }
+        if let command = windowCommand(part) { return !hasMoved(part, command.label, asOf: index) }
         guard let wanted = switchRequest(part) else {
             return !isFinished(part: part, payload: text(of: part), done: done, appName: appName)
         }
@@ -493,7 +498,8 @@ public func planNextStep(
         if let control = creationControl(elements, goal: part, done: done) {
             return click(control)
         }
-        if let command = menuCommand(part, screen: elements, menus: menus), !hasClicked(command.label, done) {
+        if let command = menuCommand(part, screen: elements, menus: menus),
+            windowCommand(part) != nil || !hasClicked(command.label, done) {
             return PlannedStep(step: .click(command))
         }
         let offered = screenCandidates(usable, task: part).top
