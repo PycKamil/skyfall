@@ -337,21 +337,82 @@ func arithmeticInstantPlan(_ task: String, elements: [Element]) -> InstantPlan? 
     // Transcripts carry punctuation ("Add 2 and 2."): trim it per word.
     let words = task.lowercased().split(whereSeparator: { $0.isWhitespace })
         .map { String($0).trimmingCharacters(in: .punctuationCharacters) }
-    guard words.count == 4, words[0] == "add", words[2] == "and",
-        words[1].allSatisfy({ $0.isNumber }), words[3].allSatisfy({ $0.isNumber })
-    else { return nil }
+    guard words.first == "add", let (first, second) = twoNumbers(words.dropFirst()) else { return nil }
     let labels = Set(elements.filter { $0.enabled }.map { $0.label })
-    let digits = Set((words[1] + words[3]).map(String.init))
     // The macOS Calculator names these keys "Add" and "Equals".
-    guard digits.isSubset(of: labels),
+    guard Set((first + second).map(String.init)).isSubset(of: labels),
         !labels.isDisjoint(with: ["+", "Add"]), !labels.isDisjoint(with: ["=", "Equals"])
     else { return nil }
-    var steps: [PlannedAction] = []
-    for ch in words[1] { steps.append(.press(KeyCombo(modifiers: [], key: String(ch)))) }
-    steps.append(.press(KeyCombo(modifiers: [], key: "+")))
-    for ch in words[3] { steps.append(.press(KeyCombo(modifiers: [], key: String(ch)))) }
-    steps.append(.press(KeyCombo(modifiers: [], key: "=")))
-    return InstantPlan(steps: steps, continues: false, note: "calculator: add \(words[1]) and \(words[3])")
+    let keys = first.map(String.init) + ["+"] + second.map(String.init) + ["="]
+    var steps: [PlannedAction] = keys.map { .press(KeyCombo(modifiers: [], key: $0)) }
+    // The key reads "Clear" while something unfinished is on the display and
+    // "All Clear" otherwise. Without this, 7 on the display makes it 77 + 4.
+    // A click, because Esc would stop this very request.
+    if let clear = elements.first(where: { $0.enabled && $0.role == "AXButton" && $0.label == "Clear" }) {
+        steps.insert(.click(element: clear, x: clear.x + clear.width / 2, y: clear.y + clear.height / 2), at: 0)
+    }
+    return InstantPlan(steps: steps, continues: false, note: "calculator: add \(first) and \(second)")
+}
+
+/// The digits of "7 and 4" or "one hundred and five and six". nil unless
+/// exactly one "and" can stand between two numbers.
+private func twoNumbers(_ words: ArraySlice<String>) -> (String, String)? {
+    let pairs = words.indices.filter { words[$0] == "and" }.compactMap { index -> (String, String)? in
+        guard let first = spokenNumber(words[..<index]), let second = spokenNumber(words[(index + 1)...])
+        else { return nil }
+        return (first, second)
+    }
+    return pairs.count == 1 ? pairs[0] : nil
+}
+
+private let smallNumbers: [String: Int] = Dictionary(uniqueKeysWithValues: [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+].enumerated().map { ($1, $0) })
+private let tens: [String: Int] = [
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+]
+
+/// The digits of one number, written ("42") or in words up to the thousands
+/// ("forty-two", "a hundred and five"). nil when it is not exactly one number.
+func spokenNumber(_ words: ArraySlice<String>) -> String? {
+    if words.count == 1, let word = words.first, !word.isEmpty, word.allSatisfy({ $0.isNumber }) { return word }
+    let words = words.flatMap { $0.split(separator: "-").map(String.init) }
+    if let index = words.firstIndex(of: "thousand") {
+        let count = words[..<index]
+        guard let head = count == ["a"] ? 1 : belowThousand(count), head > 0,
+            let rest = afterScale(words[(index + 1)...], belowThousand)
+        else { return nil }
+        return String(head * 1000 + rest)
+    }
+    return belowThousand(words[...]).map(String.init)
+}
+
+private func belowThousand(_ words: ArraySlice<String>) -> Int? {
+    guard let index = words.firstIndex(of: "hundred") else { return belowHundred(words) }
+    let head = words[..<index]
+    guard head.count == 1, let word = head.first,
+        let hundreds = word == "a" ? 1 : smallNumbers[word], (1...9).contains(hundreds),
+        let rest = afterScale(words[(index + 1)...], belowHundred)
+    else { return nil }
+    return hundreds * 100 + rest
+}
+
+/// What follows "hundred" or "thousand": nothing, "five" or "and five".
+private func afterScale(_ words: ArraySlice<String>, _ read: (ArraySlice<String>) -> Int?) -> Int? {
+    if words.isEmpty { return 0 }
+    guard let rest = read(words.first == "and" ? words.dropFirst() : words), rest > 0 else { return nil }
+    return rest
+}
+
+private func belowHundred(_ words: ArraySlice<String>) -> Int? {
+    guard let first = words.first else { return nil }
+    if words.count == 1 { return smallNumbers[first] ?? tens[first] }
+    guard words.count == 2, let ten = tens[first], let last = words.last,
+        let unit = smallNumbers[last], (1...9).contains(unit)
+    else { return nil }
+    return ten + unit
 }
 
 /// The instant layer for one request; `nil` falls through to rule matching.
