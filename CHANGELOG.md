@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Faster answers:** written answers take about a third less time, and finding a button
+  on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
+  model file guesses the next words and the model checks them, so the text stays the same.
+
 ## 0.3.0 — 2026-12-23
 
 - **"This" is what's under the mouse:** point at a button and say "click this" or

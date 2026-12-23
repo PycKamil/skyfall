@@ -93,6 +93,9 @@ public func packCStrings(_ targets: [String]) -> (buffer: [CChar], offsets: [Int
     return (buffer, offsets)
 }
 
+/// `kLiteRtLmSpeculativeDecodingModeOn` in LiteRT-LM's `c/engine.h`.
+private let SPECULATIVE_DECODING_MODE_ON: Int32 = 1
+
 /// A loaded engine: one `.litertlm` model, NPU text, GPU vision, CPU audio.
 public final class Engine {
     public let lib: LitertLib
@@ -142,9 +145,29 @@ public final class Engine {
         }
         try Engine.check(lib.engineSettingsSetMaxNumTokens(settings!, 4096), lib,
                          "litert_lm_engine_settings_set_max_num_tokens")
+        try Engine.setSpeculativeDecoding(settings!, lib)
         var created: UnsafeMutableRawPointer?
         try Engine.check(lib.engineCreate(settings!, &created), lib, "litert_lm_engine_create")
         engine = created!
+    }
+
+    /// Let the small drafter in the model file guess the next tokens, which the
+    /// model then checks together. Its own choice still counts, so this makes
+    /// longer texts faster; scoring decodes nothing.
+    private static func setSpeculativeDecoding(_ settings: UnsafeMutableRawPointer, _ lib: LitertLib) throws {
+        var config: UnsafeMutableRawPointer?
+        try check(
+            lib.speculativeDecodingConfigCreate(&config), lib, "litert_lm_speculative_decoding_config_create"
+        )
+        defer { lib.speculativeDecodingConfigDelete(config) }
+        try check(
+            lib.speculativeDecodingConfigSetMode(config, SPECULATIVE_DECODING_MODE_ON), lib,
+            "litert_lm_speculative_decoding_config_set_mode"
+        )
+        try check(
+            lib.engineSettingsSetSpeculativeDecodingConfig(settings, config), lib,
+            "litert_lm_engine_settings_set_speculative_decoding_config"
+        )
     }
 
     /// A session with the given config (sampler params are created when
