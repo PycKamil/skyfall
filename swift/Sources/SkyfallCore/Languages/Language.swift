@@ -29,6 +29,9 @@ public struct Language: Sendable {
     /// How a Latin letter or a digit is read out, for "티쓰리": T3.
     var spelledOut: [Character: [String]] = [:]
     let safety: SafetyWords
+    /// Commands with the verb first, in the English the rules read
+    /// (Commands.swift); empty for English itself.
+    var commands = CommandWords()
 
     public static let all: [Language] = [.english, .korean, .chinese, .spanish]
     /// The codes of all but English, which the names in an app itself are in.

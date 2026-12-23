@@ -8,20 +8,27 @@ import Foundation
 // request as it was said.
 // ---------------------------------------------------------------------------
 
-private let politeOpenings = [
+private let politeOpenings = ([
     "hey skyfall", "ok skyfall", "okay skyfall", "skyfall", "hey", "hi", "okay", "ok", "so", "um", "uh",
     "please", "just", "can you", "could you", "would you", "will you", "can we", "could we",
     "i want to", "i want you to", "i wanna", "i need to", "i need you to", "i would like to",
     "i would like you to", "i'd like to", "i'd like you to", "i\u{2019}d like to", "i\u{2019}d like you to",
     "let's", "let\u{2019}s", "lets", "go ahead and",
-].sorted { $0.count > $1.count }
+] + Language.politeOpenings).sorted { $0.count > $1.count }
 
-private let politeEndings = ["please", "for me", "thanks", "thank you", "right now"]
+private let politeEndings = ["please", "for me", "thanks", "thank you", "right now"] + Language.politeEndings
 
-/// The request without the polite words before it. The rest keeps its words
-/// and case, so text to type is not touched.
+/// The request as the rules read it: without the polite words before it, and
+/// with a command of another language in English ("abre Safari" is "open
+/// Safari", Languages/Commands.swift). The rest keeps its words and case, so
+/// text to type is not touched.
 public func withoutPoliteOpening(_ text: String) -> String {
-    var rest = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    Language.inEnglish(withoutOpening(text))
+}
+
+private func withoutOpening(_ text: String) -> String {
+    // "¿Puedes abrir Safari?"
+    var rest = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "¿¡")))
     while true {
         let lowered = rest.lowercased()
         guard lowered.count == rest.count,
