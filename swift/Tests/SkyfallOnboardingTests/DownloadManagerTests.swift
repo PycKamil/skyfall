@@ -12,19 +12,31 @@ import XCTest
 
 /// Serves bytes from an in-memory payload, honouring `Range: bytes=<n>-`
 /// (206) unless `ignoresRange` is set (200 with the whole body).
-final class StubDownloadProtocol: URLProtocol {
+final class StubDownloadProtocol: URLProtocol, @unchecked Sendable {
+    struct Fault: Sendable {
+        var bytesBeforeError: Int
+        var error: URLError
+    }
+
     struct Request {
         var url: String
         var body: Data
         var ignoresRange = false
         var status: Int?
+        /// Per-attempt faults (0-based by request count). Empty means succeed.
+        var faults: [Fault] = []
+        /// Optional 0-based attempt index that never finishes until cancelled.
+        var hangOnAttempt: Int?
         /// Recorded Range header values, in order, for the assertions.
         var rangeHeaders: [String] = []
         /// How many times the server was asked for this artifact.
         var requests = 0
+        /// How many injected faults have been delivered via didFailWithError.
+        var faultsDelivered = 0
     }
 
     private static let payloads = Mutex<[String: Request]>([:])
+    private let stopped = Mutex(false)
 
     static func install(_ request: Request) {
         payloads.withLock { $0[request.url] = request }
@@ -36,6 +48,10 @@ final class StubDownloadProtocol: URLProtocol {
 
     static func requestCount(for url: String) -> Int {
         payloads.withLock { $0[url]?.requests ?? 0 }
+    }
+
+    static func faultsDelivered(for url: String) -> Int {
+        payloads.withLock { $0[url]?.faultsDelivered ?? 0 }
     }
 
     static func reset() {
@@ -52,9 +68,23 @@ final class StubDownloadProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
-        Self.payloads.withLock {
-            $0[url]?.rangeHeaders.append(request.value(forHTTPHeaderField: "Range") ?? "")
-            $0[url]?.requests += 1
+        let attemptIndex = Self.payloads.withLock { map -> Int in
+            let current = map[url]?.requests ?? 0
+            map[url]?.rangeHeaders.append(request.value(forHTTPHeaderField: "Range") ?? "")
+            map[url]?.requests = current + 1
+            return current
+        }
+
+        if payload.hangOnAttempt == attemptIndex {
+            // Stay open until URLSession cancels this request via stopLoading().
+            return
+        }
+
+        let fault = attemptIndex < payload.faults.count ? payload.faults[attemptIndex] : nil
+        if let fault, fault.bytesBeforeError == 0 {
+            Self.payloads.withLock { $0[url]?.faultsDelivered += 1 }
+            client?.urlProtocol(self, didFailWithError: fault.error)
+            return
         }
 
         let offset: Int
@@ -79,11 +109,25 @@ final class StubDownloadProtocol: URLProtocol {
             return
         }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if let fault {
+            let chunk = Data(slice.prefix(fault.bytesBeforeError))
+            client?.urlProtocol(self, didLoad: chunk)
+            // Deliver the mid-stream error after URLSession flushes didLoad to
+            // the delegate, matching a real socket dropping mid-transfer.
+            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(10)) { [self] in
+                guard !stopped.withLock({ $0 }) else { return }
+                Self.payloads.withLock { $0[url]?.faultsDelivered += 1 }
+                client?.urlProtocol(self, didFailWithError: fault.error)
+            }
+            return
+        }
         client?.urlProtocol(self, didLoad: slice)
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        stopped.withLock { $0 = true }
+    }
 }
 
 /// Free space the test dictates.
@@ -326,6 +370,198 @@ final class DownloadManagerTests: XCTestCase {
         }
         XCTAssertEqual(StubDownloadProtocol.recordedRangeHeaders(for: url), [],
                        "the space gate runs before any request")
+    }
+
+    // MARK: Transient network retries
+
+    func testTransientDropMidStreamRetriesWithRangeAndCompletes() async throws {
+        let body = Data((0..<240_000).map { _ in UInt8.random(in: 0...255) })
+        let url = "http://127.0.0.1:1/flaky-stream.bin"
+        StubDownloadProtocol.install(.init(
+            url: url,
+            body: body,
+            faults: [
+                .init(bytesBeforeError: 80_000, error: URLError(.networkConnectionLost)),
+                .init(bytesBeforeError: 70_000, error: URLError(.timedOut)),
+            ]
+        ))
+        let subject = artifact(body, url: url)
+        let manager = DownloadManager(session: stubbedSession(), maxRetries: 2, retryBaseDelay: .zero)
+
+        try await manager.fetch(subject, modelsRoot: modelsRoot, space: StubVolumeSpace(free: 1 << 40))
+
+        XCTAssertEqual(
+            StubDownloadProtocol.recordedRangeHeaders(for: url),
+            ["", "bytes=80000-", "bytes=150000-"]
+        )
+        let staged = manager.stagedURL(for: subject, modelsRoot: modelsRoot)
+        XCTAssertEqual(try Data(contentsOf: staged), body)
+    }
+
+    func testOfflineErrorRetriesUntilNetworkReturns() async throws {
+        let body = Data((0..<50_000).map { _ in UInt8.random(in: 0...255) })
+        let url = "http://127.0.0.1:1/offline-then-ok.bin"
+        StubDownloadProtocol.install(.init(
+            url: url,
+            body: body,
+            faults: [
+                .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
+                .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
+            ]
+        ))
+        let subject = artifact(body, url: url)
+        let manager = DownloadManager(session: stubbedSession(), maxRetries: 3, retryBaseDelay: .zero)
+
+        try await manager.fetch(subject, modelsRoot: modelsRoot, space: StubVolumeSpace(free: 1 << 40))
+
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: url), 3)
+        let staged = manager.stagedURL(for: subject, modelsRoot: modelsRoot)
+        XCTAssertEqual(try Data(contentsOf: staged), body)
+    }
+
+    func testTransientErrorsStopAfterRetryLimitKeepingPartial() async throws {
+        let body = Data((0..<120_000).map { _ in UInt8.random(in: 0...255) })
+        let url = "http://127.0.0.1:1/always-offline.bin"
+        StubDownloadProtocol.install(.init(
+            url: url,
+            body: body,
+            faults: [
+                .init(bytesBeforeError: 40_000, error: URLError(.networkConnectionLost)),
+                .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
+                .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
+                .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
+            ]
+        ))
+        let subject = artifact(body, url: url)
+        let manager = DownloadManager(session: stubbedSession(), maxRetries: 2, retryBaseDelay: .zero)
+
+        do {
+            try await manager.fetch(subject, modelsRoot: modelsRoot, space: StubVolumeSpace(free: 1 << 40))
+            XCTFail("expected the offline error after exhausting retries")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .notConnectedToInternet)
+        }
+        // Attempt 1 makes progress (40 KB), resetting consecutive failures;
+        // attempt 2 is the initial zero-progress failure and attempts 3–4 are
+        // the 2 retries (3 consecutive zero-progress failures before throwing).
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: url), 4)
+        let staged = manager.stagedURL(for: subject, modelsRoot: modelsRoot)
+        XCTAssertEqual(try Data(contentsOf: staged), body.prefix(40_000))
+    }
+
+    func testNonTransientURLErrorDoesNotRetry() async throws {
+        let body = Data(repeating: 0x11, count: 10_000)
+        let url = "http://127.0.0.1:1/refused.bin"
+        StubDownloadProtocol.install(.init(
+            url: url,
+            body: body,
+            faults: [
+                .init(bytesBeforeError: 0, error: URLError(.cannotConnectToHost)),
+            ]
+        ))
+        let subject = artifact(body, url: url)
+        let manager = DownloadManager(session: stubbedSession(), maxRetries: 3, retryBaseDelay: .zero)
+
+        do {
+            try await manager.fetch(subject, modelsRoot: modelsRoot, space: StubVolumeSpace(free: 1 << 40))
+            XCTFail("expected immediate failure")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .cannotConnectToHost)
+        }
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: url), 1)
+    }
+
+    func testPauseDuringRetryDelayCancelsImmediately() async throws {
+        let body = Data(repeating: 0x22, count: 60_000)
+        let url = "http://127.0.0.1:1/pause-in-backoff.bin"
+        StubDownloadProtocol.install(.init(
+            url: url,
+            body: body,
+            faults: [
+                .init(bytesBeforeError: 20_000, error: URLError(.networkConnectionLost)),
+            ]
+        ))
+        let subject = artifact(body, url: url)
+        let manager = DownloadManager(session: stubbedSession(), maxRetries: 3, retryBaseDelay: .seconds(30))
+
+        let started = ContinuousClock.now
+        let root = modelsRoot!
+        let staged = manager.stagedURL(for: subject, modelsRoot: root)
+        let fetchTask = Task {
+            try await manager.fetch(subject, modelsRoot: root, space: StubVolumeSpace(free: 1 << 40))
+        }
+        // Wait until the mid-stream fault was actually delivered and the 20 KB
+        // partial is on disk so pause() cancels the 30 s retry sleep.
+        while StubDownloadProtocol.faultsDelivered(for: url) < 1
+            || ((try? FileManager.default.attributesOfItem(atPath: staged.path)[.size] as? Int64) ?? 0) < 20_000 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        // Let fetch() enter sleepBeforeRetry after handling the delivered error.
+        try await Task.sleep(for: .milliseconds(20))
+        manager.pause()
+
+        do {
+            try await fetchTask.value
+            XCTFail("expected CancellationError when paused during retry backoff")
+        } catch is CancellationError {
+            // Expected.
+        }
+        let elapsed = ContinuousClock.now - started
+        XCTAssertLessThan(elapsed, .seconds(2), "pause must cancel the retry sleep promptly")
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: url), 1)
+        XCTAssertEqual(try Data(contentsOf: staged), body.prefix(20_000))
+    }
+
+    func testPauseAcrossRetryBoundaryNeverHangs() async throws {
+        let body = Data(repeating: 0x33, count: 16_000)
+        let root = modelsRoot!
+
+        for iteration in 0..<40 {
+            let url = "http://127.0.0.1:1/pause-race-\(iteration).bin"
+            StubDownloadProtocol.install(.init(
+                url: url,
+                body: body,
+                faults: [
+                    .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
+                    .init(bytesBeforeError: 0, error: URLError(.notConnectedToInternet)),
+                ],
+                hangOnAttempt: 2
+            ))
+            let subject = artifact(body, url: url)
+            let manager = DownloadManager(session: stubbedSession(), maxRetries: 5, retryBaseDelay: .zero)
+
+            let delayMicros = (iteration * 40) % 1_600
+            let fetchTask = Task {
+                try await manager.fetch(subject, modelsRoot: root, space: StubVolumeSpace(free: 1 << 40))
+            }
+            let pauseTask = Task {
+                try? await Task.sleep(for: .microseconds(delayMicros))
+                manager.pause()
+            }
+
+            let outcome = await withTaskGroup(of: Bool.self) { group in
+                group.addTask {
+                    do {
+                        try await fetchTask.value
+                        return false
+                    } catch is CancellationError {
+                        return true
+                    } catch {
+                        return false
+                    }
+                }
+                group.addTask {
+                    try? await Task.sleep(for: .seconds(2))
+                    return false
+                }
+                let first = await group.next() ?? false
+                group.cancelAll()
+                return first
+            }
+            pauseTask.cancel()
+            fetchTask.cancel()
+            XCTAssertTrue(outcome, "pause() must cancel promptly on iteration \(iteration)")
+        }
     }
 
     // MARK: Install
