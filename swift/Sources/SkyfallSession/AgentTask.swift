@@ -294,7 +294,7 @@ extension RealSession {
         let limits = settings.limits(for: call.client)
         func inFront(_ place: AgentMemory.Place) throws {
             guard place.pid == front.pid else {
-                throw Refusal("\(place.app) is not in front, \(limits.permits(bundleId: bundleIdentifier(pid: front.pid)) ? front.appName : "another app") is. Use `open` to go to \(place.app).")
+                throw Refusal("\(place.app) is not in front, \(mayName(front.appName, pid: front.pid, to: limits) ? front.appName : "another app") is. Use `open` to go to \(place.app).")
             }
         }
         func control() throws -> Element? {

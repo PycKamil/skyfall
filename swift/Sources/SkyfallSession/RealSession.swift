@@ -458,6 +458,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Tests: the request before this one, instead of the recorded decision.
     /// The app that covers a point, and its process (tests).
     public var coveringAppProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
+    /// The control on top of the one to draw in, and its process (tests).
+    public var controlOverProvider: (@Sendable (CGPoint) -> (name: String, pid: Int32)?)?
     /// Names the control the user clicked (tests).
     public var clickedControlProvider: (@Sendable (CGPoint) -> String?)?
     /// Whether "this" may mean the control under the mouse.
@@ -3703,21 +3705,27 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return nil
     }
 
-    /// A real click lands on whatever is on top. Pressing through
-    /// Accessibility does not, so this is asked only before a click. An agent
-    /// with a list of apps is told which app it is only when that app is on
-    /// the list: it may not know what else is open.
+    /// Whether an agent may hear about this app: it is on the agent's list, if
+    /// there is one, and does not hold passwords.
+    func mayName(_ app: String?, pid: Int32, to limits: AgentLimits) -> Bool {
+        let bundleId = bundleIdentifier(pid: pid)
+        return limits.permits(bundleId: bundleId) && !keepsSecrets(name: app, bundleId: bundleId)
+    }
+
+    /// A real click or scroll goes to whatever is on top. Pressing through
+    /// Accessibility does not, so this is asked only before the mouse is used.
+    /// An agent may not know what else is open: see `mayName`.
     private func coveredRefusal(
-        _ point: CGPoint, pid: Int32, element: Element?, agent: AgentTask?
+        _ point: CGPoint, pid: Int32, element: Element?, agent: AgentTask?, to verb: String = "click"
     ) -> LivePostResult? {
         let live = screenProbeOverride == nil && pid > 0
         guard let app = coveringAppProvider?(point)
             ?? (live ? AXActions.appCovering(point, pid: pid_t(pid), element: element, ownPid: ownPid) : nil)
         else { return nil }
-        let isNamed = agent?.limits.permits(bundleId: bundleIdentifier(pid: app.pid)) ?? true
+        let isNamed = agent.map { mayName(app.name, pid: app.pid, to: $0.limits) } ?? true
         return LivePostResult(
             ok: false,
-            message: "\(isNamed ? app.name : "Another app") covers the place to click. Move its window aside, then ask again."
+            message: "\(isNamed ? app.name : "Another app") covers the place to \(verb). Move its window aside, then ask again."
         )
     }
 
@@ -3830,6 +3838,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     point = nil
                 }
             }
+            // Without a point the scroll goes to where the mouse is.
+            if let agent = active.agent, let place = point ?? CGEvent(source: nil)?.location,
+                let refusal = coveredRefusal(place, pid: pid, element: at, agent: agent, to: "scroll") {
+                return refusal
+            }
             input.scroll(direction: direction, amount: max(1, amount), at: point)
             withLock { lastScrollMemory = (direction, amount) }
             return LivePostResult(ok: true, message: "scrolled")
@@ -3848,10 +3861,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     if let refusal = coveredRefusal(start, pid: pid, element: element, agent: active.agent) {
                         return refusal
                     }
-                    if liveAX, let other = AXActions.controlOver(element, at: start) {
-                        return LivePostResult(
-                            ok: false, message: "a line starts on \u{201C}\(other)\u{201D}: keep away from it"
-                        )
+                    if let other = controlOverProvider?(start)
+                        ?? (liveAX ? AXActions.controlOver(element, at: start, pid: pid_t(pid)) : nil) {
+                        let app = NSRunningApplication(processIdentifier: other.pid)?.localizedName
+                        let isNamed = other.pid == pid
+                            || active.agent.map { mayName(app, pid: other.pid, to: $0.limits) } ?? true
+                        let name = isNamed ? "\u{201C}\(other.name)\u{201D}" : "another control"
+                        return LivePostResult(ok: false, message: "a line starts on \(name): keep away from it")
                     }
                 }
                 return nil
