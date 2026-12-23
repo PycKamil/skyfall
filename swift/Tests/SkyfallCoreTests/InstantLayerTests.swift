@@ -67,6 +67,25 @@ struct GrammarTests {
         #expect(parseRequest("scroll down then press cmd+t") == .compound([.scroll(.down, amount: 1), .press(KeyCombo(machine: "cmd+t")!)]))
     }
 
+    @Test("Text to type keeps its case and its beginning wherever it stands in the request")
+    func compoundText() {
+        let down = Command.scroll(.down, amount: 1)
+        #expect(parseRequest("scroll down and type Hello World") == .compound([down, .type(text: "Hello World")]))
+        #expect(parseRequest("Scroll down then type Hello World.") == .compound([down, .type(text: "Hello World.")]))
+        #expect(parseRequest("go back and undo and type Hello") == .compound([.back, .undo, .type(text: "Hello")]))
+    }
+
+    @Test("Short commands before the text do not push its start past the end")
+    func compoundShortParts() {
+        #expect(parseRequest("go back and undo and undo and type A") == .compound([.back, .undo, .undo, .type(text: "A")]))
+    }
+
+    @Test("A site is opened after another command too")
+    func compoundURL() {
+        #expect(parseRequest("scroll down and open amazon.com")
+            == .compound([.scroll(.down, amount: 1), .openURL(url: "https://amazon.com", browser: nil)]))
+    }
+
     @Test func compoundNeedsEveryPartToParse() {
         #expect(parseRequest("scroll down and do the dishes") == nil)
     }
