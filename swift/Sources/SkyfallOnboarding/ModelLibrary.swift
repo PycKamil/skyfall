@@ -11,7 +11,7 @@ import SkyfallCore
 
 /// Files that are downloaded and removed together.
 public struct ModelPackage: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case language, voice }
+    public enum Kind: String, Sendable { case language, voice, senseVoice }
 
     public var kind: Kind
     public var artifacts: [ModelArtifact]
@@ -38,6 +38,7 @@ extension OnboardingController {
         [
             ModelPackage(kind: .language, artifacts: lock.model),
             ModelPackage(kind: .voice, artifacts: lock.voice),
+            ModelPackage(kind: .senseVoice, artifacts: lock.senseVoiceStack),
         ].filter { !$0.artifacts.isEmpty }
     }
 

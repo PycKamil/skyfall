@@ -42,6 +42,8 @@ struct BenchPaths {
             voiceDir.appendingPathComponent("sherpa-onnx-moonshine-tiny-en-int8")
         case .parakeet:
             voiceDir.appendingPathComponent("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
+        case .senseVoice:
+            voiceDir.appendingPathComponent("sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17")
         case .whisper:
             voiceDir.appendingPathComponent("sherpa-onnx-whisper-base")
         }

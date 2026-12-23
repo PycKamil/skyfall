@@ -44,10 +44,17 @@ final class VoiceHealth {
     /// empty when the stack is complete. Same paths VoiceEngine loads.
     static func missingVoiceParts(modelsRoot: URL, engine: VoiceEngineKind = .parakeet) -> [String] {
         // Apple SpeechAnalyzer ships with the OS; nothing to download.
-        guard engine == .parakeet else { return [] }
+        guard engine == .parakeet || engine == .senseVoice else { return [] }
         var missing: [String] = []
         if sherpaLibraryPath(modelsRoot: modelsRoot) == nil { missing.append("speech runtime") }
-        if parakeetDirectory(modelsRoot: modelsRoot) == nil { missing.append("Parakeet speech model") }
+        switch engine {
+        case .parakeet:
+            if parakeetDirectory(modelsRoot: modelsRoot) == nil { missing.append("Parakeet speech model") }
+        case .senseVoice:
+            if senseVoiceDirectory(modelsRoot: modelsRoot) == nil { missing.append("SenseVoice speech model") }
+        case .appleSpeechAnalyzer:
+            break
+        }
         let vad = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")
         if !FileManager.default.fileExists(atPath: vad.path) { missing.append("voice detector") }
         return missing

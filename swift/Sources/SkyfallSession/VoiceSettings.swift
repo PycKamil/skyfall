@@ -16,19 +16,23 @@ public enum VoiceActivation: String, Sendable {
 public enum VoiceEngineKind: String, Sendable, CaseIterable {
     /// Parakeet TDT via sherpa-onnx (the default, recommended).
     case parakeet
+    /// SenseVoice multilingual (Mandarin, English, Cantonese, Japanese, Korean) via sherpa-onnx.
+    case senseVoice
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
 
     public var displayName: String {
         switch self {
         case .parakeet: return "Parakeet TDT 0.6B int8"
+        case .senseVoice: return "SenseVoice int8 (Mandarin & Multilingual)"
         case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
         }
     }
 
     public var detail: String {
         switch self {
-        case .parakeet: return "Recommended · best at general commands, needs a download"
+        case .parakeet: return "Recommended · best at general English commands, needs a download"
+        case .senseVoice: return "Mandarin, English, Cantonese, Japanese & Korean · mixed speech, needs a download"
         case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
         }
     }

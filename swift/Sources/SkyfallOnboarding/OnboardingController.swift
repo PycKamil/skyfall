@@ -102,11 +102,18 @@ public final class OnboardingController {
     public var modelsRoot: URL { SkyfallCore.modelRoot() }
 
     /// The artifacts the user selected: the model always, voice optionally.
-    /// Apple SpeechAnalyzer needs no downloads; Parakeet needs the voice artifacts.
+    /// Apple SpeechAnalyzer needs no downloads; Parakeet and SenseVoice need their voice artifacts.
     public func artifacts(includeVoice: Bool, engine: VoiceEngineKind = .parakeet) -> [ModelArtifact] {
         var result = lock.model
-        if includeVoice && engine == .parakeet {
-            result += lock.voice
+        if includeVoice {
+            switch engine {
+            case .parakeet:
+                result += lock.voice
+            case .senseVoice:
+                result += lock.senseVoiceStack
+            case .appleSpeechAnalyzer:
+                break
+            }
         }
         return result
     }
@@ -338,7 +345,14 @@ public final class OnboardingController {
     @discardableResult
     public func remove(_ package: ModelPackage) -> Int64 {
         guard !state.isDownloading else { return 0 }
-        let freed = removeFiles(of: package.artifacts)
+        // Keep shared voice runtime/VAD artifacts when another Sherpa voice package is still installed.
+        let keptIDs: Set<String> = Set(
+            packages
+                .filter { $0.id != package.id && status(of: $0) == .installed }
+                .flatMap { $0.artifacts.map(\.id) }
+        )
+        let removable = package.artifacts.filter { !keptIDs.contains($0.id) }
+        let freed = removeFiles(of: removable)
         modelsRemoved?()
         return freed
     }

@@ -276,6 +276,8 @@ struct SpeechLanguageRow: View {
             Text("Language")
             Text(engine == .appleSpeechAnalyzer
                  ? "macOS downloads a language the first time. Skyfall's instant commands and its check for risky buttons know English only."
+                 : engine == .senseVoice
+                 ? "SenseVoice detects Mandarin, English, Cantonese, Japanese and Korean automatically (including mixed speech)."
                  : "Only for Apple SpeechAnalyzer.")
         }
         .pickerStyle(.menu)

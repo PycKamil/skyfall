@@ -423,4 +423,38 @@ final class SherpaVadResetTests: XCTestCase {
             }
         }
     }
+
+    func testSenseVoiceTranscribesMandarinAndEnglish() throws {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let modelsRoot = support.appendingPathComponent("Skyfall/models")
+        let senseDir = modelsRoot.appendingPathComponent("voice/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17")
+        guard let libPath = sherpaLibraryPath(modelsRoot: modelsRoot),
+              FileManager.default.fileExists(atPath: senseDir.appendingPathComponent("model.int8.onnx").path)
+        else {
+            throw XCTSkip("SenseVoice model or sherpa-onnx dylib not installed")
+        }
+        let zhWav = senseDir.appendingPathComponent("test_wavs/zh.wav")
+        let enWav = senseDir.appendingPathComponent("test_wavs/en.wav")
+        guard FileManager.default.fileExists(atPath: zhWav.path),
+              FileManager.default.fileExists(atPath: enWav.path)
+        else {
+            throw XCTSkip("SenseVoice test_wavs not present")
+        }
+
+        setenv("DYLD_LIBRARY_PATH", sherpaLibraryDirectory(libPath).path, 1)
+        let library = try SherpaLibrary(path: libPath.path)
+        let recognizer = try SherpaRecognizer(
+            library: library, model: .senseVoice, paths: SherpaModelPaths(directory: senseDir)
+        )
+        let zhText = try recognizer.transcribe(WavFile.read(zhWav).samples).trimmingCharacters(in: .whitespacesAndNewlines)
+        let enText = try recognizer.transcribe(WavFile.read(enWav).samples).trimmingCharacters(in: .whitespacesAndNewlines)
+        print("SenseVoice zh.wav -> \(zhText)")
+        print("SenseVoice en.wav -> \(enText)")
+        XCTAssertFalse(zhText.isEmpty)
+        XCTAssertFalse(enText.isEmpty)
+        XCTAssertTrue(zhText.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }, "Expected CJK characters in: \(zhText)")
+        XCTAssertFalse(zhText.contains("<|"), "Unexpected SenseVoice metadata tag in: \(zhText)")
+        XCTAssertFalse(enText.contains("<|"), "Unexpected SenseVoice metadata tag in: \(enText)")
+    }
 }

@@ -198,14 +198,15 @@ public final class UnifiedVoiceSession {
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
         switch kind {
-        case .parakeet:
+        case .parakeet, .senseVoice:
             guard let modelsRoot else {
-                throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for Parakeet")
+                throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for \(kind.displayName)")
             }
+            let sherpaModel: SherpaModel = kind == .senseVoice ? .senseVoice : .parakeet
             let loaded: VoiceEngine
             do {
                 loaded = try await Task.detached(priority: .userInitiated) {
-                    try VoiceEngine(modelsRoot: modelsRoot, silenceMs: silenceMs)
+                    try VoiceEngine(modelsRoot: modelsRoot, silenceMs: silenceMs, model: sherpaModel)
                 }.value
             } catch {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("\(error)")
@@ -237,7 +238,7 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet:
+        case .parakeet, .senseVoice:
             flushParakeet()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
@@ -268,7 +269,7 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet:
+        case .parakeet, .senseVoice:
             parakeetEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
@@ -307,7 +308,7 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed() }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet:
+        case .parakeet, .senseVoice:
             acceptParakeet(item.samples)
         case .appleSpeechAnalyzer:
             acceptApple(item.samples)

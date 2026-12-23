@@ -126,5 +126,11 @@ final class ModelsLockTests: XCTestCase {
             XCTAssertFalse(artifact.license.isEmpty)
             XCTAssertFalse(artifact.licenseURL.isEmpty)
         }
+        // SenseVoice shares the sherpa-onnx runtime and Silero VAD with Parakeet.
+        XCTAssertEqual(lock.senseVoice.map(\.id), ["sensevoice-zh-en-ja-ko-yue-int8"])
+        XCTAssertEqual(
+            Set(lock.senseVoiceStack.map(\.id)),
+            ["sherpa-onnx-runtime", "silero-vad-v5", "sensevoice-zh-en-ja-ko-yue-int8"]
+        )
     }
 }

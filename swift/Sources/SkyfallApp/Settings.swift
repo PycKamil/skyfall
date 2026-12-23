@@ -637,7 +637,7 @@ private struct ModelsSections: View {
 
     var body: some View {
         ForEach(controller.packages) { package in
-            Section(package.kind == .language ? "Language model" : "Voice model") {
+            Section(sectionTitle(package)) {
                 row(package, status: controller.status(of: package))
             }
         }
@@ -649,9 +649,7 @@ private struct ModelsSections: View {
             Button("Remove", role: .destructive) { controller.remove(package) }
             Button("Cancel", role: .cancel) {}
         } message: { package in
-            Text(package.kind == .language
-                 ? "Skyfall cannot understand most requests without it. Getting it back is a \(size(package.bytes)) download."
-                 : "Parakeet speech recognition stops working. Getting it back is a \(size(package.bytes)) download.")
+            Text(removeMessage(package))
         }
     }
 
@@ -661,9 +659,7 @@ private struct ModelsSections: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(package))
-                    Text(package.kind == .language
-                         ? "Understands your requests. Skyfall needs it."
-                         : "For the Parakeet speech engine. Apple SpeechAnalyzer needs no download.")
+                    Text(subtitle(package))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -783,8 +779,42 @@ private struct ModelsSections: View {
         return false
     }
 
+    private func sectionTitle(_ package: ModelPackage) -> String {
+        switch package.kind {
+        case .language: return "Language model"
+        case .voice: return "Voice model"
+        case .senseVoice: return "Multilingual voice model"
+        }
+    }
+
     private func title(_ package: ModelPackage) -> String {
-        package.kind == .language ? "Gemma 4 E2B Skyfall" : "Parakeet"
+        switch package.kind {
+        case .language: return "Gemma 4 E2B Skyfall"
+        case .voice: return "Parakeet"
+        case .senseVoice: return "SenseVoice (Mandarin & Multilingual)"
+        }
+    }
+
+    private func subtitle(_ package: ModelPackage) -> String {
+        switch package.kind {
+        case .language:
+            return "Understands your requests. Skyfall needs it."
+        case .voice:
+            return "For the Parakeet speech engine. Apple SpeechAnalyzer needs no download."
+        case .senseVoice:
+            return "For Mandarin, English, Cantonese, Japanese & Korean mixed speech."
+        }
+    }
+
+    private func removeMessage(_ package: ModelPackage) -> String {
+        switch package.kind {
+        case .language:
+            return "Skyfall cannot understand most requests without it. Getting it back is a \(size(package.bytes)) download."
+        case .voice:
+            return "Parakeet speech recognition stops working. Getting it back is a \(size(package.bytes)) download."
+        case .senseVoice:
+            return "SenseVoice speech recognition stops working. Getting it back is a \(size(package.bytes)) download."
+        }
     }
 
     private func size(_ bytes: Int64) -> String {

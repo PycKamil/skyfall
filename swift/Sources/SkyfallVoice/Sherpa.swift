@@ -131,6 +131,7 @@ public func sherpaLibraryDirectory(_ libPath: URL) -> URL {
 public enum SherpaModel: String, CaseIterable {
     case moonshine
     case parakeet
+    case senseVoice
     case whisper
 }
 
@@ -195,6 +196,15 @@ public final class SherpaRecognizer {
             config.model_config.model_type = cStr("nemo_transducer")
             config.model_config.tokens = keep(
                 paths.tokens ?? dir.appendingPathComponent("tokens.txt")
+            )
+        case .senseVoice:
+            config.model_config.sense_voice.model = keep(
+                existing(["model.int8.onnx", "model.onnx"])
+            )
+            config.model_config.sense_voice.language = cStr("auto")
+            config.model_config.sense_voice.use_itn = 1
+            config.model_config.tokens = keep(
+                paths.tokens ?? existing(["tokens.txt"])
             )
         case .whisper:
             config.model_config.whisper.encoder = keep(

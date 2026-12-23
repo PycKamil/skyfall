@@ -372,11 +372,21 @@ public struct OnboardingRootView: View {
                     .accessibilityAddTraits(.isHeader)
                 voiceChoice(
                     title: "Parakeet",
-                    detail: "Recommended · best result in Skyfall’s voice benchmark · \(voiceDownloadSize)",
+                    detail: "Recommended · best result in Skyfall’s English voice benchmark · \(voiceDownloadSize)",
                     selected: state.includeVoice && state.voiceEngine == .parakeet
                 ) {
                     state.setIncludeVoice(true)
                     state.setVoiceEngine(.parakeet)
+                }
+                if !controller.lock.senseVoiceStack.isEmpty {
+                    voiceChoice(
+                        title: "SenseVoice (Mandarin & Multilingual)",
+                        detail: "Mandarin, English, Cantonese, Japanese & Korean · mixed speech · \(senseVoiceDownloadSize)",
+                        selected: state.includeVoice && state.voiceEngine == .senseVoice
+                    ) {
+                        state.setIncludeVoice(true)
+                        state.setVoiceEngine(.senseVoice)
+                    }
                 }
                 voiceChoice(
                     title: "Apple SpeechAnalyzer",
@@ -402,6 +412,15 @@ public struct OnboardingRootView: View {
                         artifactCard(artifact)
                     }
                 }
+            } else if state.includeVoice && state.voiceEngine == .senseVoice {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Included with SenseVoice")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    ForEach(controller.lock.senseVoiceStack) { artifact in
+                        artifactCard(artifact)
+                    }
+                }
             }
 
             if selectedArtifacts.contains(where: \.gated) {
@@ -419,6 +438,10 @@ public struct OnboardingRootView: View {
 
     private var voiceDownloadSize: String {
         DownloadFooter.sizeLabel(controller.lock.voice.reduce(Int64(0)) { $0 + $1.bytes })
+    }
+
+    private var senseVoiceDownloadSize: String {
+        DownloadFooter.sizeLabel(controller.lock.senseVoiceStack.reduce(Int64(0)) { $0 + $1.bytes })
     }
 
     private func voiceChoice(

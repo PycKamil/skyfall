@@ -57,3 +57,15 @@ bytes: 2313101
 license: MIT
 license_url: https://github.com/snakers4/silero-vad/blob/master/LICENSE
 gated: false
+
+[sensevoice]
+id: sensevoice-zh-en-ja-ko-yue-int8
+name: SenseVoice (Mandarin / Multilingual, int8)
+dest: voice
+url: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
+sha256: 7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e
+bytes: 163002883
+license: Apache-2.0
+license_url: https://github.com/FunAudioLLM/SenseVoice/blob/main/LICENSE
+gated: false
+archive: sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2

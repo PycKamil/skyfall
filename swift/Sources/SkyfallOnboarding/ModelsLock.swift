@@ -62,6 +62,14 @@ public struct ModelsLock: Equatable, Sendable {
 
     public var model: [ModelArtifact] { artifacts.filter { $0.group == "model" } }
     public var voice: [ModelArtifact] { artifacts.filter { $0.group == "voice" } }
+    public var senseVoice: [ModelArtifact] { artifacts.filter { $0.group == "sensevoice" } }
+
+    /// Everything SenseVoice needs: shared sherpa-onnx runtime + Silero VAD + SenseVoice weights.
+    public var senseVoiceStack: [ModelArtifact] {
+        guard !senseVoice.isEmpty else { return [] }
+        let shared = voice.filter { $0.id == "sherpa-onnx-runtime" || $0.id == "silero-vad-v5" }
+        return shared + senseVoice
+    }
 
     // MARK: Parsing
 

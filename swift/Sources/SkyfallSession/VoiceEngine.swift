@@ -10,6 +10,7 @@ import SkyfallVoice
 public enum VoiceEngineError: Error {
     case sherpaLibraryMissing
     case parakeetDirectoryMissing
+    case senseVoiceDirectoryMissing
     case vadModelMissing
 }
 
@@ -31,6 +32,27 @@ public func parakeetDirectory(modelsRoot: URL) -> URL? {
     return nil
 }
 
+/// The SenseVoice multilingual (int8) directory under `<models root>/voice/`.
+public func senseVoiceDirectory(modelsRoot: URL) -> URL? {
+    let root = modelsRoot.appendingPathComponent("voice")
+    let preferred = root.appendingPathComponent("sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17")
+    if FileManager.default.fileExists(atPath: preferred.appendingPathComponent("model.int8.onnx").path) {
+        return preferred
+    }
+    guard let entries = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else {
+        return nil
+    }
+    for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where entry.hasDirectoryPath {
+        if entry.lastPathComponent.contains("sense-voice"),
+           FileManager.default.fileExists(atPath: entry.appendingPathComponent("model.int8.onnx").path)
+            || FileManager.default.fileExists(atPath: entry.appendingPathComponent("model.onnx").path)
+        {
+            return entry
+        }
+    }
+    return nil
+}
+
 /// The sherpa handles are used from the audio thread (VAD accept/pop), the
 /// segment queue (transcribe), and the session thread (reset) — one owner per
 /// handle at a time, by construction; the class itself carries no state.
@@ -42,7 +64,7 @@ public final class VoiceEngine: @unchecked Sendable {
     /// - Parameter silenceMs: the VAD silence threshold that closes a
     ///   segment; 300 is round 6's recommendation, the early-endpoint
     ///   measurement runs 200.
-    public init(modelsRoot: URL, silenceMs: Double = 300) throws {
+    public init(modelsRoot: URL, silenceMs: Double = 300, model: SherpaModel = .parakeet) throws {
         guard let libraryPath = sherpaLibraryPath(modelsRoot: modelsRoot) else {
             throw VoiceEngineError.sherpaLibraryMissing
         }
@@ -51,10 +73,20 @@ public final class VoiceEngine: @unchecked Sendable {
         setenv("DYLD_LIBRARY_PATH", sherpaLibraryDirectory(libraryPath).path, 1)
         library = try SherpaLibrary(path: libraryPath.path)
 
-        guard let parakeet = parakeetDirectory(modelsRoot: modelsRoot) else {
-            throw VoiceEngineError.parakeetDirectoryMissing
+        let modelDir: URL
+        switch model {
+        case .senseVoice:
+            guard let dir = senseVoiceDirectory(modelsRoot: modelsRoot) else {
+                throw VoiceEngineError.senseVoiceDirectoryMissing
+            }
+            modelDir = dir
+        default:
+            guard let dir = parakeetDirectory(modelsRoot: modelsRoot) else {
+                throw VoiceEngineError.parakeetDirectoryMissing
+            }
+            modelDir = dir
         }
-        recognizer = try SherpaRecognizer(library: library, model: .parakeet, paths: SherpaModelPaths(directory: parakeet))
+        recognizer = try SherpaRecognizer(library: library, model: model, paths: SherpaModelPaths(directory: modelDir))
 
         let vadModel = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")
         guard FileManager.default.fileExists(atPath: vadModel.path) else {
