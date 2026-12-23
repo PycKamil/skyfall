@@ -412,6 +412,23 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(!setup.harness.postedAnything())
     }
 
+    @Test("An agent does not hear that a password manager is in front", arguments: [true, false])
+    func passwordsInFront(hasList: Bool) async throws {
+        let limits = AgentLimits(apps: hasList ? ["com.example.fixture": "Skyfall Fixture"] : nil)
+        let setup = try Setup(Self.limited(limits))
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { $0 == 4242 ? "com.example.fixture" : "com.1password.1password" }
+        let id = try await setup.id("Search")
+        setup.harness.driver.targetOverride = TargetInfo(appName: "1Password", pid: 77)
+        for (request, tool, arguments) in [(1, "look", "{}"), (2, "screenshot", "{}"), (3, "click", "{\"id\":\"\(id)\"}")] {
+            setup.relay.receive(call(request, tool, arguments))
+            let answer = try await setup.lines.answer(request)
+            #expect(answer.isError, "\(tool): \(answer.text)")
+            #expect(!answer.text.contains("1Password") && !answer.text.contains("password"), "\(tool): \(answer.text)")
+        }
+        #expect(!setup.harness.postedAnything())
+    }
+
     @Test("An agent does not scroll in an app that covers the place", arguments: [true, false])
     func coveredScroll(isCovered: Bool) async throws {
         let setup = try Setup(Self.limited(AgentLimits(apps: ["com.example.fixture": "Skyfall Fixture"])))
