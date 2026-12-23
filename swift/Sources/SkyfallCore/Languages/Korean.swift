@@ -9,6 +9,35 @@ extension Language {
             yes: ["네", "네네", "넵", "예", "응", "그래", "그래요", "맞아", "맞아요", "맞습니다", "좋아", "좋아요", "확인"],
             no: ["아니", "아니요", "아니오", "아뇨", "아냐", "아니야", "싫어", "싫어요", "취소", "취소해", "취소해줘"]
         ),
+        apps: AppRequestWords(
+            open: [
+                "열어", "열기", "열자", "열어라", "띄워", "띄우기", "실행", "실행해", "실행하기", "실행시켜", "시작해",
+                "로 가", "로 이동", "로 이동해", "로 전환", "로 전환해",
+            ],
+            quit: ["종료", "종료해", "종료하기", "종료시켜", "닫아", "닫기"],
+            turnOn: ["켜", "켜기", "켜라"],
+            turnOff: ["꺼", "끄기", "꺼라"],
+            endings: [
+                "줘", "줘요", "주세요", "주라", "줄래", "줄래요", "줄 수 있어", "줄 수 있어요", "줄 수 있을까", "주실래요", "주시겠어요",
+                "주십시오", "봐", "봐요", "보자", "요", "부탁해", "부탁해요", "부탁드려요",
+            ],
+            fillers: ["좀", "한번", "한 번", "빨리", "얼른", "지금", "바로", "다시"],
+            particles: ["을", "를", "으로", "으", "로"],
+            kinds: ["앱", "어플", "어플리케이션", "애플리케이션", "프로그램", "브라우저"],
+            nicknames: [
+                "사파리": "safari", "브라우저": "safari", "파인더": "finder", "메일": "mail", "이메일": "mail", "설정": "system settings",
+                "시스템 환경설정": "system settings", "달력": "calendar", "앱스토어": "app store", "페이스타임": "facetime", "엑스코드": "xcode",
+                "크롬": "google chrome", "구글 크롬": "google chrome", "파이어폭스": "firefox", "엣지": "microsoft edge", "아크": "arc",
+                "웨일": "whale", "네이버 웨일": "whale", "슬랙": "slack", "디스코드": "discord", "텔레그램": "telegram", "카톡": "kakaotalk",
+                "카카오톡": "kakaotalk", "라인": "line", "왓츠앱": "whatsapp", "줌": "zoom.us", "팀즈": "microsoft teams",
+                "노션": "notion", "옵시디언": "obsidian", "피그마": "figma", "커서": "cursor", "깃허브": "github desktop",
+                "비주얼 스튜디오 코드": "visual studio code", "브이에스코드": "visual studio code", "엑셀": "microsoft excel",
+                "워드": "microsoft word", "파워포인트": "microsoft powerpoint", "피피티": "microsoft powerpoint", "아웃룩": "microsoft outlook",
+                "키노트": "keynote", "페이지스": "pages", "넘버스": "numbers", "스포티파이": "spotify", "포토샵": "adobe photoshop",
+                "원패스워드": "1password", "제드": "zed",
+            ]
+        ),
+        sounds: hangulSounds,
         safety: SafetyWords(
             acts: [
                 // "삭제된 항목" is a folder, "지우개" a drawing tool.

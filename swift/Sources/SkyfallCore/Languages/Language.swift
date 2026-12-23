@@ -21,9 +21,16 @@ public struct Language: Sendable {
     let attachesEndings: Bool
     /// One word that answers a yes/no question.
     public let answers: AnswerWords
+    /// Opening and quitting apps (AppRequests.swift).
+    let apps: AppRequestWords
+    /// How a name written in this language's letters sounds (Sounds.swift);
+    /// nil for Latin letters, which app names have anyway.
+    var sounds: (@Sendable (_ name: String) -> String?)?
     let safety: SafetyWords
 
     public static let all: [Language] = [.english, .korean]
+    /// The codes of all but English, which the names in an app itself are in.
+    static let translated = all.map(\.code).filter { $0 != "en" }
 }
 
 public struct AnswerWords: Sendable {

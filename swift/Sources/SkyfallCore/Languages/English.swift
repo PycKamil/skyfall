@@ -6,6 +6,8 @@ extension Language {
             yes: ["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "approve", "approved", "correct"],
             no: ["no", "nope", "nah"]
         ),
+        // The verbs come first: Grammar.swift. The other names: AppIndex.aliases.
+        apps: AppRequestWords(kinds: ["app", "application", "browser"]),
         safety: SafetyWords(
             acts: [
                 .delete: WordList(words: ["delete", "remove", "erase", "empty trash", "discard", "overwrite"]),

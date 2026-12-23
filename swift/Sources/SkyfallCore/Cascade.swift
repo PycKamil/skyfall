@@ -359,6 +359,11 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
     if let question = addressQuestion(args.task) {
         return InstantPlan(steps: [.ask(question: question)], continues: false, note: "unclear address")
     }
+    // "Turn off Calendar" with a switch called that on screen means the switch.
+    if let request = Language.appRequest(in: args.task), request.verb == .turnOn || request.verb == .turnOff,
+        elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
+        return nil
+    }
     guard let parse = parseRequest(args.task) else { return nil }
     switch parse {
     case .single(let command):
@@ -443,7 +448,7 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
 /// The app a spoken name means. A name that only sounds like an app's is left
 /// alone when something on the screen carries it.
 func heardApp(_ name: String, elements: [Element]) -> AppRef? {
-    if let app = AppIndex.shared.resolve(name).singleApp { return app }
+    if let app = AppIndex.shared.resolveSaid(name).singleApp { return app }
     guard case .found(let app) = AppIndex.shared.resolveHeard(name) else { return nil }
     let heard = AppIndex.joined(name)
     return elements.contains { $0.enabled && AppIndex.joined($0.label) == heard } ? nil : app
@@ -824,7 +829,8 @@ func quitSteps(for name: String, frontApp: FrontAppInfo? = nil) -> [PlannedActio
     if let frontApp, frontApp.name.lowercased() == trimmed.lowercased() {
         return [.press(KeyCombo(machine: "cmd+q")!)]
     }
-    if let app = AppIndex.shared.resolve(trimmed).singleApp {
+    if let app = AppIndex.shared.resolveSaid(trimmed).singleApp {
+        if let frontApp, frontApp.bundleId == app.bundleId { return [.press(KeyCombo(machine: "cmd+q")!)] }
         return [.open(app: app), .press(KeyCombo(machine: "cmd+q")!)]
     }
     return []
@@ -1879,7 +1885,10 @@ func routeTurn(
                 result.actions = steps
                 return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
             }
-            if let app = appToOpen(in: args.task) {
+            let said = Language.appRequest(in: args.task).flatMap { request in
+                request.verb == .open ? AppIndex.shared.resolveHeard(request.name).singleApp : nil
+            }
+            if let app = said ?? appToOpen(in: args.task) {
                 var result = baseDecision(
                     task: args.task, stage: .model, element: nil, click: nil, p: nil,
                     timings: timings, note: note

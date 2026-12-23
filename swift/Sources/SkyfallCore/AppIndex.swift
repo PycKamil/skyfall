@@ -22,6 +22,8 @@ public struct AppIndex: Sendable {
     public static let shared = AppIndex()
 
     public private(set) var apps: [AppRef]
+    /// What macOS calls an app in the languages of `Language.all`, by bundle id.
+    private var localNames: [String: [String]] = [:]
 
     /// Default scan directories.
     public static let defaultScanDirs: [URL] = [
@@ -57,7 +59,8 @@ public struct AppIndex: Sendable {
         var byBundle: [String: AppRef] = [:]
         let dirs = scanDirs ?? AppIndex.defaultScanDirs
         if let cached = AppIndex.loadCached(dirs: dirs) {
-            for app in cached where byBundle[app.bundleId] == nil {
+            localNames = cached.localNames
+            for app in cached.apps where byBundle[app.bundleId] == nil {
                 byBundle[app.bundleId] = app
             }
         } else {
@@ -69,10 +72,11 @@ public struct AppIndex: Sendable {
                     guard let app = AppIndex.readAppBundle(entry) else { continue }
                     if byBundle[app.bundleId] == nil {
                         byBundle[app.bundleId] = app
+                        localNames[app.bundleId] = AppIndex.readLocalNames(entry).filter { $0 != app.name }
                     }
                 }
             }
-            AppIndex.saveCached(apps: Array(byBundle.values), dirs: dirs)
+            AppIndex.saveCached(apps: Array(byBundle.values), localNames: localNames, dirs: dirs)
         }
         let runningApps = running ?? AppIndex.runningApplications()
         for app in runningApps where byBundle[app.bundleId] == nil {
@@ -93,6 +97,20 @@ public struct AppIndex: Sendable {
         return AppRef(bundleId: bundleId, name: name, url: url.path)
     }
 
+    /// The translated names of an app: from one table for all languages, as Apple's apps have
+    /// it, or from a file for each.
+    private static func readLocalNames(_ url: URL) -> [String] {
+        func dictionary(_ path: String) -> [String: Any]? {
+            guard let data = try? Data(contentsOf: url.appendingPathComponent("Contents/Resources/" + path)) else { return nil }
+            return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        }
+        let table = dictionary("InfoPlist.loctable")
+        return Language.translated.compactMap { code in
+            let strings = table?[code] as? [String: Any] ?? dictionary("\(code).lproj/InfoPlist.strings")
+            return (strings?["CFBundleDisplayName"] ?? strings?["CFBundleName"]) as? String
+        }
+    }
+
     /// The disk cache: a scan that survives the restart, so the first
     /// request after launch doesn't pay for a full directory walk.
     private static var cacheURL: URL {
@@ -102,11 +120,13 @@ public struct AppIndex: Sendable {
 
     /// Load the cache when every scan directory's modification date still
     /// matches the one recorded at scan time; `nil` when stale or missing.
-    private static func loadCached(dirs: [URL]) -> [AppRef]? {
+    private static func loadCached(dirs: [URL]) -> (apps: [AppRef], localNames: [String: [String]])? {
         guard let text = try? String(contentsOf: cacheURL, encoding: .utf8),
               let json = JSON.parseOptional(text),
               let recorded = json.get("dirs")?.arrayValue,
-              let appsValue = json.get("apps")?.arrayValue
+              let appsValue = json.get("apps")?.arrayValue,
+              // Written before there was another language.
+              json.get("languages")?.arrayValue?.compactMap(\.stringValue) == Language.translated
         else { return nil }
         var mtimes: [String: Double] = [:]
         for entry in recorded {
@@ -122,17 +142,19 @@ public struct AppIndex: Sendable {
             else { return nil }
         }
         var result: [AppRef] = []
+        var localNames: [String: [String]] = [:]
         for entry in appsValue {
             guard let bundleId = entry.get("bundle_id")?.stringValue,
                   let name = entry.get("name")?.stringValue
             else { continue }
             result.append(AppRef(bundleId: bundleId, name: name, url: entry.get("url")?.stringValue))
+            localNames[bundleId] = entry.get("local_names")?.arrayValue?.compactMap(\.stringValue)
         }
-        return result
+        return (result, localNames)
     }
 
     /// Write the scan to the disk cache for the next launch.
-    private static func saveCached(apps: [AppRef], dirs: [URL]) {
+    private static func saveCached(apps: [AppRef], localNames: [String: [String]], dirs: [URL]) {
         var dirEntries: [JSONValue] = []
         for dir in dirs {
             let values = try? dir.resourceValues(forKeys: [.contentModificationDateKey])
@@ -144,9 +166,13 @@ public struct AppIndex: Sendable {
                 ("bundle_id", .string(app.bundleId)),
                 ("name", .string(app.name)),
                 ("url", app.url.map { JSONValue.string($0) } ?? .null),
+                ("local_names", .array((localNames[app.bundleId] ?? []).map { .string($0) })),
             ])
         }
-        let text = JSON.stringify(.object([("dirs", .array(dirEntries)), ("apps", .array(appEntries))]))
+        let text = JSON.stringify(.object([
+            ("languages", .array(Language.translated.map { .string($0) })),
+            ("dirs", .array(dirEntries)), ("apps", .array(appEntries)),
+        ]))
         let directory = cacheURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? text.write(to: cacheURL, atomically: true, encoding: .utf8)
@@ -181,7 +207,7 @@ public struct AppIndex: Sendable {
 
     /// Resolve a spoken app name or bundle id: exact match on name or bundle
     /// id, then word-prefix match ("settings" -> System Settings, "map" ->
-    /// Maps), then aliases.
+    /// Maps), then aliases. A name in another language has to be whole.
     public func resolve(_ raw: String) -> AppResolution {
         var query = raw.trimmingCharacters(in: .whitespaces).lowercased()
         for prefix in ["my ", "the ", "an ", "a "] where query.hasPrefix(prefix) {
@@ -207,7 +233,7 @@ public struct AppIndex: Sendable {
         var partial: [AppRef] = []
         for app in apps {
             let nameWords = app.name.lowercased().split(separator: " ").map(String.init)
-            if nameWords == queryWords {
+            if nameWords == queryWords || isCalled(app, joinedQuery, byName: false) {
                 exact.append(app)
             } else if !joinedQuery.isEmpty, AppIndex.joined(app.name) == joinedQuery {
                 joined.append(app)
@@ -247,13 +273,57 @@ public struct AppIndex: Sendable {
         String(name.lowercased().filter { $0.isLetter || $0.isNumber })
     }
 
+    /// `key` is a name of the app, as `joined`: its own, the one macOS shows
+    /// in another language, or a nickname.
+    private func isCalled(_ app: AppRef, _ key: String, byName: Bool = true) -> Bool {
+        guard !key.isEmpty else { return false }
+        let own = AppIndex.joined(app.name)
+        return (byName && own == key) || Language.nicknames[key] == own
+            || localNames[app.bundleId]?.contains { AppIndex.joined($0) == key } == true
+    }
+
+    /// `resolve` for a name with something attached: a particle, or
+    /// what it is ("aside browser").
+    /// Without the word for what it is, only a whole name counts: "the new
+    /// browser" is not News.
+    public func resolveSaid(_ raw: String) -> AppResolution {
+        let name = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        let names = [name, Language.withoutParticle(name)].compactMap { $0 }
+        for name in names {
+            let resolution = resolve(name)
+            if resolution != .none { return resolution }
+        }
+        for name in names {
+            var rest = name
+            while let shorter = Language.withoutKind(rest) {
+                if let app = named(shorter) { return .found(app) }
+                rest = shorter
+            }
+        }
+        return .none
+    }
+
+    /// The one app that sounds like a name in other letters. Short
+    /// ones sound like too much else, and an app macOS has another name for is
+    /// called that: the Korean "channel" is not Journal.
+    func soundsLike(_ name: String) -> AppRef? {
+        guard let sound = Language.all.lazy.compactMap({ $0.sounds?(name) }).first, sound.count >= 3 else { return nil }
+        let hits = apps.filter { app in
+            // Agents and helpers that run in the background are nobody's words.
+            let inBackground = app.url.map { $0.hasPrefix("/System/Library/") || $0.contains(".app/Contents/") } ?? false
+            return !inBackground && localNames[app.bundleId]?.isEmpty != false && latinSounds(app.name).contains(sound)
+        }
+        return hits.count == 1 ? hits[0] : nil
+    }
+
     /// The app with exactly this name or alias, give or take the spaces.
     /// Unlike `resolve`, the start of a name is not enough.
     func named(_ raw: String) -> AppRef? {
         let query = raw.trimmingCharacters(in: .whitespaces).lowercased()
         let key = AppIndex.joined(AppIndex.aliases[query] ?? query)
-        guard key.count >= 3 else { return nil }
-        let hits = apps.filter { AppIndex.joined($0.name) == key }
+        // Two Korean syllables can be a name, two letters are not.
+        guard key.count >= 3 || (key.count == 2 && !key.utf8.contains { $0 < 0x80 }) else { return nil }
+        let hits = apps.filter { isCalled($0, key) }
         return hits.count == 1 ? hits[0] : nil
     }
 
@@ -262,17 +332,24 @@ public struct AppIndex: Sendable {
     /// no harm when it is wrong.
     func resolveHeard(_ raw: String) -> AppResolution {
         let name = withoutPoliteEnding(raw)
-        var resolution = resolve(name)
+        var resolution = resolveSaid(name)
         for suffix in [" app", " application"] where resolution == .none && name.lowercased().hasSuffix(suffix) {
             resolution = resolve(String(name.dropLast(suffix.count)))
         }
         guard resolution == .none else { return resolution }
+        var said: String? = name
+        while let name = said {
+            if let app = soundsLike(name) { return .found(app) }
+            said = Language.withoutParticle(name) ?? Language.withoutKind(name)
+        }
         let key = AppIndex.joined(name)
         guard key.count >= 5 else { return .none }
         let allowed = key.count >= 8 ? 2 : 1
         let near = apps.compactMap { app -> (app: AppRef, distance: Int)? in
             let other = AppIndex.joined(app.name)
-            guard other.count >= 5 else { return nil }
+            // Letters of two alphabets are no slip: "aside" with the Korean
+            // word for "tab" is a tab.
+            guard other.count >= 5, key.allSatisfy(\.isASCII) == other.allSatisfy(\.isASCII) else { return nil }
             let distance = editDistance(key, other)
             return distance <= allowed ? (app, distance) : nil
         }
