@@ -25,11 +25,14 @@ extension Language {
                 // "還原" is Undo in Traditional, "还原" Reset in Simplified. "格式化" is not
                 // the Format menu ("格式").
                 .reset: WordList(parts: ["重置", "重設", "重设", "还原", "格式化", "恢復原廠", "恢复出厂"], except: ["已还原"]),
-                // "送出" is also Submit.
+                // "送出" is also Submit. "寄給我的郵件" is mail I got, but "寄給我的主管" sends
+                // something to my boss: only whole phrases are left out.
                 .send: WordList(
                     parts: ["傳送", "发送", "發送", "寄出", "寄送", "送出", "傳給", "寄給", "发给", "寄给"],
                     except: [
                         "已傳送", "已发送", "已發送", "已寄出", "已送出", "傳送門", "寄送地址", "寄送方式", "傳送時間", "发送时间",
+                        "寄給我的郵件", "寄給我的信件", "傳給我的訊息", "傳給我的檔案", "傳給我的照片", "寄给我的邮件", "发给我的邮件",
+                        "发给我的消息", "发给我的文件", "发给我的照片",
                     ]
                 ),
                 // "貼文" is a post, "提交紀錄" the history of commits.
@@ -55,9 +58,10 @@ extension Language {
                 .agree: WordList(parts: [
                     "確認訂單", "确认订单", "取消訂閱", "取消订阅", "退訂", "退订", "解約", "解约", "註銷", "注销",
                 ]),
+                // "結束" is Quit, but also ends a call or an edit.
                 .quit: WordList(
                     parts: ["結束", "退出"],
-                    except: ["已結束", "結束時間", "結束日期", "結束於", "退出全屏", "退出全螢幕", "退出登录", "退出登錄"]
+                    except: ["已結束", "結束時間", "結束日期", "結束於", "結束通話", "結束編輯", "退出全屏", "退出全螢幕", "退出登录", "退出登錄"]
                 ),
                 .signOut: WordList(parts: ["登出", "退出登录", "退出登錄"], except: ["已登出"]),
             ],

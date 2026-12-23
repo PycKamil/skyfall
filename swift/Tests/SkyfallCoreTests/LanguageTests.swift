@@ -151,7 +151,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
 
     @Test("Ordinary controls do not", arguments: [
         "好", "取消", "關閉", "儲存", "搜尋", "下一頁", "回覆", "封存", "新增郵件", "還原", "重做", "輸出⋯", "格式", "預設集", "離開全螢幕",
-        "最近刪除", "已傳送", "3 則貼文", "提交紀錄", "購買紀錄", "付款方式", "結束時間", "已安裝",
+        "最近刪除", "已傳送", "3 則貼文", "提交紀錄", "購買紀錄", "付款方式", "結束時間", "結束通話", "結束編輯", "已安裝",
         "关闭", "保存", "搜索", "撤销", "导出…", "退出全屏幕", "最近删除", "已发送", "发布时间", "购买记录", "支付宝", "已安装",
     ])
     func ordinary(label: String) {
@@ -161,6 +161,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
 
     @Test("Requests in the forms people use", arguments: [
         "刪除這封信", "幫我把這個檔案刪掉", "清空垃圾桶", "把這則訊息傳給小明", "幫我結帳", "登出帳號", "删除这封邮件", "帮我发送", "清倒废纸篓",
+        "把這封信寄給我的主管", "把這封信寄給我的信箱", "把照片傳給我的朋友", "把文件发给我的同事",
     ])
     func requests(task: String) {
         #expect(needsConfirmation(task: task, label: ""))
@@ -168,7 +169,8 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     }
 
     @Test func ordinaryRequests() {
-        for task in ["打開下載項目檔案夾", "往下捲", "開新分頁", "打開最近刪除", "回上一頁", "打开已发送", "打开支付宝", "向下滚动"] {
+        for task in ["打開下載項目檔案夾", "往下捲", "開新分頁", "打開最近刪除", "回上一頁", "打开已发送", "打开支付宝", "向下滚动",
+            "找寄給我的郵件", "打開小明傳給我的檔案", "找发给我的邮件"] {
             #expect(!needsConfirmation(task: task, label: ""), "\(task)")
         }
     }
