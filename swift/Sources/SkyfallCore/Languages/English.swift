@@ -2,6 +2,10 @@ extension Language {
     static let english = Language(
         code: "en",
         attachesEndings: false,
+        answers: AnswerWords(
+            yes: ["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "confirm", "confirmed", "approve", "approved", "correct"],
+            no: ["no", "nope", "nah"]
+        ),
         safety: SafetyWords(
             acts: [
                 .delete: WordList(words: ["delete", "remove", "erase", "empty trash", "discard", "overwrite"]),

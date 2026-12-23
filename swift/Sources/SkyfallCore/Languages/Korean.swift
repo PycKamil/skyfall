@@ -4,6 +4,11 @@ extension Language {
     static let korean = Language(
         code: "ko",
         attachesEndings: true,
+        // Not "어": it is also a hesitation.
+        answers: AnswerWords(
+            yes: ["네", "네네", "넵", "예", "응", "그래", "그래요", "맞아", "맞아요", "맞습니다", "좋아", "좋아요", "확인"],
+            no: ["아니", "아니요", "아니오", "아뇨", "아냐", "아니야", "싫어", "싫어요", "취소", "취소해", "취소해줘"]
+        ),
         safety: SafetyWords(
             acts: [
                 // "삭제된 항목" is a folder, "지우개" a drawing tool.

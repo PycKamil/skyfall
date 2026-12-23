@@ -13,15 +13,22 @@ import Foundation
 // said to an app in English, and a Korean app has an "OK" button.
 // ---------------------------------------------------------------------------
 
-struct Language: Sendable {
+public struct Language: Sendable {
     /// "en", "ko": the ISO 639-1 code.
-    var code: String
+    let code: String
     /// The same word looks different in a request and on a button, as endings
     /// are attached to it ("삭제해줘", "삭제").
-    var attachesEndings: Bool
-    var safety: SafetyWords
+    let attachesEndings: Bool
+    /// One word that answers a yes/no question.
+    public let answers: AnswerWords
+    let safety: SafetyWords
 
-    static let all: [Language] = [.english, .korean]
+    public static let all: [Language] = [.english, .korean]
+}
+
+public struct AnswerWords: Sendable {
+    public var yes: Set<String>
+    public var no: Set<String>
 }
 
 /// What cannot be taken back. Words of one act mean the same, in any language.
