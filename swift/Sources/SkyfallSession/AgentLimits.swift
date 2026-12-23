@@ -33,6 +33,14 @@ public struct AgentLimits: Codable, Equatable, Sendable {
         return bundleId.map { apps[$0] != nil } ?? false
     }
 
+    /// Whether an agent may hear if an app of this name is running: there is no
+    /// list, or the name, or the start of it, is on the list.
+    func lists(_ name: String) -> Bool {
+        guard let apps else { return true }
+        let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
+        return apps.values.contains { $0.lowercased().hasPrefix(wanted) }
+    }
+
     public var appNames: [String] {
         (apps ?? [:]).values.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }

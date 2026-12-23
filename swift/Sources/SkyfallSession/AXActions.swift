@@ -172,7 +172,9 @@ public enum AXActions {
     /// `pid` (or for `element`, which can belong to a helper of that app); nil
     /// when nothing is in the way. The window list alone would report overlays
     /// that let clicks through, so both it and Accessibility must agree.
-    static func appCovering(_ point: CGPoint, pid: pid_t, element: Element? = nil, ownPid: pid_t) -> String? {
+    static func appCovering(
+        _ point: CGPoint, pid: pid_t, element: Element? = nil, ownPid: pid_t
+    ) -> (name: String, pid: pid_t)? {
         var allowed: Set<pid_t> = [pid, ownPid]
         var elementPid: pid_t = 0
         if let ref = element?.ref, AXUIElementGetPid(ref.element, &elementPid) == .success { allowed.insert(elementPid) }
@@ -194,7 +196,7 @@ public enum AXActions {
         else { return nil }
         var hitPid: pid_t = 0
         guard AXUIElementGetPid(hit, &hitPid) == .success, !allowed.contains(hitPid) else { return nil }
-        return top[kCGWindowOwnerName as String] as? String ?? "Another app"
+        return (top[kCGWindowOwnerName as String] as? String ?? "Another app", owner)
     }
 
     /// The name of the control the user clicked at `point`; nil for text
@@ -220,13 +222,19 @@ public enum AXActions {
     }
 
     /// The name of a button or another control on top of `field` at `point`:
-    /// pressing the mouse there would not reach the field.
-    static func controlOver(_ field: Element, at point: CGPoint) -> String? {
+    /// pressing the mouse there would not reach the field. With the process it
+    /// belongs to, as a menu or a popover can be another app's; `pid` for one
+    /// from the same helper process as the field.
+    static func controlOver(_ field: Element, at point: CGPoint, pid: pid_t) -> (name: String, pid: pid_t)? {
         guard let hit = elementOnScreen(at: point), let role = string(hit, kAXRoleAttribute as String),
             clickableRoles.contains(role), field.ref.map({ CFEqual($0.element, hit) }) != true
         else { return nil }
-        return [kAXTitleAttribute, kAXDescriptionAttribute]
-            .compactMap { string(hit, $0 as String) }.first { !$0.isEmpty } ?? "another control"
+        var owner: pid_t = 0, fieldPid: pid_t = 0
+        guard AXUIElementGetPid(hit, &owner) == .success else { return ("another control", 0) }
+        if let ref = field.ref, AXUIElementGetPid(ref.element, &fieldPid) == .success, owner == fieldPid { owner = pid }
+        let name = [kAXTitleAttribute, kAXDescriptionAttribute]
+            .compactMap { string(hit, $0 as String) }.first { !$0.isEmpty }
+        return (name ?? "another control", owner)
     }
 
     private static let clickableRoles: Set<String> = [

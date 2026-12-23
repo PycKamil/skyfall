@@ -132,7 +132,26 @@ public func parseRequest(_ text: String) -> InstantParse? {
         }
         if ok { return .compound(commands) }
     }
-    return nil
+    return parseVerbLast(trimmed)
+}
+
+/// Open and quit requests with the name before the verb, as in Korean.
+private func parseVerbLast(_ text: String) -> InstantParse? {
+    guard let request = Language.appRequest(in: text) else { return nil }
+    switch request.verb {
+    case .open: return .openList(names: [request.name])
+    case .quit: return .single(.quitApp(name: request.name))
+    case .turnOn, .turnOff:
+        let name = Language.withoutParticle(request.name) ?? request.name
+        let names = [request.name, name, Language.withoutKind(name)].compactMap { $0 }
+        if let app = names.lazy.compactMap({ AppIndex.shared.namedOrBegins($0) }).first {
+            let name = app.name.lowercased()
+            return request.verb == .turnOn ? .openList(names: [name]) : .single(.quitApp(name: name))
+        }
+        // Opening the wrong app does no harm, quitting it does.
+        guard request.verb == .turnOn, names.contains(where: { AppIndex.shared.soundsLike($0) != nil }) else { return nil }
+        return .openList(names: [request.name])
+    }
 }
 
 private func normalizeGrammarText(_ text: String) -> String {
@@ -154,7 +173,7 @@ private func splitCompound(_ text: String, lowered: String, separator: String) -
         parts.append((String(lowered[searchStart..<range.lowerBound]), headOriginal))
         let consumed = lowered.distance(from: lowered.startIndex, to: range.upperBound)
         searchStart = range.upperBound
-        textStart = text.index(textStart, offsetBy: consumed - headLen, limitedBy: text.endIndex) ?? text.endIndex
+        textStart = text.index(text.startIndex, offsetBy: consumed, limitedBy: text.endIndex) ?? text.endIndex
     }
     parts.append((String(lowered[searchStart...]), String(text[textStart...])))
     return parts

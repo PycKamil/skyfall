@@ -169,8 +169,14 @@ final class AgentTask: @unchecked Sendable {
         }
     }
 
+    /// What the agent hears when the person clicked something themselves
+    /// during its step. Not what it was: that may be in an app the agent
+    /// must not know of.
+    static let personClickedNotice =
+        "The person clicked something themselves during this step: `look` again before you go on."
+
     /// `changed` is false when the last step had no visible effect.
-    func end(_ response: ResponseStatus, performed: [String], changed: Bool?) {
+    func end(_ response: ResponseStatus, performed: [String], changed: Bool?, personClicked: Bool) {
         let result = withLock { () -> AgentReply in
             var parts = performed.isEmpty ? [] : ["Done: " + performed.joined(separator: "; ") + "."]
             if !performed.isEmpty, changed == false { parts.append("Nothing on the screen changed.") }
@@ -185,9 +191,9 @@ final class AgentTask: @unchecked Sendable {
             if response == .failed || (response == .cancelled && said == nil) {
                 parts.append("Not finished: \(status ?? "stopped").")
             }
-            return AgentReply(
-                parts.isEmpty ? "Nothing was done." : parts.joined(separator: "\n"), isError: response != .completed || refused
-            )
+            if parts.isEmpty { parts.append("Nothing was done.") }
+            if personClicked { parts.append(Self.personClickedNotice) }
+            return AgentReply(parts.joined(separator: "\n"), isError: response != .completed || refused)
         }
         end(with: result)
     }
@@ -294,7 +300,7 @@ extension RealSession {
         let limits = settings.limits(for: call.client)
         func inFront(_ place: AgentMemory.Place) throws {
             guard place.pid == front.pid else {
-                throw Refusal("\(place.app) is not in front, \(limits.permits(bundleId: bundleIdentifier(pid: front.pid)) ? front.appName : "another app") is. Use `open` to go to \(place.app).")
+                throw Refusal("\(place.app) is not in front, \(mayName(front.appName, pid: front.pid, to: limits) ? front.appName : "another app") is. Use `open` to go to \(place.app).")
             }
         }
         func control() throws -> Element? {
@@ -413,11 +419,18 @@ extension RealSession {
 
     /// The app to read: the one called `name`, or the one in front.
     private func readable(_ name: String?, front: TargetInfo, limits: AgentLimits) throws -> TargetInfo {
-        var target = front
+        var target = front, isAskedFor = false
         if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty {
-            guard let app = Self.runningApp(named: name) else {
-                throw Refusal("No app called \u{201C}\(name.prefix(60))\u{201D} is running.")
+            // Only among the apps the agent may use, so that the answer is the
+            // same whether or not another one is running.
+            let permitted = { [self] (app: NSRunningApplication) in
+                limits.permits(bundleId: bundleIdentifier(pid: app.processIdentifier))
             }
+            guard let app = Self.runningApp(named: name, where: permitted) else {
+                throw Refusal(limits.lists(name)
+                    ? "No app called \u{201C}\(name.prefix(60))\u{201D} is running." : limits.appRefusal)
+            }
+            isAskedFor = true
             target = TargetInfo(
                 appName: app.localizedName ?? name, pid: app.processIdentifier,
                 location: TargetReader.windowTitle(pid: app.processIdentifier)
@@ -425,10 +438,13 @@ extension RealSession {
         }
         let bundleId = NSRunningApplication(processIdentifier: target.pid)?.bundleIdentifier
         guard !SystemPrompts.owns(bundleId: bundleId, name: target.appName) else { throw Refusal(promptNotice) }
-        guard !keepsSecrets(name: target.appName, bundleId: bundleId) else {
-            throw Refusal("\(target.appName) holds passwords. Skyfall does not read it for agents.")
-        }
         guard limits.permits(bundleId: bundleIdentifier(pid: target.pid)) else { throw Refusal(limits.appRefusal) }
+        guard !keepsSecrets(name: target.appName, bundleId: bundleId) else {
+            // An agent that did not ask for this app does not hear that it is in front.
+            throw Refusal(isAskedFor
+                ? "\(target.appName) holds passwords. Skyfall does not read it for agents."
+                : "Skyfall does not read the app in front for agents. Use `open` to go to another one.")
+        }
         return target
     }
 
@@ -478,9 +494,11 @@ extension RealSession {
         ))
     }
 
-    private static func runningApp(named name: String) -> NSRunningApplication? {
+    private static func runningApp(
+        named name: String, where isIncluded: (NSRunningApplication) -> Bool = { _ in true }
+    ) -> NSRunningApplication? {
         let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
-        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && isIncluded($0) }
         return apps.first { $0.localizedName?.lowercased() == wanted }
             ?? apps.first { $0.localizedName?.lowercased().hasPrefix(wanted) == true }
     }
