@@ -157,3 +157,90 @@ import Testing
         #expect(index.resolveHeard(said) == .none)
     }
 }
+
+/// The names apps have in Spanish, in Spain and in Latin America.
+@Suite struct SpanishAppNameTests {
+    private let index = AppIndex(scanDirs: [], running: [
+        "Weather", "System Settings", "Find My", "TextEdit", "Mail", "Safari", "Notes",
+    ].map { AppRef(bundleId: "com.fake.\($0)", name: $0, url: nil) })
+
+    @Test("A name macOS uses in Latin America only, and the ones people say", arguments: [
+        ("clima", "Weather"), ("configuración del sistema", "System Settings"), ("configuracion del sistema", "System Settings"),
+        ("ajustes", "System Settings"), ("preferencias del sistema", "System Settings"), ("encontrar", "Find My"),
+        ("editor de texto", "TextEdit"), ("correo", "Mail"), ("navegador", "Safari"),
+    ])
+    func names(said: String, app: String) {
+        #expect(index.resolveSaid(said).singleApp?.name == app)
+    }
+
+    @Test("Everyday words name no app", arguments: ["correos", "configurar", "el clima de hoy", "nota"])
+    func ordinary(said: String) {
+        #expect(index.resolveSaid(said) == .none)
+    }
+
+    @Test("A translated name is read from an app")
+    func localNames() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("skyfall-apps-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func write(_ plist: [String: Any], _ path: String) throws {
+            let url = dir.appendingPathComponent("Fake.app/Contents/\(path)")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0).write(to: url)
+        }
+        try write(["CFBundleIdentifier": "com.fake.Fake", "CFBundleName": "Fake"], "Info.plist")
+        try write(["CFBundleDisplayName": "Imitación"], "Resources/es.lproj/InfoPlist.strings")
+        let index = AppIndex(scanDirs: [dir], running: [])
+        #expect(index.resolve("imitación").singleApp?.name == "Fake")
+        #expect(index.resolve("Imitación".decomposedStringWithCanonicalMapping).singleApp?.name == "Fake")
+    }
+
+    @Test("macOS names its apps in Spanish", arguments: [
+        ("open notas", "Notes"), ("open calculadora", "Calculator"), ("open ajustes del sistema", "System Settings"),
+        ("open recordatorios", "Reminders"),
+    ])
+    func macApps(task: String, app: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let steps = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps ?? []
+        guard case .open(let opened)? = steps.first, steps.count == 1 else {
+            Issue.record("\(task): \(steps)")
+            return
+        }
+        #expect(opened.name == app)
+    }
+}
+
+/// The names apps have in Polish.
+@Suite struct PolishAppNameTests {
+    private let index = AppIndex(scanDirs: [], running: [
+        "Weather", "System Settings", "Music", "Mail", "Safari", "Photos",
+    ].map { AppRef(bundleId: "com.fake.\($0)", name: $0, url: nil) })
+
+    @Test("The form a name takes after a verb, and what people say", arguments: [
+        ("pocztę", "Mail"), ("przeglądarkę", "Safari"), ("przegladarka", "Safari"), ("ustawienia", "System Settings"),
+        ("muzykę", "Music"), ("pogodę", "Weather"), ("zdjecia", "Photos"),
+    ])
+    func names(said: String, app: String) {
+        #expect(index.resolveSaid(said).singleApp?.name == app)
+    }
+
+    @Test("macOS names its apps in Polish", arguments: [
+        ("open notatki", "Notes"), ("open kalkulator", "Calculator"), ("open ustawienia systemowe", "System Settings"),
+        ("open przypomnienia", "Reminders"), ("otwórz Safari", "Safari"), ("Otwórz notatki.", "Notes"),
+        ("otwórz kalkulator", "Calculator"), ("przejdź do ustawień systemowych", "System Settings"), ("czy możesz otworzyć pocztę?", "Mail"),
+    ])
+    func macApps(task: String, app: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let steps = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps ?? []
+        guard case .open(let opened)? = steps.first, steps.count == 1 else {
+            Issue.record("\(task): \(steps)")
+            return
+        }
+        #expect(opened.name == app)
+    }
+}

@@ -680,6 +680,32 @@ final class FakeModel: Model, @unchecked Sendable {
             #expect(!RequestGate.isStop(text), "\(text)")
         }
         #expect(!RequestGate.isNegative("네"))
+        for text in ["Sí", "sí, claro.", "si", "Vale.", "Adelante.", "sí, adelante"] {
+            #expect(RequestGate.isAnswer(text), "\(text)")
+        }
+        // "si" is also "if": a yes only when it is all that was said.
+        for text in ["si abres el correo", "sí, abre Mail"] { #expect(!RequestGate.isAnswer(text), "\(text)") }
+        #expect(RequestGate.isNegative("sí, no, cancela"))
+        #expect(!RequestGate.isNegative("sí, claro"))
+        for text in ["para", "¡Para ya!", "No, detente por favor.", "Alto ahí", "cancela eso", "espera", "no importa"] {
+            #expect(RequestGate.isStop(text), "\(text)")
+            #expect(parseRequest(text) == .single(.sessionControl(verb: "stop")), "\(text)")
+        }
+        // "Para" is also "for", and "no" asks for the opposite of a verb.
+        for text in ["para mañana", "para la música", "espera el correo de Ana", "no pares", "no cancelar"] {
+            #expect(!RequestGate.isStop(text), "\(text)")
+        }
+        for text in ["Tak", "tak, jasne.", "Dobrze.", "Nie."] { #expect(RequestGate.isAnswer(text), "\(text)") }
+        #expect(!RequestGate.isAnswer("tak, otwórz pocztę"))
+        #expect(RequestGate.isNegative("tak, nie, anuluj"))
+        #expect(!RequestGate.isNegative("tak, jasne"))
+        for text in ["Przestań!", "nie, przestań", "zatrzymaj to", "poczekaj", "Anuluj.", "stop, proszę", "chwileczkę"] {
+            #expect(RequestGate.isStop(text), "\(text)")
+            #expect(parseRequest(text) == .single(.sessionControl(verb: "stop")), "\(text)")
+        }
+        for text in ["nie przestawaj", "nie anuluj", "nie czekaj", "zatrzymaj muzykę", "anuluj subskrypcję"] {
+            #expect(!RequestGate.isStop(text), "\(text)")
+        }
         #expect(RequestGate.isFragment("Show me"))
         #expect(RequestGate.isFragment("open the"))
         // An app name is a phrase: "the weather" alone is a request.
@@ -840,7 +866,7 @@ final class FakeModel: Model, @unchecked Sendable {
 
     @Test("Yes to \"Did you mean <element>?\" clicks that element; no cancels")
     func answerToElementAsk() async throws {
-        for answer in ["Yes.", "No.", "네.", "아니요."] {
+        for answer in ["Yes.", "No.", "네.", "아니요.", "Sí.", "Cancela.", "Tak.", "Nie."] {
             let model = FakeModel()
             model.routeDecision = RouteDecision(route: .click, p: 0.95)
             // The pick and the shuffled-tree check disagree: the safety step
@@ -854,7 +880,7 @@ final class FakeModel: Model, @unchecked Sendable {
             driver.submitRequest("Open the weather forecast")
             try await collector.waitUntil { $0.lastResponse() != nil }
             #expect(driver.consumeAnswer(answer))
-            if ["Yes.", "네."].contains(answer) {
+            if ["Yes.", "네.", "Sí.", "Tak."].contains(answer) {
                 try await collector.waitUntil { requestTexts($0).count == 2 }
                 let second = requestTexts(collector.all)[1]
                 #expect(second.hasPrefix("click "))

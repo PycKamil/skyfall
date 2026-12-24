@@ -6,6 +6,11 @@
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
   model file guesses the next words and the model checks them, so the text stays the same.
   Settings › Models turns it off.
+- **Polish:** Settings › General › Interface Language has Polish. Deleting, sending,
+  paying and the like ask for Confirm in Polish apps too, "tak" or "nie" answers a
+  question, "przestań" stops a running request, and apps are known by their Polish names.
+  "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
+  YouTube" work at once, as they do in English. Spoken replies stay in English.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
