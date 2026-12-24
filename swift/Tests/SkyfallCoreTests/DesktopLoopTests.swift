@@ -213,6 +213,18 @@ struct SafetyGateTests {
         #expect(needsConfirmationPress(combo: KeyCombo(machine: "cmd+return")!, frontAppName: name, bundleId: bundleId))
     }
 
+    @Test("Return in Mail and Messages asks first whatever macOS calls them", arguments: [
+        ("Почта", "com.apple.mail"), ("メール", "com.apple.mail"), ("Nachrichten", "com.apple.MobileSMS"),
+        ("Messaggi", "com.apple.MobileSMS"),
+    ])
+    func chatByBundleId(name: String, bundleId: String) {
+        for keys in ["return", "cmd+return"] {
+            let combo = KeyCombo(machine: keys)!
+            #expect(needsConfirmationPress(combo: combo, frontAppName: name, bundleId: bundleId, task: "go on"))
+            #expect(!needsConfirmationPress(combo: combo, frontAppName: name, bundleId: "com.apple.Notes", task: "go on"))
+        }
+    }
+
     @Test func harmlessLabelsSkipConfirmation() {
         #expect(!needsConfirmation(task: "click OK", label: "OK"))
         #expect(needsConfirmation(task: "Delete this", label: "OK"))

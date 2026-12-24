@@ -3833,7 +3833,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     ) -> LivePostResult? {
         let live = screenProbeOverride == nil && pid > 0
         guard let app = coveringAppProvider?(point)
-            ?? (live ? AXActions.appCovering(point, pid: pid_t(pid), element: element, ownPid: ownPid) : nil)
+            ?? (live ? AXActions.appCovering(
+                point, pid: pid_t(pid), element: element, ownPid: ownPid, includingMenus: agent != nil
+            ) : nil)
         else { return nil }
         let isNamed = agent.map { mayName(app.name, pid: app.pid, to: $0.limits) } ?? true
         return LivePostResult(
