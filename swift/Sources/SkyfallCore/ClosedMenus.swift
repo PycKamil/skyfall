@@ -114,12 +114,71 @@ private func commandNames(_ request: String) -> [[String]] {
     return names.map { $0.filter { !articles.contains($0) } }.filter { !$0.isEmpty }
 }
 
+/// Words that point at the front window: "center this window".
+private let windowPointers: Set<String> = ["this", "the", "a", "my", "current"]
+private let windowMovers: Set<String> = ["move", "put", "place", "snap", "tile", "resize"]
+/// Words around the place in "put this window on the left half of the screen".
+private let windowFillers: Set<String> = [
+    "this", "that", "the", "a", "my", "it", "current", "window", "to", "on", "in", "into", "at", "of",
+    "with", "screen", "display", "half", "side", "corner", "quarter",
+]
+private let windowPlaces: [[String]: String] = [
+    ["left"]: "Left", ["right"]: "Right", ["top"]: "Top", ["bottom"]: "Bottom",
+    ["top", "left"]: "Top Left", ["top", "right"]: "Top Right",
+    ["bottom", "left"]: "Bottom Left", ["bottom", "right"]: "Bottom Right",
+]
+
+/// The macOS command of the Window menu a request to move the front window
+/// means. The window has to be what is moved, or nothing at all with "screen",
+/// "snap" or "tile": "snap this to the left" can be about a shape in a
+/// drawing. Any other word leaves it to the model.
+func windowCommand(_ request: String) -> (menu: String, label: String)? {
+    let said = words(withoutPoliteEnding(withoutPoliteOpening(request)))
+    guard let verb = said.first else { return nil }
+    // "Put this at the top of the window" and "the left window" are not it.
+    let window = said.dropFirst().first { !windowPointers.contains($0) } == "window"
+    guard window || verb == "fill" || !said.contains("window") else { return nil }
+    guard said.contains("window") || said.allSatisfy({ !["this", "that", "it"].contains($0) }) else { return nil }
+    let rest = said.dropFirst().filter { !windowFillers.contains($0) }
+    switch verb {
+    case "maximize", "maximise":
+        return window && rest.isEmpty ? ("Window", "Fill") : nil
+    case "fill":
+        return said.contains("screen") && rest.isEmpty ? ("Window", "Fill") : nil
+    case "center", "centre":
+        return window && rest.isEmpty ? ("Window", "Center") : nil
+    case "restore":
+        return window && rest.isEmpty ? ("Move & Resize", "Return to Previous Size") : nil
+    case _ where windowMovers.contains(verb):
+        guard window || said.contains("screen") || verb == "snap" || verb == "tile" else { return nil }
+        // Only "the left half of the screen" is about this one: "the left
+        // screen" and "the screen on the right" are other displays.
+        if let index = said.firstIndex(where: { ["screen", "display"].contains($0) }),
+            said[..<index].last(where: { !windowPointers.contains($0) }) != "of" { return nil }
+        if let place = windowPlaces[rest] { return ("Move & Resize", place) }
+        if [["center"], ["centre"], ["middle"]].contains(rest) { return ("Window", "Center") }
+        if window, [["back"], ["back", "how", "was"], ["back", "where", "was"]].contains(rest) {
+            return ("Move & Resize", "Return to Previous Size")
+        }
+        return nil
+    default:
+        return nil
+    }
+}
+
 /// The one command a request says by name; nil when none or several fit, and
 /// when something on `screen` has that name: what can be seen comes first.
 /// `menus` is read only for a request short enough to be a name.
 public func menuCommand(_ request: String, screen: [Element], menus: () -> [Element]) -> Element? {
-    let names = commandNames(request)
-    guard let longest = names.first, longest.count <= 8, typingPayload(request) == nil else { return nil }
+    var names = commandNames(request)
+    guard let longest = names.first, typingPayload(request) == nil else { return nil }
+    if let command = windowCommand(request) {
+        // The app's own "Center Window" comes before the one of macOS.
+        names.append(longest.filter { !windowPointers.contains($0) })
+        names.append(words(command.menu + " " + command.label))
+    } else if longest.count > 8 {
+        return nil
+    }
     func plain(_ text: String) -> [String] { words(text).filter { !articles.contains($0) } }
     guard !screen.contains(where: { element in element.enabled && names.contains(plain(element.label)) })
     else { return nil }

@@ -181,7 +181,7 @@ public final class TreeFreshness: @unchecked Sendable {
         // refuses the registration.
         for name in [
             "AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged",
-            "AXWindowCreated", "AXSheetCreated", "AXMenuOpened", "AXMenuClosed",
+            "AXWindowCreated", "AXWindowMoved", "AXWindowResized", "AXSheetCreated", "AXMenuOpened", "AXMenuClosed",
             "AXValueChanged", "AXTitleChanged", "AXLayoutChanged", "AXRowCountChanged",
             "AXSelectedRowsChanged", "AXSelectedChildrenChanged", "AXLoadComplete",
         ] {
