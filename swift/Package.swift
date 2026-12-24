@@ -65,7 +65,7 @@ let package = Package(
         // permissions, prepare step).
         .target(
             name: "SkyfallOnboarding",
-            dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallL10n"],
+            dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallL10n", "SkyfallVoice"],
             resources: [.copy("Resources/app_icon_mark.png")]
         ),
         // Round 7: the session layer and the agent app.

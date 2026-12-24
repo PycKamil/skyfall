@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import Combine
 import CoreGraphics
 import SwiftUI
@@ -316,11 +315,14 @@ final class PanelController {
         relayout(hasPointer: hasPointer)
     }
 
-    /// The screen the overlay belongs to: the one with the target window, or
-    /// the main screen.
-    var targetScreen: NSScreen {
-        if targetPid != 0, let screen = screenForWindow(of: targetPid) { return screen }
-        return NSScreen.main ?? NSScreen.screens[0]
+    typealias ScreenBounds = (frame: NSRect, visibleFrame: NSRect)
+
+    /// Screens can be empty between displays or in a headless test runner.
+    /// Keep measuring the panels until there is a screen to position them on.
+    var targetScreen: ScreenBounds {
+        let target = targetPid == 0 ? nil : screenForWindow(of: targetPid)
+        guard let screen = target ?? NSScreen.main ?? NSScreen.screens.first else { return (.zero, .zero) }
+        return (screen.frame, screen.visibleFrame)
     }
 
     func relayout(hasPointer: Bool? = nil) {
@@ -515,6 +517,7 @@ final class PanelController {
         )
         var cluster = cardVisible ? bar.union(card) : bar
         let bounds = visible.insetBy(dx: margin, dy: margin)
+        guard !bounds.isEmpty else { return proposedBarOrigin }
         var dx: CGFloat = 0
         var dy: CGFloat = 0
         if cluster.width <= bounds.width {
@@ -938,58 +941,6 @@ final class FocusTest {
     }
 }
 
-// MARK: - Spoken replies
-
-/// Speaks the agent's answers out loud with the system voice. Opt-in via
-/// Settings → Voice → "Speak replies"; the app speaks only when the setting
-/// is on, and a new answer interrupts the previous one.
-@MainActor
-final class ReplySpeaker: NSObject, AVSpeechSynthesizerDelegate {
-    private let synthesizer = AVSpeechSynthesizer()
-    /// The microphone hears the reply too: the session has to know what is
-    /// being said, and nil when it is over.
-    var onChange: ((String?) -> Void)?
-    private var current: AVSpeechUtterance?
-
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        ended(ObjectIdentifier(utterance))
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        ended(ObjectIdentifier(utterance))
-    }
-
-    private nonisolated func ended(_ id: ObjectIdentifier) {
-        Task { @MainActor in
-            // A newer reply may have cut this one off.
-            guard let current, ObjectIdentifier(current) == id else { return }
-            self.current = nil
-            onChange?(nil)
-        }
-    }
-
-    func speak(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        synthesizer.stopSpeaking(at: .immediate)
-        let settings = VoiceSettings()
-        let utterance = AVSpeechUtterance(string: trimmed)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * Float(settings.replySpeed)
-        // nil, also for a voice that was removed, is the system's.
-        utterance.voice = settings.replyVoice.flatMap(AVSpeechSynthesisVoice.init(identifier:))
-        current = utterance
-        onChange?(trimmed)
-        synthesizer.speak(utterance)
-    }
-
-    var isSpeaking: Bool { synthesizer.isSpeaking }
-}
-
 // MARK: - Delegate
 
 @MainActor
@@ -1095,7 +1046,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HardwareConfirmNSView.refused = { [weak self] in (self?.driver as? RealSession)?.reportRefusedClick() }
         PanelController.permissionAnswered = { [weak self] in self?.answerPermission($0) }
         PanelController.answerRequested = { [weak self] in self?.answerQuestion(yes: $0) }
-        PanelController.cancelRequested = { [weak self] in self?.session?.cancelCurrentRequest() }
+        PanelController.cancelRequested = { [weak self] in self?.cancelRequest() }
         PanelController.resumeRequested = { [weak self] in self?.resumeAction() }
         PanelController.undoRequested = { [weak self] in self?.undoAction() }
         PanelController.resetPositionRequested = { [weak self] in self?.panels.resetHUDPosition() }
@@ -1165,7 +1116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { return }
             self.startSession(demo: false)
         }
-        settings.onPreviewVoice = { [weak self] in self?.previewReplyVoice() }
+        settings.onPreviewVoice = { [weak self] chinese in self?.previewReplyVoice(chinese: chinese) }
+        settings.onReplyEngineChange = { [weak self] in self?.replySpeaker.resetVoice() }
+        settings.onRepliesDisabled = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onMicrophoneAllowed = { [weak self] in
             guard let self, self.settings.micEnabled else { return }
             self.session?.setMicEnabled(true)
@@ -1282,6 +1235,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startSession(demo: Bool) {
         (driver as? RealSession)?.stopAgentTask()
         eventTask?.cancel()
+        voicePreview?.cancel()
+        replySpeaker.stop()
+        replySpeaker.onChange = nil
         let newDriver: any SessionDriver
         if demo {
             let demoSession = DemoSession()
@@ -1333,6 +1289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let checkVoice = !demo
         eventTask = Task { [weak self] in
             for await event in newSession.events {
+                guard !Task.isCancelled else { return }
                 self?.store.snapshot.apply(event)
                 // A microphone that was still starting when typing began.
                 if case .state(.listening) = event, let self, self.typing.isOn, !self.settings.holdToTalk {
@@ -1350,8 +1307,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.settings.policy = policy
                     self.settings.refresh()
                 }
-                if VoiceSettings().speakReplies {
-                    self?.speakEvent(event)
+                if let self, VoiceSettings().speakReplies {
+                    Self.speakEvent(event, snapshot: store.snapshot, replySpeaker: replySpeaker)
                 }
                 if checkVoice, let self {
                     // Missing voice models / a silent microphone: say so on
@@ -1390,9 +1347,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// decline reasons) are spoken as they arrive, and a completed action
     /// request gets a short spoken confirmation so enabling the setting is
     /// audible for action requests too.
-    private func speakEvent(_ event: SessionEvent) {
+    static func speakEvent(_ event: SessionEvent, snapshot: SessionSnapshot, replySpeaker: any ReplySpeaking) {
         let display = Self.spokenDisplay
         switch event {
+        case .requestStarted, .state(.stopping), .replyStopRequested, .responseDone(.failed):
+            replySpeaker.stop()
         case .proposedAction(let proposed):
             switch proposed.kind {
             case .answer:
@@ -1407,8 +1366,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .permissionRequest(let app):
             replySpeaker.speak(display.permission(app))
         case .responseDone(let status):
-            guard status == .completed, !store.snapshot.shownOnly,
-                  let action = store.snapshot.proposedAction,
+            guard status == .completed, !snapshot.shownOnly,
+                  let action = snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }
             replySpeaker.speak(display.spokenConfirmation(action))
@@ -1417,17 +1376,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Skyfall speaks English in every interface language: the chosen voice may
-    /// not know another one, and ReplyEcho tells a reply from a request by its
-    /// words, which nothing separates in Chinese.
+    /// Keep generated confirmations independent of the interface language.
+    /// Answers retain their original text.
     static let spokenDisplay = SessionDisplay(.english)
 
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.
-    private func previewReplyVoice() {
+    private func previewReplyVoice(chinese: Bool) {
         voicePreview?.cancel()
         if settings.micEnabled { session?.setMicEnabled(false) }
-        replySpeaker.speak(Self.spokenDisplay.l10n.string("voice.preview", table: .app))
+        replySpeaker.speak((chinese ? L10n.chinese : L10n.english).string("voice.preview", table: .app))
         voicePreview = Task { [weak self] in
             // It takes a moment to start, and the room a moment to be quiet.
             repeat {
@@ -1448,7 +1406,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         (driver as? RealSession)?.replaceRequest(text) ?? false
     }
 
+    private func cancelRequest() {
+        replySpeaker.stop()
+        session?.cancelCurrentRequest()
+    }
+
     private func stopRequest() {
+        replySpeaker.stop()
         session?.globalStop()
     }
 
@@ -1456,6 +1420,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// stopped. Whoever types their requests can go on with the next one.
     func closeCard() {
         if store.snapshot.response != nil {
+            replySpeaker.stop()
             store.snapshot.dismissed = true
             (driver as? RealSession)?.dismissQuestion()
         } else {
@@ -1540,7 +1505,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             confirm: { [weak self] in self?.confirmAction() },
             permit: { [weak self] in self?.answerPermission($0) },
             answer: { [weak self] in self?.answerQuestion(yes: $0) },
-            cancel: { [weak self] in self?.session?.cancelCurrentRequest() },
+            cancel: { [weak self] in self?.cancelRequest() },
             undo: { [weak self] in self?.undoAction() },
             onStop: { [weak self] in self?.stopRequest() },
             onClose: { [weak self] in self?.closeCard() }
@@ -1643,7 +1608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
     }
 
-    func panelGeometry() -> (screen: NSScreen, bar: CGRect, card: CGRect, barVisible: Bool, cardVisible: Bool) {
+    func panelGeometry() -> (screen: PanelController.ScreenBounds, bar: CGRect, card: CGRect, barVisible: Bool, cardVisible: Bool) {
         (
             panels.targetScreen, panels.barPanel.frame, panels.cardFrame,
             panels.barPanel.isVisible, panels.cardPanel.isVisible
@@ -1830,7 +1795,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = updates.model
         model.beforeInstall = { [weak self] in
             // Nothing may be clicked, typed or heard while the app is replaced.
-            self?.session?.globalStop()
+            self?.voicePreview?.cancel()
+            self?.stopRequest()
             self?.session?.setMicEnabled(false)
         }
         model.installFailed = { [weak self] in
@@ -2074,6 +2040,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             (self?.driver as? RealSession)?.submitRequest(text, previewOnly: true)
         }
         controller.openSettings = { [weak self] in self?.openSettings() }
+        controller.replyModelChanged = { [weak self] in
+            if VoiceSettings().replyEngine == .kokoro { self?.replySpeaker.resetVoice() }
+            self?.settings.refresh()
+        }
         controller.modelsInstalled = { [weak self] in
             self?.refreshVoice()
             // Setup warms the model itself, in its Prepare step.

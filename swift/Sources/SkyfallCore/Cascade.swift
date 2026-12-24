@@ -1702,6 +1702,13 @@ private func decideStages(
                 fallback.route = route?.rawValue
                 return finish(fallback, totalStarted: totalStarted, frontAppName: frontApp?.name)
             }
+            if asksForWords(args.task) {
+                return try routeTurn(
+                    .answer, activeModel, args: args, elements: elements,
+                    modelElements: modelElements, phrase: phrase, summary: summary,
+                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
+                )
+            }
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
                 timings: timings, note: note

@@ -370,8 +370,9 @@ private func actionSummary(_ action: PlannedAction) -> String {
     case .openURL(let url, _): return "Proposed: open \(url)"
     case .point(_, _, _, let target): return "Proposed: point at \(target)"
     case .highlight(let text, _, _, _, _): return "Proposed: highlight \(text)"
-    case .answer(let text):
-        return "Answer: \(text.split(separator: "\n").first.map(String.init) ?? text)"
+    case .answer:
+        // The card owns the answer. Its first line can be an entire paragraph.
+        return "Answering…"
     case .decline(let reason): return "Declined: \(reason)"
     case .ask(let question): return question
     }
@@ -725,18 +726,26 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
+    /// Stop and mark the owner together, even if only its audio is left.
+    private func requestStopLocked() -> ActiveRequest? {
+        send(.replyStopRequested)
+        request?.cancelled.set()
+        return request
+    }
+
     public func cancelCurrentRequest() {
         let running = withLock { () -> ActiveRequest? in
             nextRequest = nil
-            return request
+            return requestStopLocked()
         }
         if let running { stop(running) }
     }
 
     public func setActingPolicy(_ policy: ActingPolicy) {
-        withLock {
+        let stopping = withLock {
             policyValue = policy
             liveSettings.policy = policy
+            return policy == .showOnly ? requestStopLocked() : nil
         }
         switch policy {
         case .always, .neverAsk:
@@ -757,9 +766,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             let released = withLock { liveInputStorage?.releaseAllHeld() }?.count ?? 0
             if released > 0 { vadDebugLog("show only: released \(released) held input(s)") }
-            if let active = withLock({ request }) {
+            if let active = stopping {
                 active.withLock {
-                    $0.cancelled.set()
                     $0.executionGeneration += 1
                     $0.executing = false
                     $0.paused = false
@@ -791,13 +799,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func stop(_ active: ActiveRequest) {
         guard canAct else {
             vadDebugLog("cancel: \(active.info.id.prefix(8)) \(active.info.text.prefix(30))")
-            active.cancelled.set()
-            send(.state(.stopping))
+            withLock {
+                if request === active { send(.state(.stopping)) }
+            }
             return
         }
         let released = withLock { liveInputStorage?.releaseAllHeld() }?.count ?? 0
         active.withLock {
-            $0.cancelled.set()
             $0.executionGeneration += 1
             $0.executing = false
             $0.pendingConfirm = false
@@ -805,14 +813,16 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             $0.confirmationTask?.cancel()
             $0.confirmationTask = nil
         }
-        withLock { sealTimelineLocked(reason: "global-stop", force: true) }
-        send(.statusText(released > 0 ? "Stopped — released \(released) held input(s)" : "Stopped"))
+        let message = released > 0 ? "Stopped — released \(released) held input(s)" : "Stopped"
         actionLog.record(ActionLogEntry(
             request: active.loggedText, action: "Stop", target: nil,
             app: active.withLock { $0.expectedAppName },
             result: released > 0 ? "stopped (released \(released) held input)" : "stopped"
         ))
-        finish(active, .cancelled)
+        withLock {
+            if request === active { send(.statusText(message)) }
+        }
+        finish(active, .cancelled, seal: "global-stop")
     }
 
     public func setVoiceActivation(_ activation: VoiceActivation) {
@@ -1027,9 +1037,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.confirmationGeneration += 1
                 $0.executionGeneration += 1
             }
-            withLock { sealTimelineLocked(reason: "shown-only", force: true) }
-            send(.shownOnly)
-            finish(active, .completed)
+            finish(active, .completed, seal: "shown-only", events: [.replyStopRequested, .shownOnly])
             return true
         }
         guard hasHardwareProof(active) else { return false }
@@ -2119,6 +2127,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             started.noteDecisionStart(at: started.mark(matching?.startedAt ?? uptimeMs()))
             // A new request replaces a pending ask (round 10b item 1).
             self.clearQuestionLocked()
+            agentBox.value = agent
+            send(.state(.acting))
+            send(.requestStarted(id: active.info.id, text: active.info.text))
+            if let agent { send(.requestedBy(agent.client)) }
             self.vadDebugLog("submit: \(trimmed.prefix(40))")
             return (active, candidate)
         }) else {
@@ -2126,10 +2138,6 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return false
         }
 
-        agentBox.value = agent
-        send(.state(.acting))
-        send(.requestStarted(id: active.info.id, text: active.info.text))
-        if let agent { send(.requestedBy(agent.client)) }
         Task.detached(priority: .userInitiated) { [weak self] in
             if let agent {
                 speculative?.task.cancel()
@@ -2157,8 +2165,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     @discardableResult
     func stopAgentTask(_ agent: AgentTask?) -> Bool {
-        guard let running = withLock({ request }), let its = running.agent, agent == nil || its === agent
-        else { return false }
+        guard let running = withLock({ () -> ActiveRequest? in
+            guard let its = request?.agent, agent == nil || its === agent else { return nil }
+            return requestStopLocked()
+        }) else { return false }
         stop(running)
         return true
     }
@@ -2175,7 +2185,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         send(.stepsUpdated(agent.plan.enumerated().map { index, action in
             Step(title: stepTitle(action), status: index == 0 ? .current : .upcoming)
         }))
-        send(.proposedAction(ProposedAction(action: first, p: nil, stage: .rule, needsConfirmation: false)))
+        send(.proposedAction(ProposedAction(action: first, p: nil, stage: .rule, needsConfirmation: false)), for: active)
         send(.statusText(actionSummary(first)))
         if active.cancelled.isSet {
             finish(active, .cancelled)
@@ -2289,8 +2299,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func replaceRequest(_ text: String) -> Bool {
         if consumeAnswer(text.trimmingCharacters(in: .whitespacesAndNewlines)) { return true }
         let running = withLock { () -> ActiveRequest? in
-            if request != nil { nextRequest = text }
-            return request
+            guard request != nil else { return nil }
+            nextRequest = text
+            return requestStopLocked()
         }
         if let running {
             stop(running)
@@ -2300,13 +2311,36 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return false
     }
 
-    private func finish(_ active: ActiveRequest, _ status: ResponseStatus) {
-        let (shouldFinish, next) = withLock { () -> (Bool, String?) in
-            guard request?.info.id == active.info.id else { return (false, nil) }
+    /// A delayed proposal from a replaced request must not restart speech.
+    private func send(_ event: SessionEvent, for active: ActiveRequest) {
+        withLock {
+            guard request === active, !active.cancelled.isSet else { return }
+            send(event)
+        }
+    }
+
+    private func finish(
+        _ active: ActiveRequest, _ outcome: ResponseStatus, seal: String? = nil,
+        events: [SessionEvent] = [], explanation: ProposedAction? = nil
+    ) {
+        // Publish the entire ending before admitting another request. Explicit
+        // stop wins over any explanation still returning from the live loop.
+        guard let (status, next) = withLock({ () -> (ResponseStatus, String?)? in
+            guard request === active else { return nil }
+            let stopped = active.cancelled.isSet
+            let status: ResponseStatus = stopped ? .cancelled : outcome
+            if let seal { sealTimelineLocked(reason: seal, force: true) }
+            if !stopped {
+                for event in events { send(event) }
+                if let explanation { send(.proposedAction(explanation)) }
+                else if status == .cancelled { send(.replyStopRequested) }
+            }
+            send(.responseDone(status))
+            send(.state(micEnabled && mic != nil ? .listening : .micMuted))
             request = nil
             defer { nextRequest = nil }
-            return (true, nextRequest)
-        }
+            return (status, nextRequest)
+        }) else { return }
         active.withLock {
             $0.pendingConfirm = false
             $0.confirmationTask?.cancel()
@@ -2314,13 +2348,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             $0.executing = false
             $0.paused = false
         }
-        guard shouldFinish else { return }
         vadDebugLog("finish \(status): \(active.info.id.prefix(8)) \(active.info.text.prefix(30))")
-        send(.responseDone(status))
-        // Leave `.acting`: otherwise the bar keeps its spinner and the card
-        // its Stop button after the request is over.
-        let listening = withLock { micEnabled && mic != nil }
-        send(.state(listening ? .listening : .micMuted))
         // An agent's request is no conversation with the person.
         if voiceSettings.activation == .wakePhrase {
             stayAwake(forMs: active.agent == nil ? voiceSettings.staysAwakeSeconds * 1000 : 0)
@@ -2336,8 +2364,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     private func fail(_ active: ActiveRequest, _ message: String) {
-        send(.error(message))
-        finish(active, .failed)
+        finish(active, .failed, events: [.error(message)])
     }
 
     /// Send the target chip, record it as the current one, and start the
@@ -2590,7 +2617,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 action: first, p: decision.p, stage: decision.stage,
                 needsConfirmation: decision.needsConfirmation
             )
-        ))
+        ), for: active)
         withLock { timeline?.notePreviewSent() }
         send(.progress(0.75))
         send(.statusText(actionSummary(first)))
@@ -3091,18 +3118,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     private func confirmationTimedOut(_ active: ActiveRequest, generation: Int) {
-        let stillPending = active.withLock {
-            $0.pendingConfirm && $0.confirmationGeneration == generation
-        }
-        guard stillPending else { return }
-        active.withLock {
-            $0.pendingConfirm = false
-            $0.confirmationTask = nil
-        }
-        let permission = active.withLock { $0.permissionApp != nil }
-        send(.statusText(permission ? "No answer, so nothing was done" : "Confirmation timed out"))
-        withLock { sealTimelineLocked(reason: "confirm-timeout", force: true) }
-        finish(active, .cancelled)
+        guard let permission = active.withLock({ state -> Bool? in
+            guard state.pendingConfirm, state.confirmationGeneration == generation else { return nil }
+            state.pendingConfirm = false
+            state.confirmationTask = nil
+            return state.permissionApp != nil
+        }) else { return }
+        let message = permission ? "No answer, so nothing was done" : "Confirmation timed out"
+        finish(active, .cancelled, seal: "confirm-timeout", events: [.statusText(message)])
     }
 
     private func startOrResumeConfirmed(_ active: ActiveRequest) -> Bool {
@@ -3415,7 +3438,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 scheduleConfirmationTimeout(active)
                 send(.confirmDetails(liveConfirmationDetails(action, appName: expectedName)))
                 send(.statusText(app.question))
-                send(.permissionRequest(app))
+                send(.permissionRequest(app), for: active)
                 return .waitingConfirmation
             }
 
@@ -4394,7 +4417,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             send(.proposedAction(ProposedAction(
                 action: first, p: decision.p, stage: decision.stage,
                 needsConfirmation: false
-            )))
+            )), for: active)
             send(.statusText(actionSummary(first)))
             return .done
         case .ask(let question):
@@ -4404,7 +4427,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             send(.proposedAction(ProposedAction(
                 action: first, p: decision.p, stage: decision.stage,
                 needsConfirmation: false
-            )))
+            )), for: active)
             send(.statusText(question))
             return .asked
         default:
@@ -4433,7 +4456,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         send(.proposedAction(ProposedAction(
             action: first, p: decision.p, stage: decision.stage,
             needsConfirmation: confirms(active) && decision.needsConfirmation
-        )))
+        )), for: active)
         send(.statusText(actionSummary(first)))
         return nil
     }
@@ -4443,48 +4466,37 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     ) async {
         switch outcome {
         case .done:
-            withLock { sealTimelineLocked(reason: "live-done", force: true) }
-            send(.progress(1.0))
-            send(.statusText("Done"))
-            finish(active, .completed)
+            finish(active, .completed, seal: "live-done", events: [.progress(1.0), .statusText("Done")])
         case .asked:
-            withLock { sealTimelineLocked(reason: "live-asked", force: true) }
-            send(.progress(1.0))
-            finish(active, .completed)
+            finish(active, .completed, seal: "live-asked", events: [.progress(1.0)])
         case .paused, .waitingConfirmation, .superseded:
             break
         case .stopped:
-            withLock { sealTimelineLocked(reason: "live-stopped", force: true) }
-            finish(active, .cancelled)
+            finish(active, .cancelled, seal: "live-stopped")
         case .rateLimited:
-            send(.statusText("Stopped — limit of \(LIVE_MAX_ACTIONS_PER_REQUEST) actions per request. Please make a new request."))
-            send(.proposedAction(ProposedAction(
+            finish(active, .cancelled, seal: "live-rate-limit", events: [
+                .statusText("Stopped — limit of \(LIVE_MAX_ACTIONS_PER_REQUEST) actions per request. Please make a new request.")
+            ], explanation: ProposedAction(
                 kind: .ask, p: nil, needsConfirmation: false, stage: .rule,
                 question: "I reached the limit of \(LIVE_MAX_ACTIONS_PER_REQUEST) actions for one request. Please make a new request."
-            )))
-            withLock { sealTimelineLocked(reason: "live-rate-limit", force: true) }
-            finish(active, .cancelled)
+            ))
         case .blocked(let reason):
-            send(.statusText("Stopped — \(reason)"))
-            send(.proposedAction(ProposedAction(
+            finish(active, .cancelled, seal: "live-blocked", events: [
+                .statusText("Stopped — \(reason)")
+            ], explanation: ProposedAction(
                 action: .decline(reason: reason), p: nil, stage: .model, needsConfirmation: false
-            )))
-            withLock { sealTimelineLocked(reason: "live-blocked", force: true) }
-            finish(active, .cancelled)
+            ))
         case .verificationFailed(let reason) where active.agent != nil:
             await handleLiveOutcome(.blocked("\(reason). Look again."), active: active)
         case .verificationFailed(let reason):
-            send(.statusText("Stopped — \(reason). Try again?"))
-            send(.proposedAction(ProposedAction(
+            finish(active, .cancelled, seal: "live-verify-failed", events: [
+                .statusText("Stopped — \(reason). Try again?")
+            ], explanation: ProposedAction(
                 kind: .ask, p: nil, needsConfirmation: false, stage: .rule,
                 question: "The screen changed (\(reason)). Say the request again to retry."
-            )))
-            withLock { sealTimelineLocked(reason: "live-verify-failed", force: true) }
-            finish(active, .cancelled)
+            ))
         case .failed(let message):
-            send(.error(message))
-            withLock { sealTimelineLocked(reason: "live-failed", force: true) }
-            finish(active, .failed)
+            finish(active, .failed, seal: "live-failed", events: [.error(message)])
         }
     }
 

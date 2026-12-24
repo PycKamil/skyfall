@@ -320,6 +320,13 @@ struct AppIndexTests {
         #expect(AppIndex.isHelper(URL(fileURLWithPath: "/System/Library/ExtensionKit/Extensions/Trackpad.appex")))
         #expect(!AppIndex.isHelper(URL(fileURLWithPath: "/Applications/Safari.app")))
         #expect(!AppIndex.isHelper(nil))
+        // A helper app inside another app that has no Dock icon runs under that app's name.
+        let helper = URL(fileURLWithPath: "/Applications/Browser.app/Contents/Frameworks/Core.framework/Helpers/Browser Helper.app")
+        #expect(AppIndex.isHelper(helper, inDock: false))
+        // An app of its own inside another one, and a menu bar app, stay apps.
+        let simulator = URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app")
+        #expect(!AppIndex.isHelper(simulator, inDock: true))
+        #expect(!AppIndex.isHelper(URL(fileURLWithPath: "/Applications/Menu Bar Tool.app"), inDock: false))
     }
 }
 
