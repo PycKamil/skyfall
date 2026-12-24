@@ -1234,20 +1234,45 @@ public func shortcutCandidates(keymap: Keymap, frontApp: FrontAppInfo?) -> [Shor
 /// The tree-text answer route accepts tree text below this many characters of
 /// labels, and the route fails rather than falling back to a live capture.
 public let TREE_ANSWER_MIN_CHARS = 120
-/// Answer conversations cap here: 1–2 short sentences of plain text.
-public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 64
+/// Answer conversations cap here: about 40 words of plain text.
+public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 72
 
-private let menuBoilerplateRoles: Set<String> = ["AXMenuBarItem", "AXMenuItem", "AXMenu"]
+/// True for left-side app menu-bar headings (`Apple`, `File`, `Edit`, …) that
+/// should trail window content in `answerSummary`. Open menus (`AXMenu`,
+/// `AXMenuItem`), right-side status items (Battery, Wi-Fi, Clock), and any
+/// menu-bar item named by the question stay in place.
+private func isDemotedMenuBarItem(
+    _ element: Element, questionWords: Set<String>, questionPhrase: String
+) -> Bool {
+    guard element.role == "AXMenuBarItem" else { return false }
+    if isInMenuExtras(x: element.x, on: REFERENCE_DISPLAY) { return false }
+    if !questionWords.isEmpty {
+        let labelWords = words(element.label)
+        if labelWords.contains(where: { $0.count >= 3 && questionWords.contains($0) }) {
+            return false
+        }
+        let label = labelWords.joined(separator: " ")
+        if !label.isEmpty, questionPhrase.contains(" \(label) ") {
+            return false
+        }
+    }
+    return true
+}
 
 /// Screen summary for `treeTextAnswer`: places window content ahead of
-/// menu-bar boilerplate while preserving repeated labels (such as table status
-/// cells) in order.
-func answerSummary(_ elements: [Element], maxItems: Int = 120, maxChars: Int = 2200) -> String {
+/// app menu-bar headings while preserving open menus, menu-bar status items,
+/// and repeated labels (such as table status cells) in order.
+func answerSummary(
+    _ elements: [Element], question: String = "", maxItems: Int = 200, maxChars: Int = 3000
+) -> String {
+    let parsedQuestion = question.isEmpty ? [] : words(question)
+    let questionWords = Set(parsedQuestion)
+    let questionPhrase = parsedQuestion.isEmpty ? "" : " \(parsedQuestion.joined(separator: " ")) "
     var content: [Element] = []
     var menus: [Element] = []
     content.reserveCapacity(elements.count)
     for element in elements {
-        if menuBoilerplateRoles.contains(element.role) {
+        if isDemotedMenuBarItem(element, questionWords: questionWords, questionPhrase: questionPhrase) {
             menus.append(element)
         } else {
             content.append(element)
@@ -1277,12 +1302,12 @@ func treeTextAnswer(
             "answer route: the tree carries \(totalChars) chars of labels, below the \(TREE_ANSWER_MIN_CHARS) needed to answer from text"
         )
     }
-    let summary = answerSummary(elements)
+    let summary = answerSummary(elements, question: question)
     var prompt = "<|turn>system\n"
     prompt += "You answer one request about a screen from its element list.\n"
     prompt += "Screen: \(summary)\n"
     prompt += "Request: \(question)\n"
-    prompt += "Reply in 1-2 short sentences (at most 35 words) of plain text. Nothing else.\n"
+    prompt += "Answer in at most 40 words of plain text. Nothing else.\n"
     prompt += "<turn|>\n"
     let started = DispatchTime.now()
     let first = FirstTextClock()
