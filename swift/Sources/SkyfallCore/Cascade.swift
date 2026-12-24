@@ -1280,8 +1280,10 @@ public func shortcutCandidates(keymap: Keymap, frontApp: FrontAppInfo?) -> [Shor
 /// The tree-text answer route accepts tree text below this many characters of
 /// labels, and the route fails rather than falling back to a live capture.
 public let TREE_ANSWER_MIN_CHARS = 120
-/// Answer conversations cap here: about 60 words of plain text.
-public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 96
+/// Answer conversations cap here: about 40 words of plain text. The model was
+/// tuned with "at most 60 words"; asking for 40 gave shorter answers, and no
+/// new mistakes, on the screens compared for #29.
+public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 72
 
 /// When the first text of a reply arrived; it does so on the model's thread.
 private final class FirstTextClock: @unchecked Sendable {
@@ -1309,7 +1311,7 @@ func treeTextAnswer(
     prompt += "You answer one request about a screen from its element list.\n"
     prompt += "Screen: \(summary)\n"
     prompt += "Request: \(question)\n"
-    prompt += "Answer in at most 60 words of plain text. Nothing else.\n"
+    prompt += "Answer in at most 40 words of plain text. Nothing else.\n"
     prompt += "<turn|>\n"
     let started = DispatchTime.now()
     let first = FirstTextClock()
