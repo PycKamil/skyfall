@@ -4718,6 +4718,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Feed one 16 kHz mono WAV through the voice stack without the mic and
     /// return the joined transcripts of its segments.
     public func voiceCheck(wav: URL) async throws -> String {
+        try await voiceCheckRequests(wav: wav).joined(separator: " ")
+    }
+
+    /// The same, one transcript for each request that was heard.
+    func voiceCheckRequests(wav: URL) async throws -> [String] {
         try await startVoiceSession()
         let samples = try WavFile.readMono16k(wav).samples
         withLock { voiceCheckFinals = [] }
@@ -4729,12 +4734,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             offset = end
         }
         await endOfAudio()
-        let joined = withLock { () -> String in
-            let text = (voiceCheckFinals ?? []).joined(separator: " ")
+        let heard = withLock { () -> [String] in
+            let finals = voiceCheckFinals ?? []
             voiceCheckFinals = nil
-            return text
+            return finals
         }
         await resetVoiceState()
-        return joined
+        return heard
     }
 }

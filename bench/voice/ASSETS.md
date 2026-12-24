@@ -101,10 +101,10 @@ WAVs (16 kHz mono LEI16, 0.5 s leading / 1.5 s trailing silence), plus noisy
 copies (pink noise + 60 Hz fan hum at 10 dB SNR) for Samantha at default rate =
 60 files. Manifest with per-file speech boundaries: `bench/voice/manifest.json`.
 
-## Voice test fixture (`bench/voice/echo-reply.wav`, committed)
+## Voice test clips (`bench/voice/echo-reply.wav` and `bench/voice/clips/`, committed)
 
-Read by `VoicePipelineTests`. Synthesized with Kokoro v1.1-zh (Apache-2.0, the
-`[tts]` entry in `config/models.lock`), speaker 0, through sherpa-onnx 2.0.4,
-then converted to 16 kHz mono with `afconvert`. The text is the default of the
-`echo` bench. That bench renders its own reply with `say` into
-`echo-reply-say.wav`, which is not committed.
+Read by `VoicePipelineTests` and made by `scripts/make_voice_clips.sh`:
+Kokoro v1.1-zh (Apache-2.0, the `[tts]` entry in `config/models.lock`),
+speaker 0, through sherpa-onnx 2.0.4, 16 kHz mono. `echo-reply.wav` says the
+default text of the `echo` bench. That bench renders its own reply with `say`
+into `echo-reply-say.wav`, which is not committed.
