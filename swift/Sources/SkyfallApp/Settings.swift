@@ -121,8 +121,13 @@ final class SettingsController {
     var onRelaunch: (() -> Void)?
     var canRelaunch: (() -> Bool)?
 
-    init(l10n: L10n = .english) {
+    private let echoSettings: VoiceSettings
+
+    init(l10n: L10n = .english, echoSettings: VoiceSettings = VoiceSettings()) {
         self.l10n = l10n
+        self.echoSettings = echoSettings
+        speakReplies = echoSettings.speakReplies
+        ignoresMacSound = echoSettings.ignoresMacSound
         agentsModel = AgentsModel(l10n: l10n)
     }
 
@@ -131,16 +136,20 @@ final class SettingsController {
     }
     var micEnabled: Bool = VoiceSettings().voiceInput
     var onEchoCancellationChange: (() -> Void)?
-    var speakReplies: Bool = VoiceSettings().speakReplies {
-        didSet { changeEcho { $0.speakReplies = speakReplies } }
+    var onRepliesDisabled: (() -> Void)?
+    var speakReplies: Bool {
+        didSet {
+            changeEcho { $0.speakReplies = speakReplies }
+            if oldValue && !speakReplies { onRepliesDisabled?() }
+        }
     }
-    var ignoresMacSound: Bool = VoiceSettings().ignoresMacSound {
+    var ignoresMacSound: Bool {
         didSet { changeEcho { $0.ignoresMacSound = ignoresMacSound } }
     }
 
     /// The microphone restarts only when the two switches together change it.
     private func changeEcho(_ change: (VoiceSettings) -> Void) {
-        let settings = VoiceSettings()
+        let settings = echoSettings
         let before = settings.cancelsEcho
         change(settings)
         if settings.cancelsEcho != before { onEchoCancellationChange?() }
@@ -192,7 +201,8 @@ final class SettingsController {
     var onVoiceEngineChange: ((VoiceEngineKind) -> Void)?
     var onInputDeviceChange: (() -> Void)?
     var onSpeechLanguageChange: (() -> Void)?
-    var onPreviewVoice: (() -> Void)?
+    var onPreviewVoice: ((Bool) -> Void)?
+    var onReplyEngineChange: (() -> Void)?
     var onMicrophoneAllowed: (() -> Void)?
     var onOpenHistory: (() -> Void)?
     /// For the input level.
@@ -374,7 +384,9 @@ final class SettingsController {
             isOnScreen: { [weak self] in self?.window?.isVisible ?? false },
             onInputDeviceChange: { [weak self] in self?.onInputDeviceChange?() },
             onSpeechLanguageChange: { [weak self] in self?.onSpeechLanguageChange?() },
-            onPreviewVoice: { [weak self] in self?.onPreviewVoice?() },
+            onPreviewVoice: { [weak self] in self?.onPreviewVoice?($0) },
+            onReplyEngineChange: { [weak self] in self?.onReplyEngineChange?() },
+            showModels: { [weak self] in self?.select(.models) },
             onMicrophoneAllowed: { [weak self] in self?.onMicrophoneAllowed?() },
             onOpenHistory: { [weak self] in self?.onOpenHistory?() }
         )
@@ -431,7 +443,9 @@ private struct SettingsPane: View {
     let isOnScreen: () -> Bool
     let onInputDeviceChange: () -> Void
     let onSpeechLanguageChange: () -> Void
-    let onPreviewVoice: () -> Void
+    let onPreviewVoice: (Bool) -> Void
+    let onReplyEngineChange: () -> Void
+    let showModels: () -> Void
     let onMicrophoneAllowed: () -> Void
     let onOpenHistory: () -> Void
 
@@ -686,7 +700,10 @@ private struct SettingsPane: View {
                 Text(l10n.string("voice.speak", table: .settings))
                 Text(l10n.string("voice.speak.detail", table: .settings))
             }
-            ReplyVoiceRows(speaks: speakReplies, preview: onPreviewVoice)
+            ReplyVoiceRows(
+                speaks: speakReplies, preview: onPreviewVoice, engineChanged: onReplyEngineChange,
+                showModels: showModels
+            )
         }
         SpeechCorrectionsSection()
     }
@@ -800,7 +817,7 @@ private struct ModelsSections: View {
 
     var body: some View {
         ForEach(controller.packages) { package in
-            Section(l10n.string(package.kind == .language ? "models.language" : "models.voice", table: .settings)) {
+            Section(l10n.string("models.\(package.id)", table: .settings)) {
                 row(package, status: controller.status(of: package))
             }
         }
@@ -813,7 +830,7 @@ private struct ModelsSections: View {
             Button(l10n.string("cancel", table: .settings), role: .cancel) {}
         } message: { package in
             Text(l10n.format(
-                package.kind == .language ? "models.remove.language" : "models.remove.voice",
+                "models.remove.\(package.id)",
                 table: .settings, size(package.bytes)
             ))
         }
@@ -825,9 +842,7 @@ private struct ModelsSections: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(package))
-                    Text(package.kind == .language
-                         ? l10n.string("models.language.detail", table: .settings)
-                         : l10n.string("models.voice.detail", table: .settings))
+                    Text(l10n.string("models.\(package.id).detail", table: .settings))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -952,7 +967,12 @@ private struct ModelsSections: View {
     }
 
     private func title(_ package: ModelPackage) -> String {
-        l10n.string(package.kind == .language ? "models.gemma" : "models.parakeet", table: .settings)
+        let key = switch package.kind {
+        case .language: "models.gemma"
+        case .voice: "models.parakeet"
+        case .tts: "models.kokoro"
+        }
+        return l10n.string(key, table: .settings)
     }
 
     private func size(_ bytes: Int64) -> String {

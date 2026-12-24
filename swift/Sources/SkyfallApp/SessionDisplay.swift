@@ -54,7 +54,7 @@ struct SessionDisplay {
         "status.tap", "status.mouse", "status.noAnswer", "status.timeout", "status.acting",
         "status.continue", "status.screen", "status.organize", "status.understand", "status.review",
         "proposal.press", "proposal.type", "proposal.down", "proposal.up", "proposal.draw",
-        "proposal.open", "proposal.point", "proposal.highlight", "proposal.click", "proposal.answer",
+        "proposal.open", "proposal.point", "proposal.highlight", "proposal.click",
         "live.click", "live.choose", "live.press", "live.type", "live.down", "live.up", "live.draw",
         "live.open", "live.point", "live.highlight", "live.finish",
     ])

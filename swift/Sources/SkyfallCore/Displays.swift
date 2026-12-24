@@ -94,6 +94,12 @@ public func targetDisplay(pid: pid_t? = nil) -> DisplayGeometry {
     return displays[0]
 }
 
+/// True when `frame` is large enough to be a real app window rather than a
+/// tooltip or tiny overlay.
+func isUsableWindowFrame(_ frame: CGRect) -> Bool {
+    frame.width >= 100 && frame.height >= 60
+}
+
 /// Frontmost on-screen window of `pid` in Quartz global points.
 public func frontWindowFrame(pid: pid_t) -> CGRect? {
     let info = CGWindowListCopyWindowInfo(
@@ -105,7 +111,7 @@ public func frontWindowFrame(pid: pid_t) -> CGRect? {
         guard layer == 0 else { continue }
         guard let bounds = window[kCGWindowBounds as String] as? NSDictionary,
             let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
-            frame.width > 1, frame.height > 1
+            isUsableWindowFrame(frame)
         else { continue }
         return frame
     }
