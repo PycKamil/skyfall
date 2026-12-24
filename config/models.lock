@@ -37,16 +37,48 @@ license_url: https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE
 gated: false
 archive: sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
 
-id: parakeet-tdt-0.6b-v3-int8
-name: Parakeet TDT 0.6B v3 (int8)
-dest: voice
-url: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
-sha256: a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1
-bytes: 488251891
+# Parakeet as single files pinned to one Hugging Face revision: the sherpa-onnx
+# "asr-models" release archive was replaced in place, which broke the hash check.
+# The encoder comes last, because the app takes its presence as "Parakeet is here".
+id: parakeet-tdt-0.6b-v3-int8-decoder
+name: Parakeet TDT 0.6B v3 (int8), decoder
+dest: voice/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/decoder.int8.onnx
+url: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/decoder.int8.onnx
+sha256: 0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5
+bytes: 11845274
 license: CC-BY-4.0 (model weights), Apache-2.0 (packaging)
 license_url: https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE
 gated: false
-archive: sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+
+id: parakeet-tdt-0.6b-v3-int8-joiner
+name: Parakeet TDT 0.6B v3 (int8), joiner
+dest: voice/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/joiner.int8.onnx
+url: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/joiner.int8.onnx
+sha256: cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98
+bytes: 6355277
+license: CC-BY-4.0 (model weights), Apache-2.0 (packaging)
+license_url: https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE
+gated: false
+
+id: parakeet-tdt-0.6b-v3-int8-tokens
+name: Parakeet TDT 0.6B v3 (int8), tokens
+dest: voice/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt
+url: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/tokens.txt
+sha256: d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d
+bytes: 93939
+license: CC-BY-4.0 (model weights), Apache-2.0 (packaging)
+license_url: https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE
+gated: false
+
+id: parakeet-tdt-0.6b-v3-int8-encoder
+name: Parakeet TDT 0.6B v3 (int8), encoder
+dest: voice/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/encoder.int8.onnx
+url: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/encoder.int8.onnx
+sha256: 269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8
+bytes: 653312901
+license: CC-BY-4.0 (model weights), Apache-2.0 (packaging)
+license_url: https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE
+gated: false
 
 id: silero-vad-v5
 name: Silero VAD v5

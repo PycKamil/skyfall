@@ -13,7 +13,10 @@ final class OptionalTtsTests: XCTestCase {
         XCTAssertTrue(original.tts.isEmpty)
         XCTAssertEqual(original.model, lock.model)
         XCTAssertEqual(original.voice, lock.voice)
-        XCTAssertEqual(lock.voice.map(\.id), ["sherpa-onnx-runtime", "parakeet-tdt-0.6b-v3-int8", "silero-vad-v5"])
+        XCTAssertEqual(lock.voice.map(\.id), [
+            "sherpa-onnx-runtime", "parakeet-tdt-0.6b-v3-int8-decoder", "parakeet-tdt-0.6b-v3-int8-joiner",
+            "parakeet-tdt-0.6b-v3-int8-tokens", "parakeet-tdt-0.6b-v3-int8-encoder", "silero-vad-v5",
+        ])
         XCTAssertEqual(lock.tts.count, 1)
         let tts = try XCTUnwrap(lock.tts.first)
         XCTAssertEqual(tts.id, "kokoro-multi-lang-v1_1")

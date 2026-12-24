@@ -127,4 +127,21 @@ final class ModelsLockTests: XCTestCase {
             XCTAssertFalse(artifact.licenseURL.isEmpty)
         }
     }
+
+    /// Every Hugging Face file is pinned to a commit: a branch or a release tag
+    /// can change under a shipped app and fail its hash check.
+    func testCommittedHuggingFaceURLsArePinned() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let lock = try ModelsLock.load(url: repoRoot.appendingPathComponent("config/models.lock"))
+        let parakeet = lock.voice.filter { $0.id.hasPrefix("parakeet-") }
+        XCTAssertEqual(parakeet.count, 4)
+        XCTAssertTrue(parakeet.allSatisfy { $0.url.hasPrefix("https://huggingface.co/") })
+        for artifact in lock.artifacts where artifact.url.hasPrefix("https://huggingface.co/") {
+            XCTAssertNotNil(
+                artifact.url.range(of: "/resolve/[0-9a-f]{40}/", options: .regularExpression), artifact.url
+            )
+        }
+    }
 }

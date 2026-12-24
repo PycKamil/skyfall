@@ -91,7 +91,7 @@ a first-time user through:
 
 1. **Welcome** — what the agent is and what stays on the Mac.
 2. **Download** — the required Gemma 4 E2B Core AI model (~3.2 GB), then
-   choose the recommended Parakeet voice model (~500 MB) or skip voice for
+   choose the recommended Parakeet voice model (~700 MB) or skip voice for
    now. Only selected files download; Settings › Models
    downloads, resumes or removes each model later. Downloads use the URLs and SHA-256
    hashes pinned in `config/models.lock`, with resume, checksum verification

@@ -60,7 +60,7 @@ front of Apple SpeechAnalyzer (`apple-vad` candidate).
 | Item | Source |
 |---|---|
 | Model | nemo parakeet-tdt-0.6b-v3, int8 ONNX export (csukuangfj) |
-| URL | https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/{encoder,decoder,joiner}.int8.onnx, tokens.txt |
+| URL | https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/{encoder,decoder,joiner}.int8.onnx, tokens.txt |
 | Location | `models/voice/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/` |
 
 | File | SHA-256 |
