@@ -29,6 +29,14 @@ struct URLParseTests {
         #expect(parsed?.url.contains("attention") == true)
     }
 
+    @Test("The browser an address is asked for in", arguments: [
+        ("open github.com in Ardia", "ardia"), ("search for cats on youtube in Ardia.", "ardia"),
+        ("open github.com using google chrome", "chrome"), ("open github.com", nil),
+    ])
+    func namedBrowser(text: String, browser: String?) throws {
+        #expect(try #require(parseOpenURL(text)).browser == browser)
+    }
+
     @Test("A verb that lost its space is not part of the address", arguments: [
         ("Openamazon.com", "https://amazon.com"), ("openamazon dot com.", "https://amazon.com"),
         ("Openamazon.de", "https://amazon.de"), ("Visitgithub.com", "https://github.com"),

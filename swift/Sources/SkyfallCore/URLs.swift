@@ -127,7 +127,7 @@ public func parseOpenURL(_ text: String) -> OpenURLRequest? {
     var browser: String?
     if let range = lowered.range(of: " in ") ?? lowered.range(of: " on ") ?? lowered.range(of: " using ") {
         let tail = String(lowered[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-        if ["safari", "chrome", "google chrome", "firefox", "brave", "edge", "arc"].contains(tail) {
+        if ["safari", "chrome", "google chrome", "firefox", "brave", "edge", "arc", "ardia"].contains(tail) {
             browser = tail == "google chrome" ? "chrome" : tail
             lowered = String(lowered[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
         }
