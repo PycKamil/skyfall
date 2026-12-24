@@ -266,6 +266,51 @@ private final class OpenedAddresses: @unchecked Sendable {
         return LiveHarness(tree: url, elements: elements, appName: "Skyfall Fixture", model: model)
     }
 
+    // MARK: Pressing and clicking
+
+    /// "Search" of the fixture with another role, in a web page or not, in an
+    /// app that takes every press and shows no reaction.
+    private func clickSearch(role: String, inPage: Bool) async throws -> (presses: Int, mouseDowns: Int) {
+        let (url, elements) = try fixtureTree()
+        let changed = elements.map { element in
+            var copy = element
+            if copy.label == "Search" { copy.role = role }
+            return copy
+        }
+        let tree = FileManager.default.temporaryDirectory.appendingPathComponent("row-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: tree) }
+        let text = try String(contentsOf: url, encoding: .utf8)
+        try text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.contains("Search") ? $0.replacingOccurrences(of: "AXButton", with: role) : String($0) }
+            .joined(separator: "\n").write(to: tree, atomically: true, encoding: .utf8)
+        let harness = LiveHarness(tree: tree, elements: changed, appName: "Skyfall Fixture")
+        harness.enableLive()
+        harness.autoAck = false
+        harness.driver.settleTimeoutMs = 40
+        let presses = CounterBox()
+        harness.driver.elementPresser = { _ in presses.increment(); return true }
+        harness.driver.webAreaProvider = { _ in inPage }
+        harness.driver.submitRequest("click Search")
+        try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        return (presses.current, harness.poster.events.count { $0.hasPrefix("mouseDown ") })
+    }
+
+    @Test("A row of a web page gets one mouse click and no press")
+    func webRowIsClicked() async throws {
+        let done = try await clickSearch(role: "AXRow", inPage: true)
+        #expect(done.presses == 0)
+        #expect(done.mouseDowns == 1)
+    }
+
+    @Test("Everything else is pressed once, also when nothing on the screen changes", arguments: [
+        ("AXButton", true), ("AXRadioButton", true), ("AXButton", false), ("AXRow", false),
+    ])
+    func othersArePressedOnce(role: String, inPage: Bool) async throws {
+        let done = try await clickSearch(role: role, inPage: inPage)
+        #expect(done.presses == 1)
+        #expect(done.mouseDowns == 0)
+    }
+
     // MARK: Defaults
 
     @Test("Asking is the default; an old live mode switch that was on stays on")
@@ -1527,187 +1572,6 @@ private final class OpenedAddresses: @unchecked Sendable {
         #expect(forged.isPhysicalTakeoverInput)
         let escape = TapEvent(type: .keyDown, keyCode: 53)
         #expect(!LiveConfirmationGate.isHardwareConfirmEvent(escape))
-    }
-
-    // MARK: AXPress silent no-op fallback
-
-    @Test("AXPress returning .pressed with no change falls back to a real mouse click in Chromium/Electron")
-    func axPressSilentNoOpFallsBackToMouseClick() async throws {
-        let harness = try makeFixtureHarness()
-        harness.enableLive()
-        harness.autoAck = false
-        harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
-        harness.driver.settleTimeoutMs = 40
-        harness.driver.axPressOverride = { _, _ in .pressed }
-
-        harness.driver.submitRequest("Search")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(events.contains(where: { $0.hasPrefix("mouseDown ") }))
-        #expect(events.contains(where: { $0.hasPrefix("mouseUp ") }))
-    }
-
-    @Test("AXPress silent no-op skips the mouse fallback in native apps")
-    func axPressSilentNoOpSkipsNativeApp() async throws {
-        let harness = try makeFixtureHarness()
-        harness.enableLive()
-        harness.autoAck = false
-        harness.driver.settleTimeoutMs = 40
-        harness.driver.axPressOverride = { _, _ in .pressed }
-
-        harness.driver.submitRequest("Search")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
-        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
-    }
-
-    @Test("AXPress that triggers an AX notification skips the fallback mouse click")
-    func axPressWithAckSkipsMouseFallback() async throws {
-        let harness = try makeFixtureHarness()
-        harness.enableLive()
-        harness.autoAck = true
-        harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
-        harness.driver.settleTimeoutMs = 40
-        harness.driver.axPressOverride = { _, _ in .pressed }
-
-        harness.driver.submitRequest("Search")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
-        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
-    }
-
-    @Test("AXPress returning .timedOut (modal dialog) never retries with a mouse click")
-    func axPressTimedOutSkipsMouseFallback() async throws {
-        let harness = try makeFixtureHarness()
-        harness.enableLive()
-        harness.autoAck = false
-        harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
-        harness.driver.settleTimeoutMs = 40
-        harness.driver.axPressOverride = { _, _ in .timedOut }
-
-        harness.driver.submitRequest("Search")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
-        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
-    }
-
-    @Test("Irreversible clicks never fire twice under Never Ask")
-    func axPressIrreversibleUnderNeverAskSkipsMouseFallback() async throws {
-        let harness = try makeFixtureHarness()
-        harness.session.setActingPolicy(.neverAsk)
-        harness.autoAck = false
-        harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
-        harness.driver.settleTimeoutMs = 40
-        harness.driver.axPressOverride = { _, _ in .pressed }
-
-        harness.driver.submitRequest("Click Move to Trash")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
-        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
-    }
-
-    @Test("AXPress fallback does not click if another app came to the front during settle")
-    func axPressFallbackRefusesWhenFrontAppChanged() async throws {
-        let harness = try makeFixtureHarness()
-        harness.enableLive()
-        harness.autoAck = false
-        harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
-        harness.driver.settleTimeoutMs = 40
-        harness.driver.axPressOverride = { _, _ in
-            harness.front.set(pid: 9999, name: "OtherApp")
-            return .pressed
-        }
-
-        harness.driver.submitRequest("Search")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
-        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
-        let logged = harness.log.entries().last?.result ?? ""
-        #expect(logged.contains("the front app changed"))
-    }
-
-    @Test("AXPress fallback does not click while macOS is asking for a password or permission")
-    func axPressFallbackRefusesWhenSystemPromptAppears() async throws {
-        let harness = try makeFixtureHarness()
-        harness.enableLive()
-        harness.autoAck = false
-        harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
-        harness.driver.settleTimeoutMs = 40
-        let promptShowing = CounterBox()
-        harness.driver.systemPromptProvider = { promptShowing.current > 0 }
-        harness.driver.axPressOverride = { _, _ in
-            promptShowing.increment()
-            return .pressed
-        }
-
-        harness.driver.submitRequest("Search")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
-        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
-        let logged = harness.log.entries().last?.result ?? ""
-        #expect(logged.contains("password or a permission"))
-    }
-
-    @Test("AXPress fallback re-verifies and follows a target that moved during settle")
-    func axPressFallbackFollowsMovedTarget() async throws {
-        let (url, initialElements) = try fixtureTree()
-        let harness = LiveHarness(tree: url, elements: initialElements, appName: "Skyfall Fixture")
-        harness.enableLive()
-        harness.autoAck = false
-        harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
-        harness.driver.settleTimeoutMs = 40
-        let movedElements = initialElements.map { element in
-            var copy = element
-            if copy.label == "Search" {
-                copy.x = 140
-                copy.y = 180
-            }
-            return copy
-        }
-        harness.driver.axPressOverride = { _, _ in
-            harness.probe.setElements(movedElements)
-            return .pressed
-        }
-
-        harness.driver.submitRequest("Search")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(events.contains("mouseDown 180,194"))
-        #expect(events.contains("mouseUp 180,194"))
-    }
-
-    @Test("AXPress fallback logs the refusal reason when another window covers the target")
-    func axPressFallbackLogsCoveringWindowRefusal() async throws {
-        let harness = try makeFixtureHarness()
-        harness.enableLive()
-        harness.autoAck = false
-        harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
-        harness.driver.settleTimeoutMs = 40
-        harness.driver.coveringAppProvider = { _ in ("OtherApp", 77) }
-        harness.driver.axPressOverride = { _, _ in .pressed }
-
-        harness.driver.submitRequest("Search")
-        try await harness.collector.waitUntil { $0.lastResponse() != nil }
-
-        let events = harness.poster.events
-        #expect(!events.contains(where: { $0.hasPrefix("mouseDown ") }))
-        #expect(!events.contains(where: { $0.hasPrefix("mouseUp ") }))
-        let logged = harness.log.entries().last?.result ?? ""
-        #expect(logged.contains("OtherApp covers the place to click"))
     }
 }
 

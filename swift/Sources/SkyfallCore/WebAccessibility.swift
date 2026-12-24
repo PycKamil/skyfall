@@ -54,18 +54,6 @@ public final class WebAccessibility: @unchecked Sendable {
             ? "AXManualAccessibility" : nil
     }
 
-    /// True when `bundleId` or `bundleURL` identifies a Chromium browser or an
-    /// Electron app.
-    public static func isChromiumOrElectron(bundleId: String?, bundleURL: URL? = nil) -> Bool {
-        flag(bundleId: bundleId, bundleURL: bundleURL) != nil
-    }
-
-    /// True when the running process `pid` is a Chromium browser or Electron app.
-    public static func isChromiumOrElectron(pid: pid_t) -> Bool {
-        guard pid > 0, let app = NSRunningApplication(processIdentifier: pid) else { return false }
-        return isChromiumOrElectron(bundleId: app.bundleIdentifier, bundleURL: app.bundleURL)
-    }
-
     /// Ask an app whose window shows no page for it. Returns until when
     /// (uptime ms) the page may still come; nil when there is none to wait for.
     func wake(pid: pid_t) -> Double? {

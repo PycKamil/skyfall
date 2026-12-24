@@ -10,72 +10,51 @@ import SkyfallCore
 // pointer. Text fields can take AXSelectedText. CGEvents remain the fallback.
 // ---------------------------------------------------------------------------
 
-/// Outcome of an Accessibility `AXPress` call.
-public enum AXPressOutcome: Equatable, Sendable {
-    /// The app accepted `AXPress` and returned `.success`.
-    case pressed
-    /// The app did not answer in time (`.cannotComplete`), typically because a
-    /// modal dialog opened — never retry with a mouse click.
-    case timedOut
-    /// The element does not expose `AXPress` or refused it.
-    case unsupported
-}
-
 public enum AXActions {
     public static let messagingTimeout: Float = axMessagingTimeout
 
     /// Press a walked element. The element itself is addressed, so the cost
     /// does not depend on the size of the app.
     public static func press(_ element: Element, pid: pid_t) -> Bool {
-        pressOutcome(element, pid: pid) != .unsupported
-    }
-
-    /// Detailed `AXPress` outcome for a walked element.
-    public static func pressOutcome(_ element: Element, pid: pid_t) -> AXPressOutcome {
-        guard AXIsProcessTrusted() else { return .unsupported }
+        guard AXIsProcessTrusted() else { return false }
         guard let ref = element.ref else {
-            return pressOutcome(
+            return press(
                 at: CGPoint(x: element.center.x, y: element.center.y), pid: pid, label: element.label
             )
         }
-        return pressOutcome(ref.element)
+        return press(ref.element)
     }
 
     /// Choose a command of a closed menu. There is no click to fall back on.
     public static func choose(_ command: Element) -> Bool {
         guard AXIsProcessTrusted(), let ref = command.ref else { return false }
-        return pressOutcome(ref.element) != .unsupported
+        return press(ref.element)
     }
 
     /// Press the element under `point` whose label matches, when it supports
     /// AXPress (a vision target has no walked element).
     public static func press(at point: CGPoint, pid: pid_t, label: String?) -> Bool {
-        pressOutcome(at: point, pid: pid, label: label) != .unsupported
+        guard AXIsProcessTrusted() else { return false }
+        guard let hit = element(at: point, pid: pid, label: label) else { return false }
+        return press(hit)
     }
 
-    /// Detailed `AXPress` outcome for the element under `point`.
-    public static func pressOutcome(at point: CGPoint, pid: pid_t, label: String?) -> AXPressOutcome {
-        guard AXIsProcessTrusted() else { return .unsupported }
-        guard let hit = element(at: point, pid: pid, label: label) else { return .unsupported }
-        return pressOutcome(hit)
-    }
-
-    private static func pressOutcome(_ element: AXUIElement) -> AXPressOutcome {
+    private static func press(_ element: AXUIElement) -> Bool {
         AXUIElementSetMessagingTimeout(element, messagingTimeout)
         var actions: CFArray?
         guard AXUIElementCopyActionNames(element, &actions) == .success,
             let names = actions as? [String], names.contains(kAXPressAction as String)
-        else { return .unsupported }
+        else { return false }
         switch AXUIElementPerformAction(element, kAXPressAction as CFString) {
         case .success:
-            return .pressed
+            return true
         case .cannotComplete:
             // The press was delivered but the app did not answer in time -
             // typically a button that opens a modal dialog. Clicking as well
             // would press it twice.
-            return .timedOut
+            return true
         default:
-            return .unsupported
+            return false
         }
     }
 
