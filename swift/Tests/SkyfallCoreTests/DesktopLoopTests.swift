@@ -96,6 +96,43 @@ struct DisplayTests {
         #expect(display.contains(x: 100, y: 50))
         #expect(!display.contains(x: 300, y: 50))
     }
+
+    @Test("Mouse fallback converts AppKit Y against main display height when another display sits below")
+    func mouseFallbackWithDisplayBelowMain() {
+        let main = DisplayGeometry(id: 1, x: 0, y: 0, width: 1440, height: 900, captureIndex: 1)
+        let below = DisplayGeometry(id: 2, x: 0, y: 900, width: 1920, height: 1080, captureIndex: 2)
+        let displays = [main, below]
+
+        // Center of main in AppKit: (720, 450) -> Quartz (720, 450)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 720, y: 450)) == main)
+        // Center of lower display in AppKit: (960, -540) -> Quartz (960, 1440)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 960, y: -540)) == below)
+    }
+
+    @Test("Mouse fallback finds the lower region of a taller side-by-side display")
+    func mouseFallbackWithTallerSideDisplay() {
+        let main = DisplayGeometry(id: 1, x: 0, y: 0, width: 1440, height: 900, captureIndex: 1)
+        let right = DisplayGeometry(id: 2, x: 1440, y: 0, width: 2560, height: 1440, captureIndex: 2)
+        let displays = [main, right]
+
+        // Near bottom of right display in AppKit: (2000, -450) -> Quartz (2000, 1350)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 2000, y: -450)) == right)
+        // Center of main in AppKit: (720, 450) -> Quartz (720, 450)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 720, y: 450)) == main)
+    }
+
+    @Test("Mouse fallback still works when a display sits above main, and window takes precedence")
+    func mouseFallbackAboveMainAndWindowPrecedence() {
+        let main = DisplayGeometry(id: 1, x: 0, y: 0, width: 2560, height: 1440, captureIndex: 1)
+        let above = DisplayGeometry(id: 2, x: 200, y: -1080, width: 1920, height: 1080, captureIndex: 2)
+        let displays = [main, above]
+
+        // Center of upper display in AppKit: (1160, 1980) -> Quartz (1160, -540)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 1160, y: 1980)) == above)
+        // Window on upper display wins even when pointer is on main.
+        let windowOnAbove = CGRect(x: 300, y: -900, width: 800, height: 600)
+        #expect(resolveTargetDisplay(displays: displays, window: windowOnAbove, mouse: CGPoint(x: 500, y: 500)) == above)
+    }
 }
 
 struct SafetyGateTests {
