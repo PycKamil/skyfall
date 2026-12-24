@@ -408,8 +408,10 @@ Claude Code and other tools that speak the Model Context Protocol (MCP) can read
 windows and work in apps through Skyfall. The agent decides what to do; Skyfall does
 exactly that step, and asks you where it matters.
 
-**Set it up.** Turn it on in Settings › Agents (it is off by default), copy the command
-shown there and run it once in Terminal. For Claude Code it looks like this:
+**Set it up.** Turn it on in Settings › Agents (it is off by default) and click Connect next
+to Claude Code, Codex or Cursor, then start a new session of the agent. Skyfall uses the
+agent's own `mcp add` command, or adds one entry to `~/.cursor/mcp.json`; the ⋯ menu takes it
+out again. If an agent is not found, you can run the command yourself, for Claude Code:
 
 ```sh
 claude mcp add --scope user skyfall -- '/Applications/Skyfall.app/Contents/MacOS/Skyfall' --mcp
