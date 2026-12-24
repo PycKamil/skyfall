@@ -24,6 +24,10 @@
   asks too.
 - **Fix:** coding agents can no longer read Proton Pass and Strongbox, and other password
   managers are recognized by more than their name.
+- **Fix:** Return in Mail and Messages asks first in every language of macOS. Under names
+  such as "Почта", "Nachrichten" or "Messaggi" it could send without asking.
+- **Fix (agents):** a click or scroll of an agent could land in another app's menu or menu
+  bar popover that lay over the control. It is refused now, as with ordinary windows.
 
 ## 0.3.1 — 2026-12-24
 
