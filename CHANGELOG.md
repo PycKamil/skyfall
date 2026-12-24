@@ -19,9 +19,14 @@
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **Spanish:** deleting, sending, paying and the like ask for Confirm in Spanish apps too,
+  as they are worded in Spain and in Latin America. "Sí" or "no" answers a question, "para"
+  or "detente" stops a running request, and apps are known by their Spanish names. "Abre
+  Safari", "baja", "nueva pestaña", "atrás", "copia" or "busca gatos en YouTube" work at
+  once, as they do in English.
 - **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
   Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
-  common words in German, French, Italian, Portuguese and Dutch.
+  common words in Spanish, German, French, Italian, Portuguese and Dutch.
 - **Risky actions in French:** deleting, sending, paying and the like ask for Confirm in
   French apps too, "oui" or "non" answers a question, "arrête" or "attends" stops a
   running request, and apps are known by their French names. A control on the screen goes

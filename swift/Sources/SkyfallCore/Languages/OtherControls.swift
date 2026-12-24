@@ -5,7 +5,8 @@
 // of them. When one gets a file of its own, its words move there.
 //
 // Left out are words that are also titles, such as the Dutch "wissen", in
-// German a section of the news.
+// German a section of the news. The Portuguese "transferir" is in Spanish.swift,
+// which knows when it only moves a message.
 // ---------------------------------------------------------------------------
 
 /// By ISO 639-1 code; read like `SafetyWords.controls`.
@@ -23,7 +24,7 @@ let otherControls: [String: WordList] = [
         "verwijderen", "verwijder", "verzenden", "versturen", "verstuur", "kopen", "betalen", "uitloggen",
     ]),
     "pt": WordList(words: [
-        "eliminar", "enviar", "comprar", "pagar", "publicar", "transferir", "desinstalar",
+        "eliminar", "enviar", "comprar", "pagar", "publicar", "desinstalar",
         "excluir", "apagar", "remover", "redefinir",
     ]),
 ]
