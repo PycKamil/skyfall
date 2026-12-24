@@ -250,7 +250,7 @@ func analyzeCapture(
 }
 
 func replyWavURL() throws -> URL {
-    BenchPaths().root.appendingPathComponent("bench/voice/echo-reply.wav")
+    BenchPaths().root.appendingPathComponent("bench/voice/echo-reply-say.wav")
 }
 
 /// Ctrl-C flag shared by the interactive commands.
@@ -293,7 +293,7 @@ func openSherpaLibrary(_ paths: BenchPaths) throws -> SherpaLibrary {
 /// Render (or reuse) the spoken reply and return its WAV URL + duration.
 func renderReply(text: String, voice: String) throws -> (url: URL, duration: Double, samples: [Float]) {
     let paths = BenchPaths()
-    let url = paths.root.appendingPathComponent("bench/voice/echo-reply.wav")
+    let url = paths.root.appendingPathComponent("bench/voice/echo-reply-say.wav")
     let samples = try SayRenderer.render(text: text, voice: voice, ratePercent: 0)
     let duration = Double(samples.count) / 16000
     try WavFile(sampleRate: 16000, samples: samples).write(to: url)
