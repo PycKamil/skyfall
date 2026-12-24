@@ -84,6 +84,8 @@ public func screenCandidates(
     let displays = activeDisplays()
     let ranked = elements.enumerated().map { index, element in
         let center = element.center
+        var placed = element
+        placed.walkIndex = index
         let onScreen = displays.isEmpty
             || displays.contains { $0.contains(x: center.x, y: center.y) }
         return (
@@ -91,7 +93,7 @@ public func screenCandidates(
             score: labelScore(element.label, taskWords: taskWords)
                 + (element.enabled && isTextField(element.role) ? 2 : 0),
             usable: (element.enabled ? 1 : 0) + (onScreen ? 1 : 0),
-            element: element
+            element: placed
         )
     }.sorted { a, b in
         if a.score != b.score { return a.score > b.score }

@@ -16,6 +16,12 @@
   answered from what the screen shows.
 - **Fix:** "What notes do I have?" or "Read me my reminders" got "Which app did you mean?",
   and "What emails do I have?" could click the inbox. They are answered from the screen now.
+- **Fix:** answers about lists and tables keep each row together. "What do I have to do at
+  10?" could give the reminder below the right one, and an unpaid customer could be
+  reported as paid.
+- **Fix:** asking for all your reminders, notes and the like works in Polish, Spanish and
+  German too: "Jakie mam przypomnienia?" was only repeated back. When the screen shows none
+  of what you asked for in English, the answer says so.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it

@@ -124,14 +124,4 @@ import Testing
             #expect(!asksToBeTold(task), "\(task)")
         }
     }
-
-    @Test("Only a request for a whole list is reworded for the model")
-    func listQuestionWordings() {
-        for task in ["Read me my notes", "What notes do I have?", "What are my notes?", "List all my notes", "Can you read my notes out loud, please?"] {
-            #expect(listQuestion(task) == "Tell me which notes are on the screen", "\(task)")
-        }
-        for task in ["Read me my email from Dana", "What is my bank balance?", "What notes do I have about the trip?", "Who emailed me?"] {
-            #expect(listQuestion(task) == task)
-        }
-    }
 }

@@ -234,7 +234,7 @@ func asksForWords(_ task: String) -> Bool {
 /// "do I have any messages", "read me my notes", "list my reminders". "Do that
 /// one", "read more" and "list view" name something to click instead.
 func asksToBeTold(_ task: String) -> Bool {
-    if asksForWords(task) { return true }
+    if asksForWords(task) || listQuestion(task) != nil { return true }
     let tokens = Array(appTokens(task).drop { LEAD_IN_WORDS.contains($0) })
     guard tokens.count >= 3 else { return false }
     switch tokens[0] {
@@ -242,30 +242,6 @@ func asksToBeTold(_ task: String) -> Bool {
     case "read", "list": return ["me", "us", "my", "our"].contains(tokens[1])
     default: return false
     }
-}
-
-/// A request for a whole list of one's own things, in the wording the model
-/// answers best: "read me my notes" got just "Notes", "tell me which notes are
-/// on the screen" gets their titles. Anything more specific ("read me my email
-/// from Dana") stays as it was said.
-func listQuestion(_ task: String) -> String {
-    var tokens = Array(appTokens(task).drop { LEAD_IN_WORDS.contains($0) })
-    for ending in [["please"], ["out", "loud"], ["aloud"]] where tokens.suffix(ending.count) == ending[...] {
-        tokens.removeLast(ending.count)
-    }
-    let things: String?
-    if tokens.count == 5, tokens[0] == "what", tokens[2...] == ["do", "i", "have"] {
-        things = tokens[1]
-    } else if tokens.count == 4, tokens[0] == "what", tokens[1] == "are", tokens[2] == "my" {
-        things = tokens[3]
-    } else if let verb = tokens.first, ["read", "list", "tell"].contains(verb) {
-        let rest = tokens.dropFirst().drop { ["me", "all"].contains($0) }
-        things = rest.count == 2 && rest.first == "my" ? rest.last : nil
-    } else {
-        things = nil
-    }
-    guard let things, things.count > 3, things.hasSuffix("s") else { return task }
-    return "Tell me which \(things) are on the screen"
 }
 
 /// True when the request points back at something already decided. "That" in

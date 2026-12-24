@@ -1301,7 +1301,7 @@ func treeAnswerPrompt(_ elements: [Element], question: String) -> String {
     var prompt = "<|turn>system\n"
     prompt += "You answer one request about a screen from its element list.\n"
     prompt += "The screen shows the user's own data.\n"
-    prompt += "Screen: \(routerSummary(elements, maxItems: 200, maxChars: 3000))\n"
+    prompt += "Screen: \(answerSummary(elements))\n"
     prompt += "Request: \(question)\n"
     prompt += "Answer from the screen in at most 40 words of plain text. Nothing else.\n"
     prompt += "<turn|>\n"
@@ -1320,7 +1320,7 @@ func treeTextAnswer(
             "answer route: the tree carries \(totalChars) chars of labels, below the \(TREE_ANSWER_MIN_CHARS) needed to answer from text"
         )
     }
-    let prompt = treeAnswerPrompt(elements, question: listQuestion(question))
+    let prompt = treeAnswerPrompt(elements, question: listQuestion(question, on: elements) ?? question)
     let started = DispatchTime.now()
     let first = FirstTextClock()
     let text = try model.generate(prompt, maxTokens: TREE_ANSWER_MAX_OUTPUT_TOKENS) { text in
