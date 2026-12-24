@@ -4,8 +4,8 @@
 
 - **Faster answers:** written answers take about a third less time, and finding a button
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
-  model file guesses the next words and the model checks them, so the text stays the same.
-  Settings › Models turns it off.
+  model file guesses the next words and the model checks them, so only the
+  wording may differ slightly. Settings › Models turns it off.
 - **Polish:** Settings › General › Interface Language has Polish. Deleting, sending,
   paying and the like ask for Confirm in Polish apps too, "tak" or "nie" answers a
   question, "przestań" stops a running request, and apps are known by their Polish names.
