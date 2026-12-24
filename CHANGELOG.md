@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Move the window:** "put this window on the left half", "snap to the top right",
+  "maximize this window", "center the window" and "put the window back" choose the
+  command macOS has for it in the Window menu, without asking the model. English only,
+  and only in apps that have those commands.
 - **The bar keeps out of the way:** it folds to its small icon while nothing goes on,
   also with the microphone on or all apps allowed, and opens when you speak or type.
   Settings › General hides the icon too, or keeps the whole bar open as before.
