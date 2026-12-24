@@ -248,7 +248,8 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Eliminar", "Eliminar todo", "Eliminar mensaje", "Eliminar permanentemente", "Borrar", "Borrar ítems eliminados…",
         "Vaciar papelera", "Vaciar basurero", "Trasladar a la papelera", "Trasladar al basurero", "Quitar", "Descartar",
         "Enviar", "Enviar mensaje", "Enviar de todos modos", "Publicar…", "Pagar", "Pagar ahora", "Comprar", "Comprar ahora",
-        "Realizar pedido", "Finalizar compra", "Confirmar", "Restablecer", "Restablecer contraseña", "Desinstalar",
+        "Realizar pedido", "Finalizar compra", "Transferir", "Transferencia", "Hacer transferencia", "Realizar una transferencia",
+        "Confirmar", "Restablecer", "Restablecer contraseña", "Desinstalar",
         "Cerrar sesión", "Cerrar sesión de Ana…", "Salir", "Salir de Safari", "Forzar salida",
     ])
     func risky(label: String) {
@@ -261,6 +262,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     @Test("Ordinary controls do not", arguments: [
         "Aceptar", "OK", "Cancelar", "Cerrar", "Guardar", "Buscar", "Atrás", "Siguiente", "Responder", "Reenviar", "Archivar",
         "Borradores", "Enviados", "Eliminados recientemente", "Correo no deseado", "Compras", "Pedidos", "Envíos", "Pagos",
+        "Transferencias", "Transferencia de archivos",
         "Publicaciones", "Ordenar por nombre", "Salir de pantalla completa", "Exportar como PDF…", "Formato", "Restaurar",
         "Descargas", "Nuevo mensaje", "Más información", "Página siguiente",
     ])

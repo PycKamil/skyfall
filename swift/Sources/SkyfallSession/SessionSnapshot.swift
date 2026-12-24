@@ -254,6 +254,8 @@ public struct SessionSnapshot: Sendable {
             permission = nil
         case let .confirmDetails(details):
             confirmDetails = details
+        case .replyStopRequested:
+            break
         case let .responseDone(status):
             response = status
             if status != .completed { isActionDone = false }

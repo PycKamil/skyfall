@@ -569,6 +569,7 @@ final class FakeModel: Model, @unchecked Sendable {
             }
         }
         let release = Release()
+        driver.targetOverride = TargetInfo(appName: "Safari", pid: 4242)
         driver.thumbnailProvider = { _ in
             await release.suspend()
             return NSImage(size: NSSize(width: 4, height: 4))
