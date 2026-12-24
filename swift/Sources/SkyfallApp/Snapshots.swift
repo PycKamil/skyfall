@@ -115,7 +115,10 @@ enum Snapshots {
             }
         }
 
-        let agentsModel = AgentsModel(l10n: l10n)
+        let agentsModel = AgentsModel(l10n: l10n, connector: AgentConnector(
+            installer: nil, executable: "/Applications/Skyfall.app/Contents/MacOS/Skyfall",
+            states: [.claudeCode: .added, .codex: .found, .cursor: .missing]
+        ))
         for dark in [false, true] {
             if dark {
                 agentsModel.connected = [
@@ -141,8 +144,7 @@ enum Snapshots {
             try renderInWindow(
                 Form {
                     AgentsSections(
-                        agents: .constant(agents), model: agentsModel,
-                        executable: "/Applications/Skyfall.app/Contents/MacOS/Skyfall"
+                        agents: .constant(agents), model: agentsModel
                     )
                 }.formStyle(.grouped),
                 size: NSSize(width: SettingsTab.width, height: dark ? 1080 : SettingsTab.agents.height), dark: dark,
