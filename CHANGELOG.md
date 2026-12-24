@@ -14,10 +14,21 @@
 - **Risky actions in French:** deleting, sending, paying and the like ask for Confirm in
   French apps too, "oui" or "non" answers a question, "arrête" or "attends" stops a
   running request, and apps are known by their French names.
+- **Fix:** "What reminders do I have?" could get "I do not have access to your personal
+  reminders" with the reminders on the screen. Questions about your own things are now
+  answered from what the screen shows.
+- **Fix:** "What notes do I have?" or "Read me my reminders" got "Which app did you mean?",
+  and "What emails do I have?" could click the inbox. They are answered from the screen now.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** Terminal is recognized in every language of macOS. Under names such as
+  "Терминал" or "ターミナル", coding agents could work in it, and typing or pressing Return
+  there for you did not always ask first. Typing in Ghostty, WezTerm, Hyper and Tabby now
+  asks too.
+- **Fix:** coding agents can no longer read Proton Pass and Strongbox, and other password
+  managers are recognized by more than their name.
 
 ## 0.3.1 — 2026-12-24
 

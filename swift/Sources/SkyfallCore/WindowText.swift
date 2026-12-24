@@ -152,11 +152,12 @@ public func currentUnnamedField(_ field: Element) -> Element? {
 /// editor would let it run what its own sandbox forbids, and System Settings
 /// could give it permissions.
 public func isOffLimitsForAgents(name: String?, bundleId: String?) -> Bool {
-    if isTerminalApp(name) || keepsSecrets(name: name, bundleId: bundleId)
+    if isTerminalApp(name, bundleId: bundleId) || keepsSecrets(name: name, bundleId: bundleId)
         || SystemPrompts.owns(bundleId: bundleId, name: name) { return true }
     let id = bundleId?.lowercased() ?? "", name = name?.lowercased() ?? ""
-    return ["com.apple.systempreferences", "com.apple.scripteditor2", "com.apple.automator", "com.apple.shortcuts",
-        "com.mitchellh.ghostty", "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby"].contains(id)
+    return [
+        "com.apple.systempreferences", "com.apple.scripteditor2", "com.apple.automator", "com.apple.shortcuts",
+    ].contains(id)
         || ["ghostty", "wezterm", "hyper", "tabby", "script editor", "automator", "shortcuts", "system settings"]
             .contains(name)
 }
@@ -164,8 +165,15 @@ public func isOffLimitsForAgents(name: String?, bundleId: String?) -> Bool {
 /// Password managers: nothing in them is read for an agent.
 public func keepsSecrets(name: String?, bundleId: String?) -> Bool {
     let id = bundleId?.lowercased() ?? "", name = name?.lowercased() ?? ""
-    return ["com.apple.passwords", "com.apple.keychainaccess"].contains(id)
-        || ["1password", "bitwarden", "keychain", "passwords", "lastpass", "dashlane", "keepass", "enpass"]
+    return [
+        "com.apple.passwords", "com.apple.keychainaccess",
+        "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
+        "org.keepassxc.keepassxc", "me.proton.pass.electron",
+        "com.markmcguill.strongbox",
+    ].contains(id)
+        || id.hasPrefix("com.markmcguill.strongbox.")
+        || ["1password", "bitwarden", "keychain", "passwords", "lastpass", "dashlane", "keepass", "enpass",
+            "proton pass", "strongbox"]
             .contains { name.contains($0) }
 }
 
