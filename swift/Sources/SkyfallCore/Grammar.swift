@@ -243,7 +243,7 @@ private func parseCommand(_ lowered: String, original: String) -> Command? {
          "wait", "never mind", "nevermind", "forget it":
         return .sessionControl(verb: String(lowered.split(separator: " ").first ?? "stop"))
     default:
-        break
+        if Language.isStop(lowered) { return .sessionControl(verb: "stop") }
     }
 
     // Repeat the last scroll.
