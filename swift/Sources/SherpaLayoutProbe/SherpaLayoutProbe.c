@@ -245,3 +245,70 @@ SherpaProbeLayout SherpaProbeOfflineRecognizerResult(void) {
   return makeLayout(sizeof(SherpaOnnxOfflineRecognizerResult),
                     sizeof(SherpaOnnxOfflineRecognizerResult), 16, offsets);
 }
+
+SherpaProbeLayout SherpaProbeOfflineTtsPocketModelConfig(void) {
+  size_t offsets[8] = {
+      offsetof(SherpaOnnxOfflineTtsPocketModelConfig, lm_flow),
+      offsetof(SherpaOnnxOfflineTtsPocketModelConfig, lm_main),
+      offsetof(SherpaOnnxOfflineTtsPocketModelConfig, encoder),
+      offsetof(SherpaOnnxOfflineTtsPocketModelConfig, decoder),
+      offsetof(SherpaOnnxOfflineTtsPocketModelConfig, text_conditioner),
+      offsetof(SherpaOnnxOfflineTtsPocketModelConfig, vocab_json),
+      offsetof(SherpaOnnxOfflineTtsPocketModelConfig, token_scores_json),
+      offsetof(SherpaOnnxOfflineTtsPocketModelConfig,
+               voice_embedding_cache_capacity),
+  };
+  return makeLayout(sizeof(SherpaOnnxOfflineTtsPocketModelConfig),
+                    sizeof(SherpaOnnxOfflineTtsPocketModelConfig), 8, offsets);
+}
+
+SherpaProbeLayout SherpaProbeOfflineTtsModelConfig(void) {
+  size_t offsets[10] = {
+      offsetof(SherpaOnnxOfflineTtsModelConfig, vits),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, num_threads),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, debug),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, provider),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, matcha),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, kokoro),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, kitten),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, zipvoice),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, pocket),
+      offsetof(SherpaOnnxOfflineTtsModelConfig, supertonic),
+  };
+  return makeLayout(sizeof(SherpaOnnxOfflineTtsModelConfig),
+                    sizeof(SherpaOnnxOfflineTtsModelConfig), 10, offsets);
+}
+
+SherpaProbeLayout SherpaProbeOfflineTtsConfig(void) {
+  size_t offsets[5] = {
+      offsetof(SherpaOnnxOfflineTtsConfig, model),
+      offsetof(SherpaOnnxOfflineTtsConfig, rule_fsts),
+      offsetof(SherpaOnnxOfflineTtsConfig, max_num_sentences),
+      offsetof(SherpaOnnxOfflineTtsConfig, rule_fars),
+      offsetof(SherpaOnnxOfflineTtsConfig, silence_scale),
+  };
+  return makeLayout(sizeof(SherpaOnnxOfflineTtsConfig),
+                    sizeof(SherpaOnnxOfflineTtsConfig), 5, offsets);
+}
+
+SherpaProbeLayout SherpaProbeGenerationConfig(void) {
+  size_t offsets[15] = {
+      offsetof(SherpaOnnxGenerationConfig, silence_scale),
+      offsetof(SherpaOnnxGenerationConfig, speed),
+      offsetof(SherpaOnnxGenerationConfig, sid),
+      offsetof(SherpaOnnxGenerationConfig, reference_audio),
+      offsetof(SherpaOnnxGenerationConfig, reference_audio_len),
+      offsetof(SherpaOnnxGenerationConfig, reference_sample_rate),
+      offsetof(SherpaOnnxGenerationConfig, reference_text),
+      offsetof(SherpaOnnxGenerationConfig, num_steps),
+      offsetof(SherpaOnnxGenerationConfig, extra),
+      offsetof(SherpaOnnxGenerationConfig, phoneme_codepoints),
+      offsetof(SherpaOnnxGenerationConfig, phoneme_codepoints_lens),
+      offsetof(SherpaOnnxGenerationConfig, phoneme_codepoints_num_sentences),
+      offsetof(SherpaOnnxGenerationConfig, tokens),
+      offsetof(SherpaOnnxGenerationConfig, tokens_lens),
+      offsetof(SherpaOnnxGenerationConfig, tokens_num_sentences),
+  };
+  return makeLayout(sizeof(SherpaOnnxGenerationConfig),
+                    sizeof(SherpaOnnxGenerationConfig), 15, offsets);
+}

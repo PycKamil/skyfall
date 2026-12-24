@@ -50,5 +50,9 @@ SherpaProbeLayout SherpaProbeTenVadModelConfig(void);
 SherpaProbeLayout SherpaProbeVadModelConfig(void);
 SherpaProbeLayout SherpaProbeSpeechSegment(void);
 SherpaProbeLayout SherpaProbeOfflineRecognizerResult(void);
+SherpaProbeLayout SherpaProbeOfflineTtsPocketModelConfig(void);
+SherpaProbeLayout SherpaProbeOfflineTtsModelConfig(void);
+SherpaProbeLayout SherpaProbeOfflineTtsConfig(void);
+SherpaProbeLayout SherpaProbeGenerationConfig(void);
 
 #endif  // SHERPA_LAYOUT_PROBE_H

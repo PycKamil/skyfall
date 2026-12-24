@@ -63,6 +63,7 @@ public struct ModelsLock: Equatable, Sendable {
     public var model: [ModelArtifact] { artifacts.filter { $0.group == "model" } }
     public var voice: [ModelArtifact] { artifacts.filter { $0.group == "voice" } }
     public var tts: [ModelArtifact] { artifacts.filter { $0.group == "tts" } }
+    public var customVoice: [ModelArtifact] { artifacts.filter { $0.group == "custom_voice" } }
 
     // MARK: Parsing
 

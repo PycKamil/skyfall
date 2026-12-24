@@ -26,12 +26,22 @@ final class OptionalTtsTests: XCTestCase {
         XCTAssertEqual(tts.licenseURL, "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh")
         XCTAssertFalse(tts.gated)
 
+        XCTAssertEqual(lock.customVoice.count, 1)
+        let custom = try XCTUnwrap(lock.customVoice.first)
+        XCTAssertEqual(custom.id, "sherpa-onnx-pocket-tts-int8-2026-01-26")
+        XCTAssertEqual(custom.dest, "voice")
+        XCTAssertEqual(custom.archive, "sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2")
+        XCTAssertEqual(custom.bytes, 98_337_865)
+        XCTAssertEqual(custom.sha256, "f4da7c7bd465f7b91e89191487fe90504396a51d6f0bcf94d0787633e2657293")
+        XCTAssertFalse(custom.gated)
+
         let suite = NSTemporaryDirectory() + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let controller = try OnboardingController(state: OnboardingState(defaults: defaults), lock: lock)
-        XCTAssertEqual(controller.packages.map(\.kind), [.language, .voice, .tts])
-        XCTAssertEqual(controller.packages.last?.artifacts, lock.tts)
+        XCTAssertEqual(controller.packages.map(\.kind), [.language, .voice, .tts, .customVoice])
+        XCTAssertEqual(controller.packages.first { $0.kind == .tts }?.artifacts, lock.tts)
+        XCTAssertEqual(controller.packages.first { $0.kind == .customVoice }?.artifacts, lock.customVoice)
         XCTAssertEqual(controller.artifacts(includeVoice: true), lock.model + lock.voice)
         XCTAssertEqual(controller.artifacts(includeVoice: false), lock.model)
         XCTAssertEqual(controller.artifacts(includeVoice: true, engine: .appleSpeechAnalyzer), lock.model)

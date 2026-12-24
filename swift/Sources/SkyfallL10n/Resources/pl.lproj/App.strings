@@ -23,6 +23,7 @@
 
 // Voice
 "voice.preview" = "Cześć, jestem Skyfall. Tak brzmi mój głos.";
+"voice.preview.butler" = "Dzień dobry. Skyfall do usług. Wszystko jest gotowe.";
 "voice.runtime" = "biblioteka rozpoznawania mowy";
 "voice.parakeet" = "model mowy Parakeet";
 "voice.detector" = "wykrywanie głosu";

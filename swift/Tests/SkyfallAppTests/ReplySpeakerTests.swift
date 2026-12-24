@@ -578,4 +578,42 @@ import Testing
         try await waitFor { !result.isEmpty }
         #expect(result == ["First. Second."])
     }
+
+    @Test func britishButlerVoicePrefersRefinedUKMaleVoice() {
+        let sam = Voice(id: "com.apple.voice.compact.en-US.Samantha", title: "Samantha · English (US)", language: "en-US", quality: .premium)
+        let serena = Voice(id: "com.apple.voice.enhanced.en-GB.Serena", title: "Serena · English (UK)", language: "en-GB", quality: .enhanced)
+        let danielCompact = Voice(id: "com.apple.speech.synthesis.voice.daniel", title: "Daniel · English (UK)", language: "en-GB", quality: .default)
+        let danielEnhanced = Voice(id: "com.apple.voice.enhanced.en-GB.Daniel", title: "Daniel (Enhanced) · English (UK)", language: "en-GB", quality: .enhanced)
+        let arthurPremium = Voice(id: "com.apple.voice.premium.en-GB.Arthur", title: "Arthur (Premium) · English (UK)", language: "en-GB", quality: .premium)
+        let novelty = Voice(id: "com.apple.speech.synthesis.voice.Grandpa", title: "Grandpa", language: "en-GB", quality: .premium, novelty: true)
+
+        #expect(ReplyVoices.britishButler(in: [sam, serena, danielCompact, novelty]) == danielCompact)
+        #expect(ReplyVoices.britishButler(in: [sam, serena, danielCompact, danielEnhanced]) == danielEnhanced)
+        #expect(ReplyVoices.britishButler(in: [sam, danielEnhanced, arthurPremium]) == arthurPremium)
+        #expect(ReplyVoices.britishButler(in: [sam, novelty]) == nil)
+    }
+
+    @Test func britishButlerConfirmationPhrasing() {
+        let action = ProposedAction(kind: .open, p: nil, needsConfirmation: false, stage: .rule, app: "Safari")
+        #expect(SessionDisplay(.english).spokenConfirmation(action, style: .standard) == "Done — opened Safari")
+        #expect(SessionDisplay(.english).spokenConfirmation(action, style: .britishButler) == "Very good — opened Safari.")
+    }
+
+    @Test func streamedAnswerSpeaksCompletedSentencesEarly() async throws {
+        let settings = try settings()
+        settings.replyEngine = .custom
+        let engine = Synthesis(), output = Output()
+        let speaker = ReplySpeaker(settings: settings, system: { Player() }, neural: { _ in
+            SherpaTtsPlayback(engine: engine, output: output)
+        })
+        speaker.speakStreamed("First sentence. Sec")
+        try await output.waitForBuffers(1)
+        #expect(await engine.generated == ["First sentence."])
+        speaker.finishStreamed("First sentence. Second sentence.")
+        try await output.waitForBuffers(2)
+        #expect(await engine.generated == ["First sentence.", "Second sentence."])
+        output.callbacks[0]()
+        output.callbacks[1]()
+        #expect(!speaker.isSpeaking)
+    }
 }

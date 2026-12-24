@@ -46,6 +46,8 @@
 "models.accept" = "I accept the %@ license";
 "models.cancel.label" = "Cancel the %@ download";
 "models.checking" = "Checking %@";
+"models.customVoice" = "Custom voice";
+"models.customVoice.detail" = "Optional zero-shot voice cloning from any 5–10 s audio clip (English).";
 "models.demo" = "Models are not used in the demo.";
 "models.discard" = "Discard";
 "models.discard.label" = "Discard the %@ download";
@@ -67,6 +69,7 @@
 "models.minutes" = "about %ld min left";
 "models.notInstalled" = "Not downloaded · %@";
 "models.parakeet" = "Parakeet";
+"models.pocketTts" = "Pocket TTS (int8)";
 "models.pause" = "Pause";
 "models.pause.label" = "Pause the %@ download";
 "models.paused" = "Paused · %@ of %@";
@@ -74,6 +77,7 @@
 "models.queued" = "Waiting for the other download · %@";
 "models.received" = "%@ of %@";
 "models.remove" = "Remove…";
+"models.remove.customVoice" = "Custom voice replies will use the system voice. Getting it back is a %@ download.";
 "models.remove.language" = "Skyfall cannot understand most requests without it. Getting it back is a %@ download.";
 "models.remove.title" = "Remove %@?";
 "models.remove.tts" = "Replies will use the system voice. Getting it back is a %@ download.";
@@ -194,6 +198,13 @@
 "permissions.title" = "Permissions";
 "reply.automatic" = "Automatic";
 "reply.chinese" = "Chinese voice";
+"reply.clear" = "Clear";
+"reply.custom" = "Custom Voice (Pocket TTS)";
+"reply.custom.choose" = "Choose Audio…";
+"reply.custom.default" = "Default sample";
+"reply.custom.detail" = "Any 5–10 s clip (WAV, M4A, MP3) of the voice you want Skyfall to speak with.";
+"reply.custom.get.label" = "Get Pocket TTS in Models";
+"reply.custom.sample" = "Voice sample";
 "reply.engine" = "Voice engine";
 "reply.english" = "English voice";
 "reply.enhanced" = " (Enhanced)";
@@ -213,6 +224,10 @@
 "reply.speaker.uk" = "%@ · British English";
 "reply.speaker.us" = "%@ · US English";
 "reply.speed" = "Speed";
+"reply.style" = "Reply style";
+"reply.style.britishButler" = "British Butler";
+"reply.style.detail" = "British Butler selects a refined British English voice and concise butler confirmations.";
+"reply.style.standard" = "Standard";
 "reply.system" = "System";
 "reply.try" = "Try it";
 "reply.voice" = "Voice";

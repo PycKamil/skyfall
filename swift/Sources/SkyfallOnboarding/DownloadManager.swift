@@ -157,6 +157,9 @@ public final class DownloadManager: @unchecked Sendable {
         if artifact.id == kokoroModelID {
             return kokoroDirectory(modelsRoot: modelsRoot) != nil
         }
+        if artifact.id == pocketTtsModelID {
+            return pocketTtsDirectory(modelsRoot: modelsRoot) != nil
+        }
         let url = installedURL(artifact, modelsRoot: modelsRoot)
         if artifact.archive != nil {
             let entries = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []

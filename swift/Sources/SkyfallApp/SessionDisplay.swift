@@ -183,7 +183,7 @@ struct SessionDisplay {
     }
 
     /// Never read typed text or URLs aloud — those can be secrets.
-    func spokenConfirmation(_ action: ProposedAction) -> String {
+    func spokenConfirmation(_ action: ProposedAction, style: ReplyVoiceStyle = .standard) -> String {
         func word(_ key: String) -> String { l10n.string(key, table: .session) }
         let result: String
         switch action.kind {
@@ -197,6 +197,7 @@ struct SessionDisplay {
         case .highlight: result = word("spoken.highlight")
         default: result = word("spoken.other")
         }
-        return l10n.format("spoken.done", table: .session, result)
+        let templateKey = style == .britishButler ? "spoken.done.butler" : "spoken.done"
+        return l10n.format(templateKey, table: .session, result)
     }
 }
