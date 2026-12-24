@@ -122,7 +122,7 @@ struct CommandWords: Sendable {
         if opensThenGoesOn, start.english == "open ", let (name, more) = nameAndMore(String(rest)) {
             return "open " + name + " and " + (english(for: more) ?? more)
         }
-        guard fields.isDisjoint(with: words(String(rest))),
+        guard fields.isDisjoint(with: spokenAsIs(String(rest))),
             !asksForMore(String(rest), afterName: Self.aboutNames.contains(start.english))
         else { return nil }
         return start.english + String(rest)

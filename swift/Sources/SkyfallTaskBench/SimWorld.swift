@@ -35,6 +35,10 @@ struct SimUI {
     private(set) var nodes: [SimNode] = []
     private var x = 0.0, y = 0.0, width = 0.0
     private var toolbarX = 240.0
+    /// What the simulated Mac shows for an English text.
+    private let shown: (String) -> String
+
+    init(shown: @escaping (String) -> String = { $0 }) { self.shown = shown }
 
     mutating func column(x: Double, y: Double = 110, width: Double) {
         (self.x, self.y, self.width) = (x, y, width)
@@ -42,16 +46,17 @@ struct SimUI {
 
     mutating func menuBar(_ titles: [String], open: String?, items: [String]) {
         var left = 10.0
-        for title in titles {
+        for name in titles {
+            let title = shown(name)
             let w = Double(title.count) * 8 + 12
             nodes.append(SimNode(
-                id: "menu:\(title)", role: "AXMenuBarItem", label: title, text: title,
+                id: "menu:\(name)", role: "AXMenuBarItem", label: title, text: title,
                 frame: CGRect(x: left, y: 0, width: w, height: 24)
             ))
-            if title == open {
+            if name == open {
                 for (index, item) in items.enumerated() {
                     nodes.append(SimNode(
-                        id: "item:\(item)", role: "AXMenuItem", label: item, text: item,
+                        id: "item:\(item)", role: "AXMenuItem", label: shown(item), text: shown(item),
                         frame: CGRect(x: left, y: 24 + Double(index) * 22, width: 220, height: 22)
                     ))
                 }
@@ -60,7 +65,8 @@ struct SimUI {
         }
     }
 
-    mutating func tool(_ id: String, _ label: String) {
+    mutating func tool(_ id: String, _ name: String) {
+        let label = shown(name)
         let w = Double(label.count) * 8 + 20
         nodes.append(SimNode(
             id: id, role: "AXButton", label: label, text: label,
@@ -69,7 +75,8 @@ struct SimUI {
         toolbarX += w + 10
     }
 
-    mutating func searchTool(_ value: String, label: String = "Search") {
+    mutating func searchTool(_ value: String) {
+        let label = shown("Search")
         nodes.append(SimNode(
             id: "search", role: "AXTextField", label: label, text: value.isEmpty ? label : value,
             frame: CGRect(x: 1180, y: 60, width: 220, height: 26), subrole: "AXSearchField"
@@ -87,13 +94,15 @@ struct SimUI {
         y += height + 6
     }
 
-    mutating func row(_ id: String, _ label: String) { add(id, "AXRow", label: label, text: label) }
-    mutating func link(_ id: String, _ label: String) { add(id, "AXLink", label: label, text: label) }
-    mutating func text(_ text: String) { add("text", "AXStaticText", label: "", text: text) }
-    mutating func button(_ id: String, _ label: String) {
+    mutating func row(_ id: String, _ name: String) { add(id, "AXRow", label: shown(name), text: shown(name)) }
+    mutating func link(_ id: String, _ name: String) { add(id, "AXLink", label: shown(name), text: shown(name)) }
+    mutating func text(_ text: String) { add("text", "AXStaticText", label: "", text: shown(text)) }
+    mutating func button(_ id: String, _ name: String) {
+        let label = shown(name)
         add(id, "AXButton", label: label, text: label, width: Double(label.count) * 8 + 24)
     }
-    mutating func check(_ id: String, _ label: String, on: Bool, role: String = "AXCheckBox") {
+    mutating func check(_ id: String, _ name: String, on: Bool, role: String = "AXCheckBox") {
+        let label = shown(name)
         add(id, role, label: label, text: (on ? "[x] " : "[ ] ") + label)
         nodes[nodes.count - 1].on = on
     }
@@ -106,7 +115,8 @@ struct SimUI {
     }
     /// A field without `label` is out of the tree while it is empty, like a
     /// real one: its value is the only name it has.
-    mutating func field(_ id: String, label: String, value: String, area: Bool = false) {
+    mutating func field(_ id: String, label name: String, value text: String, area: Bool = false) {
+        let (label, value) = (shown(name), shown(text))
         add(
             id, area ? "AXTextArea" : "AXTextField", label: label.isEmpty ? value : label,
             text: label.isEmpty ? value : "\(label) \(value)", height: area ? 200 : 26
@@ -119,6 +129,8 @@ class SimApp {
     let bundleId: String
     let pid: Int32
     unowned let world: SimWorld
+    /// What this Mac shows for an English text.
+    let shown: @Sendable (String) -> String
     var focus: String?
     var values: [String: String] = [:]
     var menus: [(title: String, items: [String])] = []
@@ -126,6 +138,8 @@ class SimApp {
 
     init(_ name: String, _ bundleId: String, pid: Int32, world: SimWorld) {
         (self.name, self.bundleId, self.pid, self.world) = (name, bundleId, pid, world)
+        let inSpanish = world.inSpanish
+        shown = { inSpanish ? spanishLabel($0) : $0 }
     }
 
     /// What is selected, where the labels do not show it.
@@ -141,7 +155,7 @@ class SimApp {
     func edited(_ field: String) {}
 
     func nodes() -> [SimNode] {
-        var ui = SimUI()
+        var ui = SimUI(shown: shown)
         content(&ui)
         ui.menuBar(
             ["Apple", name] + menus.map(\.title) + ["Window", "Help"], open: openMenu,
@@ -152,7 +166,7 @@ class SimApp {
 
     func click(_ node: SimNode) {
         if node.id.hasPrefix("menu:") {
-            openMenu = node.label
+            openMenu = String(node.id.dropFirst("menu:".count))
             return
         }
         openMenu = nil
@@ -190,6 +204,13 @@ final class SimWorld: LiveScreenProbe, InputPosting, @unchecked Sendable {
     private let lock = NSRecursiveLock()
     private var apps: [SimApp] = []
     private var frontIndex = 0
+    /// Whether this Mac is set to Spanish.
+    let inSpanish: Bool
+
+    init(inSpanish: Bool = false) { self.inSpanish = inSpanish }
+
+    /// The text as this Mac shows it.
+    func shown(_ text: String) -> String { inSpanish ? spanishLabel(text) : text }
     private var notifications = 0
     private var lastNotification: Double?
     /// Changes that stay: something sent, deleted, created, switched.
@@ -215,9 +236,9 @@ final class SimWorld: LiveScreenProbe, InputPosting, @unchecked Sendable {
             front.menus.flatMap { menu in
                 menu.items.map { item in
                     var command = Element(
-                        id: "?", role: "AXMenuItem", label: item, x: 0, y: 0, width: 60, height: 24, enabled: true
+                        id: "?", role: "AXMenuItem", label: shown(item), x: 0, y: 0, width: 60, height: 24, enabled: true
                     )
-                    command.menu = [menu.title]
+                    command.menu = [shown(menu.title)]
                     return command
                 }
             }
@@ -227,7 +248,8 @@ final class SimWorld: LiveScreenProbe, InputPosting, @unchecked Sendable {
     func choose(_ command: Element) -> Bool {
         withLock {
             trace.append("choose \(command.shownName)")
-            front.activate("item:\(command.label)")
+            let item = front.menus.flatMap(\.items).first { shown($0) == command.label } ?? command.label
+            front.activate("item:\(item)")
             answer()
             return true
         }

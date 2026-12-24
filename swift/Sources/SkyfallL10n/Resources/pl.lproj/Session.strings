@@ -47,6 +47,8 @@
 "undo.putBack" = "Przywróć z Kosza";
 "answer.no" = "Odpowiedz: nie";
 "answer.yes" = "Odpowiedz: tak";
+"answer.alreadyOn" = "Już włączone: %@.";
+"answer.alreadyOff" = "Już wyłączone: %@.";
 
 // Confirmation and permission
 "confirm.title" = "Potwierdź: %@?";
@@ -225,6 +227,16 @@
 "question.twins" = "Elementy o tej samej nazwie: %@ („%@”). Powiedz nazwę widoczną obok właściwego.";
 "question.limit" = "Limit czynności na jedno polecenie (%@) został osiągnięty. Wydaj nowe polecenie.";
 "question.changed" = "Ekran się zmienił (%@). Powtórz polecenie, aby spróbować ponownie.";
+"question.whichApp" = "O którą aplikację chodzi?";
+"question.whichElement" = "O który element chodzi?";
+"question.whichField" = "O które pole chodzi?";
+"question.whichKeys" = "Które klawisze?";
+"question.scroll" = "Przewinąć w górę czy w dół?";
+"question.noField" = "Nie widzę jednego pola o nazwie %@. O które pole chodzi?";
+"question.notOnPage" = "Nie ma na tej stronie: %@.";
+"question.notOnScreen" = "Nie ma na tym ekranie: %@.";
+"reason.noMatch" = "Nic na tym ekranie nie pasuje do: %@.";
+"reason.elsewhere" = "To jest w aplikacji %@. Skyfall klika tylko w aplikacji na pierwszym planie.";
 "reason.typing" = "piszesz";
 "reason.takeover" = "przejmujesz sterowanie";
 "reason.mouse" = "używasz myszy. Agent będzie kontynuować, gdy ją zostawisz";

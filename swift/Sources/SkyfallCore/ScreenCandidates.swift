@@ -129,8 +129,8 @@ func overflowPick(
         let slice = args.overflow.dropFirst(batch * maxModelIds).prefix(maxModelIds)
         if slice.isEmpty { return nil }
         let elements = withIds(Array(slice), ids)
-        let modelElements = elements.map { ModelElement(role: $0.role, label: $0.label) }
-        let decision = try model.decide(modelElements, task: args.task, shortlist: nil)
+        let modelElements = elements.map(\.forModel)
+        let decision = try model.decide(modelElements, task: requestForModel(args.task), shortlist: nil)
         timings.decideMs = (timings.decideMs ?? 0) + decision.prefillMs + decision.decideMs
         guard let index = decision.index, index < elements.count,
             decision.p >= max(args.threshold, overflowThreshold)

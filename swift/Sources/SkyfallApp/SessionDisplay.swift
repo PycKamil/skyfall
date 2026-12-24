@@ -75,9 +75,14 @@ struct SessionDisplay {
         "reason.offscreen", "reason.command", "reason.line", "reason.open", "reason.find",
         "reason.activate", "reason.screen", "reason.model", "reason.plan", "reason.explore",
         "reason.stuck", "reason.denied", "reason.secure", "reason.noField", "reason.noChange",
-        "reason.noNext",
+        "reason.noNext", "reason.noMatch", "reason.elsewhere", "answer.alreadyOn", "answer.alreadyOff",
     ])
-    private static let questions = Phrases(["question.yesNo", "question.unsure", "question.limit"])
+    private static let questions = Phrases([
+        "question.yesNo", "question.unsure", "question.limit",
+        "question.whichApp", "question.whichElement", "question.whichField", "question.whichKeys", "question.scroll",
+        "question.noField", "question.notOnPage", "question.notOnScreen",
+    ])
+    private static let answers = Phrases(["answer.alreadyOn", "answer.alreadyOff"])
     private static let steps = Phrases([
         "verb.draw",
         "step.understand", "step.target", "step.findFiles", "step.createFolder", "step.next",
@@ -93,7 +98,7 @@ struct SessionDisplay {
     /// Every phrase found by its English text. LocalizationTests checks that the
     /// session still says it that way.
     static let matchedKeys = Set(
-        [statuses, errors, explanations, reasons, questions, steps, verbs, drawing].flatMap(\.keys)
+        [statuses, errors, explanations, reasons, questions, answers, steps, verbs, drawing].flatMap(\.keys)
             + ["status.confirm", "question.twins"]
     )
 
@@ -136,6 +141,12 @@ struct SessionDisplay {
         return Self.questions.translate(text, l10n)
             ?? Self.explanations.translate(text, l10n, argument: reason)
             ?? reason(text)
+    }
+
+    /// What the model answers passes through.
+    func answer(_ text: String) -> String {
+        guard l10n.language != .english else { return text }
+        return Self.answers.translate(text, l10n) ?? text
     }
 
     func permission(_ app: AppPermissionRequest) -> String {

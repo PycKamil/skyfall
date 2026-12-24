@@ -177,7 +177,7 @@ struct LocalizationTests {
         #expect(display.stage("vision") == "视觉")
         #expect(display.reason("Another app covers the place to scroll. Move its window aside, then ask again.")
             == "“另一个 App”挡住了要滚动的位置。请移开窗口，再重新发出请求。")
-        #expect(display.question("Which app did you mean?") == "Which app did you mean?")
+        #expect(display.question("Which one of them?") == "Which one of them?")
         snapshot.apply(.error("An unknown error"))
         #expect(display.status(snapshot) == "An unknown error")
         let action = ProposedAction(kind: .type, p: nil, needsConfirmation: false, stage: .rule, text: "private")
@@ -208,6 +208,8 @@ struct LocalizationTests {
             "status.undoTyping": ["label = \"Undo typing\"", "\"%@ — %@\""],
             "status.reopen": ["label = \"Reopen tab\"", "\"%@ — %@\""],
             "status.putBack": ["label = \"Put Back\"", "\"%@ — %@\""],
+            "answer.alreadyOn": ["%@ is already %@.", "\"on\""],
+            "answer.alreadyOff": ["%@ is already %@.", "\"off\""],
             "reason.cover": ["%@ covers the place to %@. Move its window aside, then ask again.", "to verb: String = \"click\""],
             "reason.coverScroll": ["%@ covers the place to %@. Move its window aside, then ask again.", "to: \"scroll\""],
             "reason.line": ["a line starts on %@: keep away from it", "\"“%@”\""],
@@ -248,10 +250,15 @@ struct LocalizationTests {
             .replacing("\\\"", with: "\"")
     }
 
-    @MainActor @Test func repliesAreSpokenInEnglish() {
-        #expect(AppDelegate.spokenDisplay.l10n == .english)
+    @MainActor @Test func repliesAreSpokenInEnglishOrSpanish() {
+        let spanish = AppDelegate.spokenDisplay(for: L10n(language: UILanguage(rawValue: "es")))
+        #expect(spanish.answer("Wi-Fi is already on.") == "Wi-Fi ya está activado.")
+        #expect(AppDelegate.spokenDisplay(for: .chinese).l10n == .english)
         let action = ProposedAction(kind: .open, p: nil, needsConfirmation: false, stage: .rule, app: "Safari")
-        #expect(AppDelegate.spokenDisplay.spokenConfirmation(action) == "Done — opened Safari")
+        #expect(AppDelegate.spokenDisplay(for: .english).spokenConfirmation(action) == "Done — opened Safari")
+        #expect(spanish.question("Which app did you mean?") == "¿Qué app querías decir?")
+        #expect(spanish.spokenConfirmation(action) == "Hecho: he abierto Safari")
+        #expect(ReplyVoices.language(of: "Hecho: he abierto Safari") == "es")
     }
 
     @Test func languagePrecedenceAndScript() {

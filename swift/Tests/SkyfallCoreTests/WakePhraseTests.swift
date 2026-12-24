@@ -8,7 +8,7 @@ import Testing
         ("Hey Sky Fall, what time is it?", "what time is it?"), ("Hey Skifal, open Notes", "open Notes"),
         ("Okay spy fall, scroll down.", "scroll down."), ("Hey Sky Paul open Mail", "open Mail"),
         ("They Skyfall, open Mail", "open Mail"), ("A Skyfall, 7 plus 2", "7 plus 2"),
-        ("Hey Skyfall.", ""), ("Hey Skyfall!", ""),
+        ("Hey Skyfall.", ""), ("Hey Skyfall!", ""), ("Oye, Skyfall, abre Safari.", "abre Safari."),
     ])
     func heard(text: String, rest: String) {
         #expect(afterWakePhrase(text) == rest)

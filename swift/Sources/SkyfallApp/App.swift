@@ -1356,7 +1356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .proposedAction(let proposed):
             switch proposed.kind {
             case .answer:
-                if let text = proposed.text { replySpeaker.speak(text) }
+                if let text = proposed.text { replySpeaker.speak(display.answer(text)) }
             case .ask:
                 if let question = proposed.question { replySpeaker.speak(display.question(question)) }
             case .decline:
@@ -1377,9 +1377,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Keep generated confirmations independent of the interface language.
-    /// Answers retain their original text.
-    static let spokenDisplay = SessionDisplay(.english)
+    /// Generated confirmations are in English unless the interface speaks a
+    /// language there is a reply voice for. Answers retain their original text.
+    static let spokenDisplay = spokenDisplay(for: .resolved())
+
+    static func spokenDisplay(for l10n: L10n) -> SessionDisplay {
+        SessionDisplay(l10n.language.rawValue == "es" ? l10n : .english)
+    }
 
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.

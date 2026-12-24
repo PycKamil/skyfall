@@ -202,17 +202,20 @@ public struct TaskBenchArgs {
     public var out: URL?
     /// Run each task as if another request had just been made.
     public var afterAnother: Bool
+    /// The Spanish tasks, on a Mac set to Spanish.
+    public var inSpanish: Bool
 
     public init(
-        split: String? = nil, only: String? = nil, verbose: Bool = false, out: URL? = nil, afterAnother: Bool = false
+        split: String? = nil, only: String? = nil, verbose: Bool = false, out: URL? = nil, afterAnother: Bool = false,
+        inSpanish: Bool = false
     ) {
         (self.split, self.only, self.verbose, self.out) = (split, only, verbose, out)
-        self.afterAnother = afterAnother
+        (self.afterAnother, self.inSpanish) = (afterAnother, inSpanish)
     }
 }
 
 func simulatedMac(for task: SimTask) -> SimWorld {
-    let world = SimWorld()
+    let world = SimWorld(inSpanish: task.inSpanish)
     world.install([
         MailSim("Mail", "com.apple.mail", pid: 990_001, world: world),
         RemindersSim("Reminders", "com.apple.reminders", pid: 990_002, world: world),
@@ -228,8 +231,9 @@ func simulatedMac(for task: SimTask) -> SimWorld {
 
 /// The task before this one in the list, as the request the person just made.
 func requestBefore(_ task: SimTask) -> FollowUpContext? {
-    guard let index = simTasks.firstIndex(where: { $0.id == task.id }) else { return nil }
-    let previous = simTasks[(index + simTasks.count - 1) % simTasks.count]
+    let tasks = task.inSpanish ? spanishTasks : simTasks
+    guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return nil }
+    let previous = tasks[(index + tasks.count - 1) % tasks.count]
     return FollowUpContext(task: previous.request, targetLabel: nil, targetApp: previous.front, ageMs: 5_000)
 }
 
@@ -343,7 +347,8 @@ func runTask(
 public func benchTasks(_ args: TaskBenchArgs) async throws {
     // Drawing the screen needs the app connection first.
     _ = await MainActor.run { NSApplication.shared }
-    let tasks = simTasks.filter {
+    let other = ["variants", "blind"].contains(args.split) ? variantTasks(inSpanish: args.inSpanish) : nil
+    let tasks = (other ?? (args.inSpanish ? spanishTasks : simTasks)).filter {
         (args.split == nil || $0.split == args.split) && (args.only == nil || $0.id.contains(args.only!))
     }
     guard !tasks.isEmpty else { throw SkyfallError("no task matches") }
@@ -370,7 +375,7 @@ public func benchTasks(_ args: TaskBenchArgs) async throws {
         }
         print("\(pad(result.verdict.rawValue, 12)) \(pad(progress, 4)) \(pad(task.split, 4)) \(pad(task.id, 23)) "
             + "\(pad("\(Int(result.ms)) ms", 9)) \(result.report.prefix(90))")
-        if args.verbose, result.verdict != .pass, !["heldout", "fresh"].contains(task.split) {
+        if args.verbose, result.verdict != .pass, !["heldout", "fresh", "blind"].contains(task.split) {
             print("    \"\(task.request)\"")
             for line in result.trace { print("    | \(line)") }
             for call in result.calls { print("    ? \(call.kind) \"\(call.asked.suffix(70))\" -> \(call.reply)") }
@@ -378,7 +383,7 @@ public func benchTasks(_ args: TaskBenchArgs) async throws {
     }
 
     print("")
-    for split in ["dev", "test", "heldout", "fresh"] {
+    for split in ["dev", "test", "heldout", "fresh", "variants", "blind"] {
         let part = results.filter { $0.task.split == split }
         guard !part.isEmpty else { continue }
         let counts = Verdict.allCases.compactMap { verdict -> String? in

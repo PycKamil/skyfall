@@ -125,7 +125,9 @@ final class ActiveRequest: @unchecked Sendable {
     let agent: AgentTask?
     /// What is to be done: the request's text, or for an answer the request
     /// that led to the question.
-    var goal: String { choice?.request ?? info.text }
+    /// In the English the rules read, whatever the language it was asked in.
+    var goal: String { requestInEnglish(said) }
+    var said: String { choice?.request ?? info.text }
     /// The history says who asked.
     var loggedText: String { agent.map { "\($0.client): \(info.text)" } ?? info.text }
 
@@ -253,6 +255,7 @@ private final class HeldFragment: @unchecked Sendable {
 /// A partial counts as a complete request when the instant-layer grammar
 /// parses it, or it opens with a verb and carries an object (round 10).
 func isCompleteRequest(_ text: String) -> Bool {
+    let text = requestInEnglish(text)
     if SkyfallCore.parseRequest(text) != nil { return true }
     let words = SkyfallCore.words(text)
     guard words.count >= 2 else { return false }
@@ -1611,6 +1614,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         publish: ((Decision) -> Void)? = nil, answerProgress: ReplyProgress? = nil
     ) async throws -> Decision {
         let started = DispatchTime.now()
+        let task = requestInEnglish(task)
         let screen = screenCandidates(elements, task: task)
         var args = actArgs(task, noVision: noVision, overflow: screen.overflow, followUp: followUp)
         args.answerProgress = answerProgress
@@ -1834,7 +1838,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let model = modelOverride ?? withLock({ warmedModel })
         else { return }
         modelWork.withLock {
-            _ = try? model.prepare(elements.map { ModelElement(role: $0.role, label: $0.label) })
+            _ = try? model.prepare(elements.map(\.forModel))
             _ = try? model.prepareRouter(
                 appName: frontAppInfo(for: target)?.name, summary: routerSummary(elements)
             )
@@ -2609,15 +2613,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 recentResponseTimesMs.removeFirst(recentResponseTimesMs.count - 10)
             }
         }
+        var shown = first
+        if case .ask(let question) = first { shown = .ask(question: quoting(active.said, in: question)) }
         send(.proposedAction(
             ProposedAction(
-                action: first, p: decision.p, stage: decision.stage,
+                action: shown, p: decision.p, stage: decision.stage,
                 needsConfirmation: decision.needsConfirmation
             )
         ), for: active)
         withLock { timeline?.notePreviewSent() }
         send(.progress(0.75))
-        send(.statusText(actionSummary(first)))
+        send(.statusText(actionSummary(shown)))
 
         if canAct, !active.previewOnly,
            let first = decision.actions.first, !isConversational(first) {
@@ -4271,6 +4277,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func planLiveStep(
         _ active: ActiveRequest, goal: String, history: [String], threshold: Double? = nil
     ) async -> LiveNextStep {
+        let goal = requestInEnglish(goal)
         guard let screen = await liveScreenNow(active) else {
             return .blocked("I could not read the screen.")
         }

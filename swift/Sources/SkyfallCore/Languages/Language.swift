@@ -32,6 +32,8 @@ public struct Language: Sendable {
     /// Commands with the verb first, in the English the rules read
     /// (Commands.swift); empty for English itself.
     var commands = CommandWords()
+    /// Requests of several steps, and the words on buttons (Requests.swift).
+    var requests = RequestWords()
 
     public static let all: [Language] = [.english, .korean, .chinese, .spanish, .polish]
     /// The codes of all but English, which the names in an app itself are in.

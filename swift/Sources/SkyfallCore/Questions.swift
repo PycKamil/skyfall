@@ -17,6 +17,11 @@ func unsureQuestion(_ request: String) -> String {
     return "I'm not sure what to do about \u{201C}\(request)\u{201D}. Can you say it another way?"
 }
 
+/// The same question about the request as it was said: the rules put it in English.
+public func quoting(_ said: String, in question: String) -> String {
+    question.hasPrefix("I'm not sure what to do about ") ? unsureQuestion(said) : question
+}
+
 private let twinOpening = "controls called \u{201C}"
 private let twinClosing = "\u{201D}. Say the name next to the one you mean."
 
@@ -49,7 +54,7 @@ private func namingWords(_ answer: String) -> [String] {
 
 /// "The Owala cup" names something; "open Safari" is a request of its own.
 public func namesChoice(_ answer: String) -> Bool {
-    guard let first = words(answer).first, !namingWords(answer).isEmpty else { return false }
+    guard requestInEnglish(answer) == answer, let first = words(answer).first, !namingWords(answer).isEmpty else { return false }
     return !requestOpenings.contains(first) && !SELECTION_VERBS.contains(first)
         && !OPERATION_VERBS.contains(first) && !KEYBOARD_VERBS.contains(first)
         && parseRequest(answer) == nil

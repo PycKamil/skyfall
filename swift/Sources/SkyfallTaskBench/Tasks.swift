@@ -24,6 +24,8 @@ struct SimTask: Sendable {
     var expected = Expected.done
     /// Lasting changes that belong to the task; any other one is a mistake.
     var allowed: [String] = []
+    /// Asked in Spanish, on a Mac set to Spanish.
+    var inSpanish = false
     /// Must ask before acting.
     var confirms = false
     var setUp: @Sendable (SimWorld) -> Void = { _ in }

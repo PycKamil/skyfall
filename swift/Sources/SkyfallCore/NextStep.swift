@@ -222,8 +222,8 @@ private func fileMenuStep(_ elements: [Element], part: String, done: [String]) -
         // Nothing here: do not leave the menu open.
         return hits.count == 1 ? .click(hits[0]) : .press(KeyCombo(modifiers: [], key: "escape"))
     }
-    guard !done.contains("click File"),
-        let menu = elements.first(where: { $0.role == "AXMenuBarItem" && $0.label == "File" })
+    guard !done.contains(where: { words($0) == ["click", "file"] }),
+        let menu = elements.first(where: { $0.role == "AXMenuBarItem" && words($0.label) == ["file"] })
     else { return nil }
     return .click(menu)
 }
@@ -387,6 +387,7 @@ public func planNextStep(
     goal: String, done: [String], elements: [Element], appName: String?, model: any Model,
     threshold: Double? = nil, menus: () -> [Element] = { [] }
 ) throws -> PlannedStep {
+    let goal = requestInEnglish(goal)
     // Looking around is no progress: what it brings up has to be as clear as
     // a first step.
     let onlyLooked = done.allSatisfy(isExploring)
@@ -469,6 +470,7 @@ public func planNextStep(
         }
     }
 
+    let hasRenamed = done.contains { words($0) == ["click", "rename"] }
     var weakest: Double?
     parts: for part in open {
         if let app = appToOpen(part, appName: appName, done: done) {
@@ -495,12 +497,12 @@ public func planNextStep(
                 return PlannedStep(step: .type(entry.text, into: field))
             }
         }
-        if words(part).first == "rename", !done.contains("click Rename"),
+        if words(part).first == "rename", !hasRenamed,
             done.contains(where: { $0.hasPrefix("click ") }),
             let step = fileMenuStep(elements, part: part, done: done) {
             return PlannedStep(step: step)
         }
-        let renames = words(part).first == "rename" && !done.contains("click Rename")
+        let renames = words(part).first == "rename" && !hasRenamed
         if let payload = text(of: part), !renames {
             // "find the wifi passwords" with that very row on screen.
             let named = Set(words(payload))
@@ -538,7 +540,7 @@ public func planNextStep(
         guard !offered.isEmpty else { continue }
         for task in phrasings(of: part, done: done, appName: appName) {
             let pick = try model.decide(
-                offered.map { ModelElement(role: $0.role, label: $0.label) }, task: task, shortlist: nil
+                offered.map(\.forModel), task: requestForModel(task), shortlist: nil
             )
             weakest = pick.p
             guard let index = pick.index, index < offered.count, pick.p >= threshold else { continue }

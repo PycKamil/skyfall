@@ -942,7 +942,7 @@ struct ActionBodyView: View {
     var body: some View {
         switch action?.kind {
         case .some(.answer):
-            ActionBodyRow(icon: "text.bubble", text: action?.text ?? "")
+            ActionBodyRow(icon: "text.bubble", text: SessionDisplay(l10n).answer(action?.text ?? ""))
         case .some(.decline):
             ActionBodyRow(icon: "hand.raised", text: SessionDisplay(l10n).reason(action?.text ?? ""))
         case .some(.ask) where !isYesNoQuestion(action?.question ?? ""):
@@ -1626,7 +1626,7 @@ public struct PointerPreviewView: View {
             return l10n.format(
                 "pointer.highlight", table: .session, action.label ?? action.text ?? l10n.string("pointer.text", table: .session)
             )
-        case .answer: return l10n.format("proposal.answer", table: .session, action.text ?? "")
+        case .answer: return l10n.format("proposal.answer", table: .session, display.answer(action.text ?? ""))
         case .decline: return l10n.format("proposal.decline", table: .session, display.reason(action.text ?? ""))
         case .ask: return display.question(action.question ?? "")
         }

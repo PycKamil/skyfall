@@ -663,9 +663,7 @@ public func displayMenuMatch(_ elements: [Element], task: String) -> Int? {
 
 /// Lowercased words with punctuation dropped: "Google Event." -> "google event".
 func plainText(_ text: String) -> String {
-    String(text.lowercased().map { $0.isLetter || $0.isNumber ? $0 : " " })
-        .split(separator: " ", omittingEmptySubsequences: true)
-        .joined(separator: " ")
+    words(text).joined(separator: " ")
 }
 
 /// A sentence-style label's leading segment, plain: Calendar names an event
@@ -921,7 +919,9 @@ func safetyQuestion(
     guard !args.noSafetyCheck else { return nil }
     // Safety check 1: the shuffled-tree consistency check.
     let safetyStarted = DispatchTime.now()
-    let shuffled = try model.decideShuffled(modelElements, task: args.task, shortlist: args.shortlist)
+    let shuffled = try model.decideShuffled(
+        modelElements, task: requestForModel(args.task), shortlist: args.shortlist
+    )
     timings.safetyMs = elapsedMsPublic(safetyStarted)
     if shuffled.index != index || shuffled.p < args.threshold {
         let other = shuffled.index.flatMap { $0 < modelElements.count ? modelElements[$0].label : nil }
@@ -963,7 +963,7 @@ public func refreshDecision(
             model: args.model, litertLib: args.litertLib, dispatchDir: args.dispatchDir
         )
     }
-    let modelElements = top.map { ModelElement(role: $0.role, label: $0.label) }
+    let modelElements = top.map(\.forModel)
     var refreshed = decision
     let question = try safetyQuestion(
         index: index, element: current, model: model!,
@@ -1025,7 +1025,7 @@ func elementFallback(
     note: inout String?, timings: inout Timings
 ) throws -> Decision? {
     prepareModel(model: model, elements: modelElements, timings: &timings)
-    let decision = try model.decide(modelElements, task: args.task, shortlist: args.shortlist)
+    let decision = try model.decide(modelElements, task: requestForModel(args.task), shortlist: args.shortlist)
     timings.decideMs = decision.decideMs
     guard let index = decision.index, index < elements.count else {
         noteAppend(&note, "element fallback: answered none with p = \(rustDoubleString(decision.p))")
@@ -1060,7 +1060,9 @@ func elementFallback(
     }
     // Verification: does clicking this element perform the request?
     let verifyStarted = DispatchTime.now()
-    let verification = try model.verify(label: element.label, role: element.role, task: args.task)
+    let verification = try model.verify(
+        label: element.forModel.label, role: element.role, task: requestForModel(args.task)
+    )
     timings.verifyMs = elapsedMsPublic(verifyStarted)
     if verification.pYes >= args.threshold {
         noteAppend(
@@ -1168,6 +1170,7 @@ let ADDRESS_BAR_LABELS: Set<String> = [
     "search google or enter address",
     "search with google or enter address", "address bar", "search or type a url",
     "search or type url", "search or enter website name",
+    plainText("campo de búsqueda inteligente"),
 ]
 
 /// Words that mark a site's search box, across the languages sites use.
@@ -1323,12 +1326,22 @@ func treeTextAnswer(
     return AnswerResult(text: text, firstTokenMs: first.ms ?? totalMs, totalMs: totalMs)
 }
 
+/// "I don't have access to the invoice": the labels on this screen do not
+/// say it, but what is drawn on it may.
+func missesTheAnswer(_ answer: String) -> Bool {
+    let said = answer.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+    return [
+        "i don't have access", "i do not have access", "i cannot see", "i can't see",
+        "no tengo acceso", "no puedo ver", "no tengo información", "no tengo la información",
+    ].contains { said.contains($0) }
+}
+
 /// Run the cascade for one task. A warm model (batch mode) is passed in and
 /// prepared as soon as the tree is known; `nil` spawns one from `args` on the
 /// first task that reaches the model stage.
 public func cascadeRun(_ args: ActArgs, model: inout (any Model)?) throws -> Decision {
     var args = args
-    args.task = CustomWords.apply(args.task)
+    args.task = requestInEnglish(CustomWords.apply(args.task))
     let totalStarted = DispatchTime.now()
     var timings = Timings()
 
@@ -1377,7 +1390,7 @@ public func cascadeRules(
     timings: inout Timings, totalStarted: DispatchTime
 ) -> Decision? {
     var args = args
-    args.task = CustomWords.apply(args.task)
+    args.task = requestInEnglish(CustomWords.apply(args.task))
     var note: String?
     return ruleStages(
         args, phrase: requestPhrase(args.task), elements: elements, frontApp: frontApp,
@@ -1597,7 +1610,7 @@ private func decideStages(
     model: inout (any Model)?, timings: inout Timings, totalStarted: DispatchTime
 ) throws -> Decision {
     var args = args
-    args.task = CustomWords.apply(args.task)
+    args.task = requestInEnglish(CustomWords.apply(args.task))
     var note: String?
     let phrase = requestPhrase(args.task)
     let keymap = try? Keymap.load()
@@ -1610,7 +1623,7 @@ private func decideStages(
     ) {
         return decision
     }
-    let modelElements = elements.map { ModelElement(role: $0.role, label: $0.label) }
+    let modelElements = elements.map(\.forModel)
 
     // Stages 2–3: the local model (started only when needed).
     if model == nil {
@@ -1724,7 +1737,7 @@ func routeTurn(
     switch route {
     case .click:
         prepareModel(model: model, elements: modelElements, timings: &timings)
-        let decision = try model.decide(modelElements, task: args.task, shortlist: args.shortlist)
+        let decision = try model.decide(modelElements, task: requestForModel(args.task), shortlist: args.shortlist)
         timings.decideMs = decision.decideMs
         if decision.index == nil || decision.p < args.threshold,
             let found = try overflowPick(model, args: args, note: &note, timings: &timings) {
@@ -2012,10 +2025,10 @@ func routeTurn(
         return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
     case .answer:
         // Answer from the tree text first (faster, no image); a live capture
-        // only when the tree carries too little text.
+        // only when the tree carries too little text, or not what was asked.
         if let answer = try? treeTextAnswer(
             elements + args.overflow, question: args.task, model: model, progress: args.answerProgress
-        ) {
+        ), !missesTheAnswer(answer.text) {
             timings.answerMs = answer.totalMs
             timings.firstTextMs = elapsedMsPublic(totalStarted) - answer.totalMs + answer.firstTokenMs
             var result = baseDecision(
@@ -2125,7 +2138,14 @@ func prepareModel(model: any Model, elements: [ModelElement], timings: inout Tim
     timings.prepareMs = try? model.prepare(elements)
 }
 
+/// The words of a text. Those the rules know come in English, whatever the
+/// language: "Nueva nota" is "new note" (Languages/Requests.swift).
 public func words(_ text: String) -> [String] {
+    Language.inRuleWords(spokenAsIs(text))
+}
+
+/// The words of a text, each as it is written there.
+func spokenAsIs(_ text: String) -> [String] {
     String(text.lowercased().map { character -> Character in
         character.isLetter || character.isNumber ? character : " "
     })

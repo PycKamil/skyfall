@@ -161,7 +161,8 @@ extension Language {
             // It is called the same.
             terminalApps: WordList(parts: ["terminal"])
         ),
-        commands: spanishCommands
+        commands: spanishCommands,
+        requests: spanishRequests
     )
 
     /// "Para", "ya para", "detente, por favor", "no, espera". A "no" before one
@@ -184,7 +185,7 @@ extension Language {
 
     /// Commands as they are said in Spanish, each list under the English that
     /// Grammar.swift reads. What is not here goes to the model as it was said.
-    private static let spanishCommands: CommandWords = {
+    static let spanishCommands: CommandWords = {
         let each = CommandWords.each
         let open = ["abre", "abrir", "abra", "ábreme", "abreme", "inicia", "iniciar", "lanza", "lanzar"]
         let close = ["cierra", "cerrar", "cierre"]
@@ -193,7 +194,7 @@ extension Language {
             "", "el", "la", "los", "las", "la app", "la app de", "la aplicación", "la aplicación de",
             "la aplicacion", "la aplicacion de", "el programa",
         ]
-        let press = ["presiona", "presionar", "pulsa", "pulsar", "oprime", "oprimir", "aprieta", "apretar"]
+        let press = ["presiona", "presionar", "presione", "pulsa", "pulsar", "pulse", "oprime", "oprimir", "aprieta", "apretar"]
         // "Pulsa Intro", "pulsa la tecla Intro".
         func keys(_ names: [String]) -> [String] { each(press, names + names.map { "la tecla " + $0 }) }
         let search = ["busca", "buscar", "búscame", "buscame"]
@@ -246,9 +247,12 @@ extension Language {
                 "more": ["más", "mas", "un poco más", "un poco mas", "otro poco"],
                 "again": ["otra vez", "de nuevo", "repite"],
                 "keep going": ["sigue", "sigue así", "sigue asi"],
-                "zoom in": ["acerca", "acercar", "aumenta el zoom", "amplía", "amplia", "ampliar", "más grande", "mas grande"],
+                "zoom in": [
+                    "acerca", "acercar", "aumenta el zoom", "sube el zoom", "acerca el zoom", "haz zoom", "más zoom", "mas zoom",
+                    "amplía", "amplia", "ampliar", "más grande", "mas grande",
+                ],
                 "zoom out": [
-                    "aleja", "alejar", "reduce el zoom", "más pequeño", "mas pequeño", "más chico", "mas chico",
+                    "aleja", "alejar", "reduce el zoom", "baja el zoom", "aleja el zoom", "menos zoom", "más pequeño", "mas pequeño", "más chico", "mas chico",
                 ],
                 "actual size": ["tamaño real", "tamaño original", "tamaño normal"],
                 "next tab": [

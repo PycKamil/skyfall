@@ -48,8 +48,10 @@ nothing is missing; add the language's own risky and ordinary labels next to
 `KoreanSafetyTests`. `apps` holds how to ask for an app: verbs that come last,
 and nicknames; macOS itself says what its apps are called. `commands` holds
 commands with the verb first, each under the English it stands for: "abre Notas"
-is read as "open Notas". The rest of the rules (`Grammar.swift`, `NextStep.swift`,
-…) still knows English only.
+is read as "open Notas". `requests` (`Requests.swift`, so far only for Spanish) gives a
+whole request back in English, for the model and the rest of the rules (`Grammar.swift`,
+`NextStep.swift`, …), which know English only. Names and text to type stay as they were
+said. `SpanishTasks.swift` has the tasks of `bench tasks` in Spanish, for `--spanish`.
 
 ## Layout
 

@@ -27,7 +27,8 @@ private let controlNouns: Set<String> = [
 /// The request about the control under the mouse, when `task` is one and
 /// nothing else: "click this email" names what it means, and is not.
 public func pointerRequest(_ task: String) -> PointerRequest? {
-    var said = appTokens(withoutPoliteEnding(withoutPoliteOpening(task)))
+    if Language.asksAboutPointed(task) { return .describe }
+    var said = appTokens(withoutPoliteEnding(withoutPoliteOpening(requestInEnglish(task))))
     guard let first = said.first else { return nil }
 
     /// "this", "this one", "this button", "here", "what is under the mouse".
@@ -226,7 +227,7 @@ public func pointerDecision(
     decision.note = "rule: the control under the mouse"
     switch request {
     case .describe:
-        decision.actions = [.answer(text: control.spokenDescription)]
+        decision.actions = [.answer(text: Language.description(of: control, asked: task))]
     case .click where control.pid != frontPid && frontPid > 0:
         decision.element = nil
         decision.actions = [.decline(

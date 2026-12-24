@@ -11,7 +11,7 @@ import Foundation
 // ---------------------------------------------------------------------------
 
 /// What the speech engine makes of "hey", too.
-private let wakeGreetings: Set<String> = ["hey", "hay", "hi", "hello", "ok", "okay", "a", "ey", "eh"]
+private let wakeGreetings: Set<String> = ["hey", "hay", "hi", "hello", "ok", "okay", "a", "ey", "eh", "oye", "hola"]
 /// Heard for "hey" in noise. They count only before the name written right.
 private let nearGreetings: Set<String> = ["they", "pay", "day"]
 /// Said before getting to the point.

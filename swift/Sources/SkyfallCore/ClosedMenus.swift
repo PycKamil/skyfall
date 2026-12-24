@@ -204,7 +204,7 @@ public func menuDecision(
     _ request: String, screen: [Element], frontApp: FrontAppInfo?, timings: Timings,
     totalStarted: DispatchTime, menus: () -> [Element]
 ) -> Decision? {
-    guard let command = menuCommand(CustomWords.apply(request), screen: screen, menus: menus) else { return nil }
+    guard let command = menuCommand(requestInEnglish(CustomWords.apply(request)), screen: screen, menus: menus) else { return nil }
     let (x, y) = command.center
     var decision = baseDecision(
         task: request, stage: .rule, element: command, click: Click(x: x, y: y), p: 1.0,

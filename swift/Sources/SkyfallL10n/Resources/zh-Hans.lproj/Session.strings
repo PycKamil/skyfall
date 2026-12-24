@@ -47,6 +47,8 @@
 "undo.putBack" = "放回原处";
 "answer.no" = "回答否";
 "answer.yes" = "回答是";
+"answer.alreadyOn" = "%@已经打开。";
+"answer.alreadyOff" = "%@已经关闭。";
 
 // Confirmation and permission
 "confirm.title" = "确认要%@吗？";
@@ -225,6 +227,16 @@
 "question.twins" = "有 %@ 个名为“%@”的控件。请说出目标控件旁的名称。";
 "question.limit" = "本次请求已达到 %@ 次操作的上限。请重新发出请求。";
 "question.changed" = "屏幕发生了变化，%@。请再说一遍请求以重试。";
+"question.whichApp" = "你指的是哪个应用？";
+"question.whichElement" = "你指的是哪个元素？";
+"question.whichField" = "你指的是哪个输入框？";
+"question.whichKeys" = "哪些按键？";
+"question.scroll" = "向上还是向下滚动？";
+"question.noField" = "没有找到唯一名为%@的输入框。你指的是哪个？";
+"question.notOnPage" = "在此页面上找不到%@。";
+"question.notOnScreen" = "在此屏幕上找不到%@。";
+"reason.noMatch" = "此屏幕上没有与%@匹配的内容。";
+"reason.elsewhere" = "那在%@中。Skyfall 只在最前面的应用中点按。";
 "reason.typing" = "你正在输入";
 "reason.takeover" = "你已接手操作";
 "reason.mouse" = "你正在使用鼠标。停止使用后，智能体会继续操作";

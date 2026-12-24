@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Skyfall escucha lo que le pides con el reconocimiento de voz local. El audio se procesa en este Mac y nunca sale de él.";
+"NSScreenCaptureUsageDescription" = "Skyfall captura una miniatura de la ventana con la que trabaja para mostrártela. Las capturas se quedan en este Mac.";
+"NSSpeechRecognitionUsageDescription" = "Skyfall transcribe lo que le pides con el reconocimiento de voz local. Tu voz nunca sale de este Mac.";

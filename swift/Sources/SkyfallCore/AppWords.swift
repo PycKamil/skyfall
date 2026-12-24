@@ -86,7 +86,7 @@ func appTokens(_ task: String) -> [String] {
         }
     }
     if !current.isEmpty { tokens.append(current) }
-    return tokens
+    return Language.inRuleWords(tokens)
 }
 
 /// The first index at which `run` appears in `tokens`, token by token.
@@ -227,7 +227,7 @@ func asksForWords(_ task: String) -> Bool {
     let second = tokens.dropFirst().first
     if first == "tell" { return second == "me" || second == "us" }
     if ["what", "how"].contains(first), second == "about" { return false }
-    return QUESTION_WORDS.contains(first) || EXPLAIN_VERBS.contains(first)
+    return QUESTION_WORDS.contains(first) || EXPLAIN_VERBS.contains(first) || Language.asksInWords(first)
 }
 
 /// True when the request points back at something already decided. "That" in
@@ -267,6 +267,11 @@ func mayTargetTextField(_ verb: String?) -> Bool {
     return FOLLOW_UP_TEXT_FIELD_VERBS.contains(verb)
 }
 
+/// The label in the words `appTokens` gives a request.
+private func followUpLabel(_ label: String) -> String {
+    Language.inRuleWords(normalizeLabel(label).split(separator: " ").map(String.init)).joined(separator: " ")
+}
+
 /// Enabled elements whose label shares a content word with the task, best
 /// (most shared words, then leftmost) first. Menu bar items never qualify,
 /// and a text field only qualifies when the leading verb is a typing or
@@ -284,7 +289,7 @@ func followUpCandidates(
             element.role != "AXMenuBarItem", element.role != "AXMenuBar",
             element.role != "AXTextField" || mayTargetTextField(lead)
         else { continue }
-        let label = normalizeLabel(element.label)
+        let label = followUpLabel(element.label)
         if let excludeLabel, label == excludeLabel { continue }
         let tokens = label.split(separator: " ").map(String.init)
         let score = words.reduce(0) { total, word in
@@ -363,13 +368,13 @@ func followUpReferenceTarget(
         guard element.enabled, element.role != "AXMenuBarItem", element.role != "AXMenuBar",
             element.role != "AXTextField" || mayTargetTextField(lead)
         else { continue }
-        let label = normalizeLabel(element.label)
+        let label = followUpLabel(element.label)
         if let excludeLabel, label == excludeLabel { continue }
         let labelTokens = label.split(separator: " ").map(String.init)
         var score = 0
         if affordance, label.contains(lead) { score += 200 }
         if leadIsAction, labelTokens.contains(where: { heardAs(lead, $0) }) { score += 200 }
-        if let target = context.targetLabel, label == normalizeLabel(target) { score += 90 }
+        if let target = context.targetLabel, label == followUpLabel(target) { score += 90 }
         for word in words {
             if label.contains(word) || labelTokens.contains(where: { heardAs(word, $0) }) {
                 score += 100
@@ -427,10 +432,12 @@ public func followUpPlan(
     frontApp: FrontAppInfo?
 ) -> [PlannedAction]? {
     guard isFollowUpReference(task) else { return nil }
+    var context = context
+    context.task = requestInEnglish(context.task)
     let indices: [Int]
     // The sidebar heading that carries the front app's name names the app,
     // not a target, so it never wins a follow-up.
-    let heading = frontApp.map { normalizeLabel($0.name) }
+    let heading = frontApp.map { followUpLabel($0.name) }
     // The request points back at the recorded decision: the leading verb
     // names the action, the rest of the request names the target, and the
     // recorded target is the fallback referent.

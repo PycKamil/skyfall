@@ -47,6 +47,8 @@
 "undo.putBack" = "Put Back";
 "answer.no" = "Answer no";
 "answer.yes" = "Answer yes";
+"answer.alreadyOn" = "%@ is already on.";
+"answer.alreadyOff" = "%@ is already off.";
 
 // Confirmation and permission
 "confirm.title" = "Confirm: %@?";
@@ -225,6 +227,16 @@
 "question.twins" = "There are %@ controls called “%@”. Say the name next to the one you mean.";
 "question.limit" = "I reached the limit of %@ actions for one request. Please make a new request.";
 "question.changed" = "The screen changed (%@). Say the request again to retry.";
+"question.whichApp" = "Which app did you mean?";
+"question.whichElement" = "Which element did you mean?";
+"question.whichField" = "Which field did you mean?";
+"question.whichKeys" = "Which keys?";
+"question.scroll" = "Scroll up or down?";
+"question.noField" = "I don't see one field called %@. Which field did you mean?";
+"question.notOnPage" = "I could not find %@ on this page.";
+"question.notOnScreen" = "I could not find %@ on this screen.";
+"reason.noMatch" = "Nothing on this screen matches %@.";
+"reason.elsewhere" = "That is in %@. Skyfall clicks only in the app in front.";
 "reason.typing" = "you are typing";
 "reason.takeover" = "you took over";
 "reason.mouse" = "you are using the mouse. The agent goes on when you leave it";

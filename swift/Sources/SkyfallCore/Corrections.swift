@@ -46,7 +46,10 @@ private let correctionMarkers: [(words: [String], clear: Bool)] = [
     (["no", "sorry"], true), (["sorry", "no"], true),
     (["scratch", "that"], false), (["i", "meant"], false), (["i", "mean"], false),
     (["actually"], false), (["sorry"], false), (["wait"], false), (["no"], false),
-]
+] + Language.takesBack
+
+/// The first word of a command, in any language.
+private func isCommandVerb(_ word: String) -> Bool { correctionVerbs.contains(word) || Language.isOrder(word) }
 
 private let correctionVerbs = SELECTION_VERBS.union(OPERATION_VERBS).union(KEYBOARD_VERBS).union([
     "type", "write", "enter", "search", "launch", "start", "hit", "push", "pull", "copy", "paste", "cut", "save",
@@ -55,19 +58,21 @@ private let correctionVerbs = SELECTION_VERBS.union(OPERATION_VERBS).union(KEYBO
 ])
 
 /// Verbs whose object is a control: "click Next, no, Back" is a click on Back.
-private let pointingVerbs: Set<String> = [
+private let pointingVerbs: Set<String> = Set([
     "click", "tap", "press", "hit", "push", "select", "choose", "pick", "double-click", "right-click",
-]
+]).union(Language.pointingOrders)
 
 /// What belongs to a verb and is kept with it: "switch to Mail, no, Notes".
 private let verbParticles: [String: Set<String>] = [
     "switch": ["to"], "go": ["to"], "click": ["on"], "tap": ["on"], "turn": ["on", "off"], "open": ["up"],
     "bring": ["up"], "pull": ["up"], "show": ["me"], "search": ["for"], "look": ["for", "at"],
-]
+].merging(Language.orderParticles) { $0.union($1) }
 
 /// The words after these are someone's text, not a command.
-private let literalVerbs: Set<String> = ["type", "write", "enter", "dictate", "say", "reply", "tell", "message", "text", "remind"]
-private let literalOpeners: Set<String> = ["saying", "says", "called", "named", "titled"]
+private let literalVerbs: Set<String> = Set(["type", "write", "enter", "dictate", "say", "reply", "tell", "message", "text", "remind"])
+    .union(Language.quotingOrders)
+private let literalOpeners: Set<String> = Set(["saying", "says", "called", "named", "titled"])
+    .union(Language.textOpeners)
 
 private let questionWords: Set<String> = [
     "what", "what's", "how", "why", "who", "when", "where", "which", "is", "are", "was", "does", "do", "did",
@@ -75,14 +80,16 @@ private let questionWords: Set<String> = [
 ]
 
 /// "windows with no tabs", "say no", "click No".
-private let beforePlainNo: Set<String> = [
+private let beforePlainNo: Set<String> = Set([
     "with", "is", "are", "was", "has", "have", "had", "there's", "there", "say", "says", "said", "or", "of", "the",
     "in", "on", "to", "from", "for", "that",
-]
+]).union(Language.beforePlainNo)
 
-private let calledOff: Set<String> = [
+private let calledOff: Set<String> = Set([
     "stop", "cancel", "never mind", "nevermind", "forget it", "forget that", "don't", "nothing", "stop it", "cancel that",
-]
+]).union(Language.calledOff)
+
+private func isQuestionWord(_ word: String) -> Bool { questionWords.contains(word) || Language.asksInWords(word) }
 
 private func marker(at index: Int, in words: [SpokenWord]) -> (length: Int, clear: Bool)? {
     for (marker, clear) in correctionMarkers where index + marker.count <= words.count {
@@ -136,14 +143,14 @@ private func firstCorrection(_ words: [SpokenWord], in text: String) -> Range<In
         let end = index + length
         let next = end < words.count ? words[end] : nil
         let paused = words[index - 1].pauses
-        let command = next.map { correctionVerbs.contains($0.core) } ?? false
+        let command = next.map { isCommandVerb($0.core) } ?? false
         if words[index].core == "no", !clear, !paused, beforePlainNo.contains(words[index - 1].core) { continue }
         // Without a pause a new command has to follow, and be more than a word.
         guard clear || paused || (command && end + 1 < words.count) else { continue }
         // "Click No": nothing was asked for yet that could be taken back.
-        if index == 1, correctionVerbs.contains(words[0].core), !(paused && command),
+        if index == 1, isCommandVerb(words[0].core), !(paused && command),
             pointingVerbs.contains(words[0].core) || words[0].core == "open" { continue }
-        if questionWords.contains(words[0].core), !(paused && command) { continue }
+        if isQuestionWord(words[0].core), !(paused && command) { continue }
         if isInQuotes(words[index].range.lowerBound, of: text) { continue }
         return index..<end
     }
@@ -153,7 +160,7 @@ private func firstCorrection(_ words: [SpokenWord], in text: String) -> Range<In
 /// The request without what the speaker took back; the same text when nothing was.
 public func withoutCorrectedPart(_ text: String) -> String {
     var current = text
-    if let rest = leadingCorrection(text), !["no", "wait"].contains(spokenWords(text).first?.core ?? "") {
+    if let rest = leadingCorrection(text), !["no", "wait", "espera"].contains(spokenWords(text).first?.core ?? "") {
         current = rest
     }
     // "Open Mail, no, Notes, actually Calendar."
@@ -181,18 +188,18 @@ private func applyFirstCorrection(_ text: String) -> String? {
     // The step that is taken back is the last one before the correction.
     var step = 0
     for index in stride(from: found.lowerBound - 1, to: 0, by: -1)
-    where correctionVerbs.contains(words[index].core)
-        && (words[index - 1].pauses || ["and", "then"].contains(words[index - 1].core)) {
+    where isCommandVerb(words[index].core)
+        && (words[index - 1].pauses || ["and", "then", "y", "luego"].contains(words[index - 1].core)) {
         step = index
         break
     }
     let earlier = spoken(0..<step)
     func joined(_ last: String) -> String { earlier.isEmpty ? last : earlier + " " + last }
 
-    guard let verb = (step..<min(step + 4, found.lowerBound)).first(where: { correctionVerbs.contains(words[$0].core) })
+    guard let verb = (step..<min(step + 4, found.lowerBound)).first(where: { isCommandVerb(words[$0].core) })
     else { return joined(replacement) }
     let isPointing = pointingVerbs.contains(words[verb].core)
-    if correctionVerbs.contains(wanted[0].core), wanted.count > 1 || !isPointing { return joined(replacement) }
+    if isCommandVerb(wanted[0].core), wanted.count > 1 || !isPointing { return joined(replacement) }
 
     // "Turn Wi-Fi on, no, off."
     if wanted.count == 1, ["on", "off"].contains(wanted[0].core),
@@ -201,7 +208,7 @@ private func applyFirstCorrection(_ text: String) -> String? {
         return joined(withoutPause(parts.filter { !$0.isEmpty }.joined(separator: " ")))
     }
     var kept = verb + 1
-    if kept < found.lowerBound, verbParticles[words[verb].core]?.contains(words[kept].core) == true,
+    while kept < found.lowerBound, verbParticles[words[verb].core]?.contains(words[kept].core) == true,
         words[kept].core != wanted[0].core { kept += 1 }
     return joined(withoutPause(spoken(step..<kept)) + " " + replacement)
 }
@@ -215,7 +222,7 @@ private func withoutPause(_ text: String) -> String {
 public func leadingCorrection(_ text: String) -> String? {
     let words = spokenWords(text)
     guard let (length, clear) = marker(at: 0, in: words), length < words.count else { return nil }
-    guard clear || words[length - 1].pauses || correctionVerbs.contains(words[length].core)
+    guard clear || words[length - 1].pauses || isCommandVerb(words[length].core)
         || words[0].core == "actually"
     else { return nil }
     let start = skipMarkers(from: length, in: words)
@@ -235,7 +242,7 @@ public func endsInCorrection(_ text: String) -> Bool {
         guard let (length, clear) = marker(at: index, in: words), index + length == words.count else { continue }
         // Without a pause "open the page that works, no" is still one, but
         // "click No" and "what does it cost, actually" are finished.
-        if questionWords.contains(words[0].core) || literalStart(words) < index { return false }
+        if isQuestionWord(words[0].core) || literalStart(words) < index { return false }
         return clear || (words[index - 1].pauses && words[index].core != "no")
     }
     return false

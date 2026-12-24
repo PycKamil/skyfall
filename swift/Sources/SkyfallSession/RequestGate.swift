@@ -24,7 +24,7 @@ enum RequestGate {
         // Not "right" here: it opens real commands ("right click the file",
         // "right arrow"). It is a filler only as its own sentence ("Right.",
         // "Right, delete it") - see `acknowledgedRight`.
-    ].map { tokens($0.joined(separator: " ")) }
+    ].map { tokens($0.joined(separator: " ")) } + Language.hesitations
 
     /// A yes/no answer to a pending confirmation or ask.
     /// Single-word affirmations and negations only — multi-word phrases like
@@ -149,7 +149,7 @@ enum RequestGate {
 
     /// A yes of more than one word.
     static func isGoAhead(_ text: String) -> Bool {
-        ["do it", "go ahead", "go for it", "sounds good", "looks good"]
+        Language.goAheads.union(["do it", "go ahead", "go for it", "sounds good", "looks good"])
             .contains(text.lowercased().trimmingCharacters(in: .punctuationCharacters))
     }
 
@@ -196,6 +196,7 @@ enum RequestGate {
     /// A request phrase: the grammar parses it, or it carries a verb from the
     /// keymap's sets or names an app.
     static func hasPhrase(_ text: String) -> Bool {
+        let text = requestInEnglish(text)
         if SkyfallCore.parseRequest(text) != nil { return true }
         let toks = tokens(text)
         return toks.contains { phraseWords.contains($0) }
@@ -206,7 +207,7 @@ enum RequestGate {
     static func isFragment(_ text: String) -> Bool {
         let toks = tokens(text)
         guard !toks.isEmpty else { return true }
-        if let last = toks.last, hanging.contains(last) { return true }
+        if let last = toks.last, hanging.contains(last) || Language.isUnfinished(text) { return true }
         return !hasPhrase(text)
     }
 }
