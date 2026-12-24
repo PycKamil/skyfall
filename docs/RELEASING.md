@@ -139,6 +139,8 @@ stapled ticket.
    copies find the update by them. A release marked as pre-release is not offered.
    Attach `build/Skyfall-<version>.dmg` (and `shasum -a 256` of it in the
    release notes).
+   Releases are immutable: once published, files can't be added or replaced. Create
+   the release as a draft, attach the DMG, and publish it last.
 3. Notes: what changed (`CHANGELOG.md`), the model the onboarding downloads
    (Gemma 4 E2B Skyfall, ~3.2 GB, Apache-2.0), macOS 27 requirement, and the
    verification commands below.

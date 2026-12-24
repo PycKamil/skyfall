@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Fix:** the Parakeet voice model could not be downloaded: "The downloaded file didn't
+  match its checksum". The file had been replaced where Skyfall got it from. The speech
+  models now come from Skyfall's own releases, where they stay as they are.
 - **Agents ask for each step in a code editor:** Xcode, VS Code, Cursor, Zed, the JetBrains
   apps and others can run commands, so each click, key and text of a coding agent there
   waits for your click, and the question shows the text. Your own requests work as before.
@@ -43,6 +46,9 @@
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** with several displays, the pointer and the ring around a click are in the right
+  place on each of them. They were off on every display but the main one, and the bar could
+  come up on a display without the app.
 - **Fix:** "Close this Activity Monitor window" now closes the window only when that app
   is in front; requests about another app or several actions are left to the planner.
 - **Fix:** Terminal is recognized in every language of macOS. Under names such as

@@ -121,6 +121,11 @@ final class ModelsLockTests: XCTestCase {
         for artifact in lock.artifacts {
             XCTAssertFalse(artifact.id.isEmpty)
             XCTAssertFalse(artifact.url.isEmpty)
+            // These tags get their files replaced, which breaks the checksum
+            // in every shipped app.
+            for tag in ["/asr-models/", "/tts-models/", "/resolve/main/"] {
+                XCTAssertFalse(artifact.url.contains(tag), "\(artifact.id) can change at \(artifact.url)")
+            }
             XCTAssertFalse(artifact.sha256.isEmpty)
             XCTAssertGreaterThan(artifact.bytes, 0)
             XCTAssertFalse(artifact.license.isEmpty)
