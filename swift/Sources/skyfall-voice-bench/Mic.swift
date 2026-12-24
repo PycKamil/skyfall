@@ -271,14 +271,8 @@ func installSigintHandler() {
 func makeAnalyzerRecognizer(
     library: SherpaLibrary, paths: BenchPaths, stt: String
 ) throws -> (recognizer: SherpaRecognizer, model: SherpaModel) {
-    let model = SherpaModel(rawValue: stt) ?? .parakeet
-    let directory = paths.sherpaModelDirectory(model)
-    var tokens: URL?
-    for name in ["tokens.txt", "vocab.json"] {
-        let candidate = directory.appendingPathComponent(name)
-        if FileManager.default.fileExists(atPath: candidate.path) { tokens = candidate; break }
-    }
-    let recognizer = try SherpaRecognizer(library: library, model: model, paths: SherpaModelPaths(directory: directory, tokens: tokens))
+    guard let model = SherpaModel(rawValue: stt) else { throw ValidationError("Unknown STT model: \(stt)") }
+    let recognizer = try SherpaRecognizer(library: library, model: model, paths: paths.sherpaPaths(model))
     return (recognizer, model)
 }
 
@@ -316,7 +310,7 @@ struct Echo: AsyncParsableCommand {
     @Option(help: "Modes: plain, voice (voice processing), both.")
     var modes: String = "both"
 
-    @Option(help: "STT model for transcript analysis.")
+    @Option(help: "STT model: parakeet, paraformer, sensevoice, moonshine or whisper.")
     var stt: String = "parakeet"
 
     @Flag(help: "Skip voice processing even in 'both' mode (no mic permission).")
@@ -452,7 +446,7 @@ struct BargeIn: AsyncParsableCommand {
     @Flag(help: "Voice processing (echo cancellation) on the input node.")
     var voiceProcessing: Bool = false
 
-    @Option(help: "STT model for transcript analysis.")
+    @Option(help: "STT model: parakeet, paraformer, sensevoice, moonshine or whisper.")
     var stt: String = "parakeet"
 
     @Option(help: "Report JSON path.")

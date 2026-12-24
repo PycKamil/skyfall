@@ -161,6 +161,9 @@ struct E2E: AsyncParsableCommand {
         abstract: "Feed the paced WAV set through the real session pipeline and record the stage timeline."
     )
 
+    @Option(help: "Offline speech model.")
+    var stt: SessionSTT = .parakeet
+
     @Option(help: "Results JSON path (absolute, or relative to the repo root).")
     var out: String?
 
@@ -281,7 +284,8 @@ struct E2E: AsyncParsableCommand {
         // the app first (CGS_REQUIRE_INIT), like the test suites do.
         _ = await MainActor.run { NSApplication.shared }
         let paths = BenchPaths()
-        let resultsURL = resolve(out ?? "bench/voice/results-latency-e2e.json", root: paths.root)
+        let suffix = stt == .parakeet ? "" : "-\(stt.rawValue)"
+        let resultsURL = resolve(out ?? "bench/voice/results-latency-e2e\(suffix).json", root: paths.root)
         let clips = try buildClips(paths: paths)
         guard !clips.isEmpty else { throw SkyfallError("no clips to feed") }
 
@@ -291,7 +295,7 @@ struct E2E: AsyncParsableCommand {
         // The real session: mic off (WAV replay feeds it), the fixture trees,
         // one model spawn reused across every file.
         let driver = RealSession(
-            micEnabled: false, modelsRoot: modelsRoot, liveSettings: .showOnly(), voiceEngine: .parakeet
+            micEnabled: false, modelsRoot: modelsRoot, liveSettings: .showOnly(), voiceEngine: stt.engine
         )
         // The cutoff report compares finals against commands: keep the text.
         StageLog.shared.textOverride = true
@@ -497,6 +501,7 @@ struct E2E: AsyncParsableCommand {
 
         let document: JSONValue = .object([
             ("args", .object([
+                ("stt", .string(stt.rawValue)),
                 ("manifest", .string(manifest ?? "bench/voice/manifest.json")),
                 ("wav_dir", .string(wavDir ?? "bench/voice/wavs")),
                 ("noises", .string(noises)),

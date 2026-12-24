@@ -133,6 +133,9 @@ struct Filler: AsyncParsableCommand {
         abstract: "Feed the filler gate's WAV set through the real session and check what becomes a request."
     )
 
+    @Option(help: "Offline speech model.")
+    var stt: SessionSTT = .parakeet
+
     @Option(help: "Results JSON path (absolute, or relative to the repo root).")
     var out: String?
 
@@ -180,7 +183,8 @@ struct Filler: AsyncParsableCommand {
         // the app first (CGS_REQUIRE_INIT), like the test suites do.
         _ = await MainActor.run { NSApplication.shared }
         let paths = BenchPaths()
-        let resultsURL = resolve(out ?? "bench/voice/results-filler.json", root: paths.root)
+        let suffix = stt == .parakeet ? "" : "-\(stt.rawValue)"
+        let resultsURL = resolve(out ?? "bench/voice/results-filler\(suffix).json", root: paths.root)
 
         // The clips to feed: the filler manifest (round 10b item 1) or any
         // WAV set with the natural manifest's schema via --manifest.
@@ -247,7 +251,7 @@ struct Filler: AsyncParsableCommand {
         // one model spawn reused across every file.
         let modelsRoot = paths.repoRoot.appendingPathComponent("models")
         let driver = RealSession(
-            micEnabled: false, modelsRoot: modelsRoot, liveSettings: .showOnly(), voiceEngine: .parakeet
+            micEnabled: false, modelsRoot: modelsRoot, liveSettings: .showOnly(), voiceEngine: stt.engine
         )
         // The report compares request texts: keep the text.
         StageLog.shared.textOverride = true
@@ -387,6 +391,7 @@ struct Filler: AsyncParsableCommand {
 
         let document: JSONValue = .object([
             ("args", .object([
+                ("stt", .string(stt.rawValue)),
                 ("manifest", .string(manifest ?? "bench/voice/filler-manifest.json")),
                 ("wav_dir", .string(wavDir ?? "bench/voice/wavs")),
                 ("noises", .string(noises)),

@@ -39,7 +39,7 @@ struct FileReport {
 struct Run: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "run", abstract: "Streamed bench pass.")
 
-    @Option(help: "Comma separated: all, sherpa-moonshine, sherpa-parakeet, sherpa-whisper, apple, apple-vad.")
+    @Option(help: "Comma separated: all, sherpa-moonshine, sherpa-parakeet, sherpa-whisper, apple, apple-vad. Opt in to sherpa-paraformer or sherpa-sensevoice separately.")
     var candidates: String = "all"
 
     @Option(help: "Measurement set: latency (paced, first voice at default rate, clean+pink), accuracy (unpaced, every fixture), or both.")
@@ -69,7 +69,10 @@ struct Run: AsyncParsableCommand {
         if candidates == "all" {
             return ["sherpa-moonshine", "sherpa-parakeet", "sherpa-whisper", "apple", "apple-vad"]
         }
-        return candidates.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
+        return candidates.split(separator: ",").map {
+            let name = $0.trimmingCharacters(in: .whitespaces)
+            return SherpaModel(rawValue: name) == nil ? name : "sherpa-\(name)"
+        }
     }
 
     func selectedSets() -> [String] {
@@ -121,11 +124,13 @@ struct Run: AsyncParsableCommand {
             var loadMs = 0.0
             var setDocuments = [(String, JSONValue)]()
             switch name {
-            case "sherpa-moonshine", "sherpa-parakeet", "sherpa-whisper":
+            case let name where name.hasPrefix("sherpa-"):
+                guard let model = SherpaModel(rawValue: String(name.dropFirst("sherpa-".count))) else {
+                    throw ValidationError("Unknown candidate: \(name)")
+                }
                 guard let library else {
                     throw SkyfallVoiceError("\(name): sherpa dylib not found (models/voice/sherpa-onnx)")
                 }
-                let model = SherpaModel(rawValue: String(name.dropFirst("sherpa-".count)))!
                 let loadStart = uptimeMs()
                 let candidate = try buildSherpa(library: library, paths: paths, model: model)
                 loadMs = uptimeMs() - loadStart
@@ -207,17 +212,8 @@ struct Run: AsyncParsableCommand {
     }
 
     func buildSherpa(library: SherpaLibrary, paths: BenchPaths, model: SherpaModel) throws -> SherpaCandidate {
-        let directory = paths.sherpaModelDirectory(model)
-        guard FileManager.default.fileExists(atPath: directory.path) else {
-            throw SkyfallVoiceError("model directory missing: \(directory.path)")
-        }
-        var tokens: URL?
-        for name in ["tokens.txt", "vocab.json"] {
-            let candidate = directory.appendingPathComponent(name)
-            if FileManager.default.fileExists(atPath: candidate.path) { tokens = candidate; break }
-        }
-        return try SherpaCandidate(
-            library: library, model: model, paths: SherpaModelPaths(directory: directory, tokens: tokens),
+        try SherpaCandidate(
+            library: library, model: model, paths: paths.sherpaPaths(model),
             vadModel: paths.sileroModel
         )
     }

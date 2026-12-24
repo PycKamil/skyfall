@@ -65,11 +65,11 @@ let package = Package(
         // permissions, prepare step).
         .target(
             name: "SkyfallOnboarding",
-            dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallL10n"],
+            dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallL10n", "SkyfallVoice"],
             resources: [.copy("Resources/app_icon_mark.png")]
         ),
         // Round 7: the session layer and the agent app.
-        .target(name: "SkyfallSession", dependencies: ["SkyfallCore", "SkyfallVoice"]),
+        .target(name: "SkyfallSession", dependencies: ["SkyfallCore", "SkyfallVoice", "SkyfallL10n"]),
         .executableTarget(name: "SkyfallApp", dependencies: [
             "SkyfallSession", "SkyfallOnboarding", "SkyfallVoice", "SkyfallL10n",
             .product(name: "AppUpdater", package: "AppUpdater"),

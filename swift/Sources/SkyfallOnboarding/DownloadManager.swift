@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import SkyfallCore
 import SkyfallL10n
+import SkyfallVoice
 import Synchronization
 
 // ---------------------------------------------------------------------------
@@ -34,7 +35,8 @@ public struct FilesystemVolumeSpace: VolumeSpaceProviding {
 
     public func freeBytes(at url: URL) throws -> Int64 {
         let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        if let free = values.volumeAvailableCapacityForImportantUsage { return free }
+        // A sandbox can report zero even when the volume has free blocks.
+        if let free = values.volumeAvailableCapacityForImportantUsage, free > 0 { return free }
         var stats = statfs()
         guard statfs(url.path, &stats) == 0 else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: nil)
@@ -108,6 +110,14 @@ public final class DownloadManager: @unchecked Sendable {
             .appendingPathComponent(artifact.id)
     }
 
+    /// An oversized partial will be discarded by fetch, so none of it counts.
+    func stagedBytes(for artifact: ModelArtifact, modelsRoot: URL) -> Int64 {
+        let url = stagedURL(for: artifact, modelsRoot: modelsRoot)
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true, let size = values.fileSize, size <= artifact.bytes else { return 0 }
+        return Int64(size)
+    }
+
     /// Free space still needed, with a 10% margin: the rest of the download,
     /// plus the extracted copy for an archive. A single file is moved into
     /// place on the same volume, so it never exists twice.
@@ -155,11 +165,19 @@ public final class DownloadManager: @unchecked Sendable {
     public func isPresent(_ artifact: ModelArtifact, modelsRoot: URL) -> Bool {
         let url = installedURL(artifact, modelsRoot: modelsRoot)
         if artifact.archive != nil {
+            // A partial ASR directory must offer repair in Settings when
+            // VoiceHealth reports missing weights or tokens.
+            if let model = artifact.sherpaModel {
+                return model.isComplete(at: url)
+            }
+            if artifact.id == "sherpa-onnx-runtime" {
+                return nonemptyVoiceFile(url.appendingPathComponent("lib/libsherpa-onnx-c-api.dylib").resolvingSymlinksInPath())
+            }
             let entries = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
             return !entries.isEmpty
         }
-        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
-        return size == artifact.bytes
+        let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        return values?.isRegularFile == true && values?.fileSize.map(Int64.init) == artifact.bytes
     }
 
     /// Already installed: a single-file artifact whose destination exists with
@@ -379,7 +397,7 @@ public final class DownloadManager: @unchecked Sendable {
                 throw ManagerError.extractionFailed(process.terminationStatus)
             }
             let content = unpacked.appendingPathComponent(installed.lastPathComponent)
-            guard fileManager.fileExists(atPath: content.path) else {
+            guard fileManager.fileExists(atPath: content.path), artifact.sherpaModel?.isComplete(at: content) != false else {
                 throw ManagerError.extractionFailed(-1)
             }
             try fileManager.createDirectory(

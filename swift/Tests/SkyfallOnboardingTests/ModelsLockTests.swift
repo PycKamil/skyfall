@@ -69,6 +69,33 @@ final class ModelsLockTests: XCTestCase {
         XCTAssertEqual(vad.sizeLabel, "2 MB")
     }
 
+    func testOptionalVoiceSectionsAreSeparate() throws {
+        let legacy = try ModelsLock.parse(Self.sample)
+        XCTAssertTrue(legacy.voiceParaformer.isEmpty)
+        XCTAssertTrue(legacy.voiceSenseVoice.isEmpty)
+
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let lock = try ModelsLock.load(url: root.appendingPathComponent("config/models.lock"))
+        XCTAssertEqual(lock.voice.map(\.id), ["sherpa-onnx-runtime", "parakeet-tdt-0.6b-v3-int8", "silero-vad-v5"])
+        XCTAssertEqual(lock.voiceParaformer.map(\.id), ["paraformer-zh-en-int8"])
+        XCTAssertEqual(lock.voiceSenseVoice.map(\.id), ["sense-voice-small-int8"])
+        let paraformer = try XCTUnwrap(lock.voiceParaformer.first)
+        let senseVoice = try XCTUnwrap(lock.voiceSenseVoice.first)
+        XCTAssertEqual(paraformer.bytes, 228_262_632)
+        XCTAssertEqual(paraformer.sha256, "a071ee5419e14adb34d7f970ab98105a45e6608018b168f023ca2e4810744abe")
+        XCTAssertEqual(paraformer.license, "Apache-2.0")
+        XCTAssertEqual(senseVoice.bytes, 163_002_883)
+        XCTAssertEqual(senseVoice.sha256, "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e")
+        XCTAssertEqual(senseVoice.license, "FunASR Model License (model weights), Apache-2.0 (packaging)")
+        for model in [paraformer, senseVoice] {
+            let archive = try XCTUnwrap(model.archive)
+            XCTAssertEqual(model.dest, "voice")
+            XCTAssertEqual(model.url, "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/\(archive)")
+            XCTAssertFalse(model.gated)
+        }
+    }
+
     func testMissingRequiredKeyThrows() {
         let broken = """
         [model]

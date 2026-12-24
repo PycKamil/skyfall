@@ -1,4 +1,6 @@
 import Foundation
+import SkyfallL10n
+import SkyfallVoice
 
 // ---------------------------------------------------------------------------
 // Voice activation: hands-free, after "Hey Skyfall", or hold to talk
@@ -16,22 +18,31 @@ public enum VoiceActivation: String, Sendable {
 public enum VoiceEngineKind: String, Sendable, CaseIterable {
     /// Parakeet TDT via sherpa-onnx (the default, recommended).
     case parakeet
+    case paraformer
+    case senseVoice
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
 
-    public var displayName: String {
+    package var sherpaModel: SherpaModel? {
         switch self {
-        case .parakeet: return "Parakeet TDT 0.6B int8"
-        case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
+        case .parakeet: .parakeet
+        case .paraformer: .paraformer
+        case .senseVoice: .senseVoice
+        case .appleSpeechAnalyzer: nil
         }
     }
 
-    public var detail: String {
+    package var localizationKey: String {
         switch self {
-        case .parakeet: return "Recommended · best at general commands, needs a download"
-        case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
+        case .parakeet: "voice.parakeet"
+        case .appleSpeechAnalyzer: "voice.apple"
+        case .paraformer: "voice.paraformer"
+        case .senseVoice: "voice.senseVoice"
         }
     }
+
+    public var displayName: String { L10n.english.string(localizationKey, table: .settings) }
+    public var detail: String { L10n.english.string(localizationKey + ".detail", table: .settings) }
 }
 
 public struct VoiceSettings {

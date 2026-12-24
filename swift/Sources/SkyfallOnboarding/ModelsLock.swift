@@ -1,20 +1,22 @@
 import Foundation
 import SkyfallCore
 import SkyfallL10n
+import SkyfallSession
+import SkyfallVoice
 
 // ---------------------------------------------------------------------------
 // models.lock — the committed download manifest: every artifact Skyfall
-// fetches at first run, with its Hugging Face URL, SHA-256, byte count,
+// fetches during setup or from Settings, with its URL, SHA-256, byte count,
 // destination and license. The bundle carries a copy (Contents/Resources);
 // development falls back to <repo>/config/models.lock.
 //
-// Format: section headers (`[model]`, `[voice]`) followed by `key: value`
+// Format: section headers (`[model]`, `[voice]` and optional `[voice-*]`) followed by `key: value`
 // lines. Unknown keys are ignored; every listed key must be present.
 // ---------------------------------------------------------------------------
 
 public struct ModelArtifact: Equatable, Identifiable, Sendable {
     public var id: String
-    /// "model" or "voice" — the section it came from.
+    /// The section it came from, including optional voice packs.
     public var group: String
     /// Display name (the Hugging Face repo name).
     public var name: String
@@ -49,6 +51,21 @@ public struct ModelArtifact: Equatable, Identifiable, Sendable {
         self.gated = gated
     }
 
+    var sharedVoiceAsset: Bool {
+        id == "silero-vad-v5" || id == "sherpa-onnx-runtime"
+    }
+
+    var sherpaModel: SherpaModel? {
+        guard let archive else { return nil }
+        switch group {
+        case "voice-paraformer": return .paraformer
+        case "voice-sensevoice": return .senseVoice
+        case "voice" where DownloadManager.archiveStem(archive) == SherpaModel.parakeet.directoryName:
+            return .parakeet
+        default: return nil
+        }
+    }
+
     /// Human-readable size ("8.4 GB").
     public var sizeLabel: String { sizeLabel() }
 
@@ -62,6 +79,27 @@ public struct ModelsLock: Equatable, Sendable {
 
     public var model: [ModelArtifact] { artifacts.filter { $0.group == "model" } }
     public var voice: [ModelArtifact] { artifacts.filter { $0.group == "voice" } }
+
+    public var voiceParaformer: [ModelArtifact] { artifacts.filter { $0.group == "voice-paraformer" } }
+    public var voiceSenseVoice: [ModelArtifact] { artifacts.filter { $0.group == "voice-sensevoice" } }
+
+    /// Optional sections contain just the weights. An older lock has no
+    /// such section and must not offer a download of just the shared files.
+    func voiceArtifacts(for engine: VoiceEngineKind) -> [ModelArtifact] {
+        let selected: [ModelArtifact]
+        switch engine {
+        case .appleSpeechAnalyzer: return []
+        case .parakeet: selected = voice
+        case .paraformer: selected = voiceParaformer
+        case .senseVoice: selected = voiceSenseVoice
+        }
+        guard selected.contains(where: { !$0.sharedVoiceAsset }) else { return [] }
+        let dependencies = engine == .parakeet ? [] : voice.filter(\.sharedVoiceAsset)
+        var seen = Set<String>()
+        return (selected + dependencies).filter {
+            seen.insert($0.id).inserted && ($0.id != "sherpa-onnx-runtime" || bundledSherpaLibrary == nil)
+        }
+    }
 
     // MARK: Parsing
 

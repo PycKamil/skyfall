@@ -60,6 +60,21 @@ import Testing
         #expect(!settings.cancelsEcho)
     }
 
+    @Test("Offline speech choices persist and unknown values fall back to Parakeet")
+    func voiceEngine() {
+        let defaults = makeDefaults()
+        let settings = VoiceSettings(defaults: defaults)
+        #expect(settings.engine == .parakeet)
+        settings.speechLanguage = "ko-KR"
+        for engine in [VoiceEngineKind.paraformer, .senseVoice, .appleSpeechAnalyzer, .parakeet] {
+            settings.engine = engine
+            #expect(VoiceSettings(defaults: defaults).engine == engine)
+            #expect(VoiceSettings(defaults: defaults).speechLanguage == "ko-KR")
+        }
+        defaults.set("unknown", forKey: VoiceSettings.engineKey)
+        #expect(settings.engine == .parakeet)
+    }
+
     @Test("With history off nothing is added and nothing is lost")
     func historyOff() {
         let defaults = makeDefaults()

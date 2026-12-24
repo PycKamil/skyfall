@@ -79,8 +79,9 @@ public struct OnboardingRootView: View {
     private var remainingBytes: Int64 {
         selectedArtifacts.reduce(Int64(0)) { sum, artifact in
             if state.downloadStatuses[artifact.id] == .verified { return sum }
-            let done = Self.barFraction(live: progress[artifact.id], recorded: nil)
-            return sum + Int64((1 - done) * Double(artifact.bytes))
+            let received = (busy ? progress[artifact.id]?.received : nil)
+                ?? controller.manager.stagedBytes(for: artifact, modelsRoot: controller.modelsRoot)
+            return sum + max(0, artifact.bytes - received)
         }
     }
 
@@ -409,7 +410,7 @@ public struct OnboardingRootView: View {
                     Text(string("voice.included"))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
-                    ForEach(controller.lock.voice) { artifact in
+                    ForEach(controller.lock.voiceArtifacts(for: .parakeet)) { artifact in
                         artifactCard(artifact)
                     }
                 }
@@ -429,7 +430,8 @@ public struct OnboardingRootView: View {
     }
 
     private var voiceDownloadSize: String {
-        DownloadFooter.sizeLabel(controller.lock.voice.reduce(Int64(0)) { $0 + $1.bytes }, l10n: l10n)
+        let package = ModelPackage(kind: .voice, artifacts: controller.lock.voiceArtifacts(for: .parakeet))
+        return DownloadFooter.sizeLabel(controller.remainingBytes(for: package), l10n: l10n)
     }
 
     private func voiceChoice(

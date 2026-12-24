@@ -5,7 +5,7 @@ import SkyfallSession
 import SkyfallVoice
 
 // ---------------------------------------------------------------------------
-// wake — how does Parakeet write the wake phrase, and is it recognized?
+// wake — how does the recognizer write the wake phrase, and is it recognized?
 //
 // Prints the transcript of every WAV in a directory and what `WakePhrase`
 // makes of it. Clips whose name starts with "neg" must not be recognized.
@@ -17,6 +17,9 @@ struct Wake: ParsableCommand {
         abstract: "Transcribe clips and check the wake phrase in them."
     )
 
+    @Option(help: "Offline speech model.")
+    var stt: SessionSTT = .parakeet
+
     @Argument(help: "Directory of 16 kHz WAV files.")
     var directory: String
 
@@ -24,7 +27,8 @@ struct Wake: ParsableCommand {
     var quietly = false
 
     func run() throws {
-        let engine = try VoiceEngine(modelsRoot: SkyfallCore.repoRoot().appendingPathComponent("models"))
+        guard let model = stt.engine.sherpaModel else { throw ValidationError("Expected an offline model") }
+        let engine = try VoiceEngine(modelsRoot: SkyfallCore.repoRoot().appendingPathComponent("models"), model: model)
         let files = try FileManager.default.contentsOfDirectory(atPath: directory)
             .filter { $0.hasSuffix(".wav") }.sorted()
         var heard = 0, asked = 0, falseAlarms = 0

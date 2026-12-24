@@ -2,6 +2,7 @@ import ArgumentParser
 import AVFoundation
 import Foundation
 import SkyfallCore
+import SkyfallSession
 import SkyfallVoice
 import Speech
 
@@ -36,14 +37,25 @@ struct BenchPaths {
     var sileroModel: URL { voiceDir.appendingPathComponent("silero_vad_v5.onnx") }
     var repoRoot: URL { root }
 
-    func sherpaModelDirectory(_ model: SherpaModel) -> URL {
-        switch model {
-        case .moonshine:
-            voiceDir.appendingPathComponent("sherpa-onnx-moonshine-tiny-en-int8")
-        case .parakeet:
-            voiceDir.appendingPathComponent("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8")
-        case .whisper:
-            voiceDir.appendingPathComponent("sherpa-onnx-whisper-base")
+    func sherpaPaths(_ model: SherpaModel) throws -> SherpaModelPaths {
+        guard let directory = model.installedDirectory(modelsRoot: root.appendingPathComponent("models")) else {
+            throw SkyfallVoiceError("missing or incomplete model: \(voiceDir.appendingPathComponent(model.directoryName).path)")
+        }
+        let tokens = ["tokens.txt", "vocab.json"].map { directory.appendingPathComponent($0) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+        return SherpaModelPaths(directory: directory, tokens: tokens)
+    }
+}
+
+/// Session benchmarks use the same offline engines as the app.
+enum SessionSTT: String, CaseIterable, ExpressibleByArgument {
+    case parakeet, paraformer, senseVoice = "sensevoice"
+
+    var engine: VoiceEngineKind {
+        switch self {
+        case .parakeet: .parakeet
+        case .paraformer: .paraformer
+        case .senseVoice: .senseVoice
         }
     }
 }
