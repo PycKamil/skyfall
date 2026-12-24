@@ -160,7 +160,8 @@ extension Language {
             chatOrMailApps: WordList(parts: ["mensajes", "correo"]),
             // It is called the same.
             terminalApps: WordList(parts: ["terminal"])
-        )
+        ),
+        commands: spanishCommands
     )
 
     /// "Para", "ya para", "detente, por favor", "no, espera". A "no" before one
@@ -179,5 +180,155 @@ extension Language {
             "espera un momento", "no importa",
         ]
         return Set((said + others).map(AppIndex.joined))
+    }()
+
+    /// Commands as they are said in Spanish, each list under the English that
+    /// Grammar.swift reads. What is not here goes to the model as it was said.
+    private static let spanishCommands: CommandWords = {
+        let each = CommandWords.each
+        let open = ["abre", "abrir", "abra", "ábreme", "abreme", "inicia", "iniciar", "lanza", "lanzar"]
+        let close = ["cierra", "cerrar", "cierre"]
+        // "Abre la app de Notas", "cierra el navegador".
+        let articles = [
+            "", "el", "la", "los", "las", "la app", "la app de", "la aplicación", "la aplicación de",
+            "la aplicacion", "la aplicacion de", "el programa",
+        ]
+        let press = ["presiona", "presionar", "pulsa", "pulsar", "oprime", "oprimir", "aprieta", "apretar"]
+        // "Pulsa Intro", "pulsa la tecla Intro".
+        func keys(_ names: [String]) -> [String] { each(press, names + names.map { "la tecla " + $0 }) }
+        let search = ["busca", "buscar", "búscame", "buscame"]
+        let find = ["encuentra", "encontrar"]
+        let thisPage = ["en esta página", "en esta pagina", "en la página", "en la pagina"]
+        let starts: [String: [String]] = [
+            "open": each(open, articles),
+            "open my": each(["abre", "abrir"], ["mi", "mis"]),
+            "go to": ["ve a", "ir a", "vete a", "llévame a", "llevame a"],
+            "switch to": ["cambia a", "cambiar a", "cámbiate a", "cambiate a", "pasa a"],
+            "close": each(close, articles),
+            "quit": ["sal de", "salir de", "salte de"],
+            // The words after it are typed as they are: see `unchanged`.
+            "type": ["escribe", "escribir", "teclea", "teclear"],
+            "press": each(press, ["", "la tecla"]),
+            "search for": search,
+            "search google for": each(search, ["en google"]),
+            "search youtube for": each(search, ["en youtube"]),
+            "search wikipedia for": each(search, ["en wikipedia"]),
+            "find": find + each(search, thisPage),
+            "where is": ["dónde está", "donde está", "dónde esta", "donde esta"],
+            "point at": ["señala", "senala"],
+            "highlight": ["resalta", "resaltar"],
+            "underline": ["subraya", "subrayar"],
+        ]
+        return CommandWords(
+            openings: [
+                "por favor", "porfa", "porfis", "oye skyfall", "oye", "hola", "puedes", "podrías", "podrias",
+                "me puedes", "me podrías", "me podrias", "quiero", "necesito", "quisiera", "me gustaría", "me gustaria",
+                "vamos a", "ayúdame a", "ayudame a",
+            ],
+            endings: ["por favor", "porfa", "porfis", "gracias", "ahora", "ya"],
+            whole: [
+                "scroll down": [
+                    "baja", "bajar", "baja la página", "baja la pagina", "desplázate hacia abajo", "desplazate hacia abajo",
+                    "desplaza hacia abajo", "desplazar hacia abajo", "desplázate abajo", "desplazate abajo", "ve hacia abajo",
+                    "hacia abajo",
+                ],
+                "scroll up": [
+                    "sube", "subir", "sube la página", "sube la pagina", "desplázate hacia arriba", "desplazate hacia arriba",
+                    "desplaza hacia arriba", "desplazar hacia arriba", "desplázate arriba", "desplazate arriba", "ve hacia arriba",
+                    "hacia arriba",
+                ],
+                "scroll down a bit": ["baja un poco", "baja un poquito"],
+                "scroll up a bit": ["sube un poco", "sube un poquito"],
+                "scroll down a lot": ["baja mucho", "baja bastante"],
+                "scroll up a lot": ["sube mucho", "sube bastante"],
+                "scroll down more": ["baja más", "baja mas", "sigue bajando"],
+                "scroll up more": ["sube más", "sube mas", "sigue subiendo"],
+                "more": ["más", "mas", "un poco más", "un poco mas", "otro poco"],
+                "again": ["otra vez", "de nuevo", "repite"],
+                "keep going": ["sigue", "sigue así", "sigue asi"],
+                "zoom in": ["acerca", "acercar", "aumenta el zoom", "amplía", "amplia", "ampliar", "más grande", "mas grande"],
+                "zoom out": [
+                    "aleja", "alejar", "reduce el zoom", "más pequeño", "mas pequeño", "más chico", "mas chico",
+                ],
+                "actual size": ["tamaño real", "tamaño original", "tamaño normal"],
+                "next tab": [
+                    "siguiente pestaña", "pestaña siguiente", "la siguiente pestaña", "ve a la siguiente pestaña",
+                    "cambia a la siguiente pestaña",
+                ],
+                "previous tab": [
+                    "pestaña anterior", "la pestaña anterior", "ve a la pestaña anterior", "cambia a la pestaña anterior",
+                ],
+                "new tab": [
+                    "nueva pestaña", "pestaña nueva", "una pestaña nueva", "abre una pestaña", "abre una pestaña nueva",
+                    "abre una nueva pestaña", "abre otra pestaña", "abre nueva pestaña", "abrir una pestaña nueva",
+                    "abrir nueva pestaña",
+                ],
+                "close tab": each(close, ["la pestaña", "esta pestaña", "pestaña"]),
+                "new window": [
+                    "nueva ventana", "ventana nueva", "una ventana nueva", "abre una ventana", "abre una ventana nueva",
+                    "abre una nueva ventana", "abre otra ventana", "abre nueva ventana", "abrir una ventana nueva",
+                ],
+                "close window": each(close, ["la ventana", "esta ventana", "ventana"]),
+                "close the app": each(close + ["sal de", "salir de"], [
+                    "la app", "esta app", "la aplicación", "esta aplicación", "la aplicacion", "esta aplicacion",
+                ]),
+                "quit": ["salir"],
+                "back": [
+                    "atrás", "atras", "regresa", "regresar", "vuelve", "volver", "vuelve atrás", "vuelve atras",
+                    "ve atrás", "ve atras", "página anterior", "pagina anterior",
+                ],
+                // "Adelante" is what Safari calls it.
+                "forward": [
+                    "adelante", "avanza", "avanzar", "ve adelante", "página siguiente", "pagina siguiente",
+                    "siguiente página", "siguiente pagina",
+                ],
+                "reload": [
+                    "recarga", "recargar", "recarga la página", "recarga la pagina", "recarga esta página", "recargar la página",
+                    "actualiza", "actualizar", "actualiza la página", "actualiza la pagina", "actualizar la página",
+                    "refresca", "refrescar", "refresca la página",
+                ],
+                "undo": ["deshacer", "deshaz", "deshazlo", "deshaz eso", "deshacer eso"],
+                "redo": ["rehacer", "rehaz", "rehazlo", "rehaz eso"],
+                "copy": ["copiar", "copia", "copia esto", "copia eso", "cópialo", "copialo", "copia la selección", "copia la seleccion"],
+                "paste": ["pegar", "pega", "pégalo", "pegalo", "pega eso", "pega aquí", "pega aqui"],
+                "cut": ["cortar", "corta", "córtalo", "cortalo", "corta esto", "corta eso"],
+                "select all": ["seleccionar todo", "selecciona todo", "selecciónalo todo", "seleccionalo todo"],
+                "save": ["guardar", "guarda", "guárdalo", "guardalo", "guarda esto", "guarda el archivo", "guardar el archivo"],
+                "print": ["imprimir", "imprime", "imprímelo", "imprimelo", "imprime esto", "imprime la página", "imprime la pagina"],
+                "find": search + each(search, thisPage),
+                // A key by its Spanish name; one named as in English ("Escape") is under "press".
+                "press return": keys(["intro", "retorno"]),
+                "press space": keys(["espacio", "la barra espaciadora", "barra espaciadora"]),
+                "press tab": keys(["tabulador"]),
+                "press delete": keys(["borrar", "retroceso", "suprimir"]),
+                "press up": keys(["arriba", "flecha arriba", "la flecha arriba"]),
+                "press down": keys(["abajo", "flecha abajo", "la flecha abajo"]),
+                "press left": keys(["izquierda", "flecha izquierda", "la flecha izquierda"]),
+                "press right": keys(["derecha", "flecha derecha", "la flecha derecha"]),
+            ],
+            starts: starts,
+            around: [
+                (english: (start: "find", end: "on this page"), starts: search + find, ends: thisPage),
+                (english: (start: "search for", end: "on google"), starts: search, ends: ["en google"]),
+                (english: (start: "search for", end: "on youtube"), starts: search, ends: ["en youtube"]),
+                (english: (start: "search for", end: "on wikipedia"), starts: search, ends: ["en wikipedia"]),
+                (english: (start: "search for", end: "on github"), starts: search, ends: ["en github"]),
+                (english: (start: "search for", end: "on the web"), starts: search, ends: ["en la web", "en internet", "en línea", "en linea"]),
+            ],
+            // "Escribe en la barra" names a field, and "escribe un correo a
+            // Ana" asks for a mail, not for those words: the model reads both.
+            // So does "escribe algo gracioso": it is "write" as well as "type".
+            // "Inicia sesión" opens no app, and "cierra todo" quits none.
+            unchanged: each(["escribe", "escribir", "teclea", "teclear"], [
+                "en", "dentro de", "un", "una", "el", "la", "los", "las", "a", "al", "le", "sobre",
+                "algo", "unos", "unas", "que", "mi", "mis", "tu", "tus", "su", "sus", "otro", "otra", "otros", "otras",
+            ]) + each(["inicia", "iniciar"] + close, ["sesión", "sesion", "la sesión", "la sesion"])
+                + each(close, ["todo", "todos", "todas"]),
+            fields: [
+                "campo", "cuadro", "casilla", "caja", "barra", "buscador", "url", "dirección", "direccion",
+                "búsqueda", "busqueda",
+            ],
+            joiners: ["y", "e", "luego", "después", "despues"]
+        )
     }()
 }

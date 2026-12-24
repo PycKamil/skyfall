@@ -46,8 +46,10 @@ stand apart) or `Spanish.swift` (words stand apart, verbs change their ending),
 translate it and add it to `Language.all`. `LanguageTests` then checks that
 nothing is missing; add the language's own risky and ordinary labels next to
 `KoreanSafetyTests`. `apps` holds how to ask for an app: verbs that come last,
-and nicknames; macOS itself says what its apps are called. The rest of the rules
-(`Grammar.swift`, `NextStep.swift`, …) still knows English only.
+and nicknames; macOS itself says what its apps are called. `commands` holds
+commands with the verb first, each under the English it stands for: "abre Notas"
+is read as "open Notas". The rest of the rules (`Grammar.swift`, `NextStep.swift`,
+…) still knows English only.
 
 ## Layout
 
