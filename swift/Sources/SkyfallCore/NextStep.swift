@@ -133,6 +133,16 @@ private func hasClicked(_ label: String, _ done: [String]) -> Bool {
     done.contains { $0 == "click \(label)" || $0.hasPrefix("click \(label) (") }
 }
 
+/// True when this step alone moved the window as `part` asks: with the macOS
+/// command, or with a control of the app that says the same in its own words
+/// ("Center Window" for "put the window in the middle").
+private func movesWindow(_ step: String, _ part: String) -> Bool {
+    guard step.hasPrefix("click "), let wanted = windowCommand(part)?.label else { return false }
+    return hasClicked(wanted, [step]) || windowCommand(String(step.dropFirst(6)))?.label == wanted
+        || (wanted == "Fill" && (hasClicked("Zoom", [step]) || hasClicked("Zoom Window", [step])))
+        || isCovered(goal: part, done: [step], appName: nil)
+}
+
 private func hasTyped(_ text: String, _ done: [String]) -> Bool {
     done.contains { typedText($0) == text }
 }
@@ -285,7 +295,7 @@ func goalPayload(_ goal: String, done: [String] = [], model: any Model) throws -
         let partWords = words(part)
         return mentions(part, textCues) && !clickVerbs.contains(partWords.first ?? "")
             && !Set(partWords).subtracting(rankingStopWords).isSubset(of: clicked)
-            && namedFieldText(part) == nil
+            && namedFieldText(part) == nil && windowCommand(part) == nil
     }
     if let new = renamed(goal) { return new }
     guard let typing else { return nil }
@@ -406,8 +416,23 @@ public func planNextStep(
         let asked = parts[...index].count { keyRequest($0) == combo }
         return done.count { $0 == "press \(combo.display)" } >= asked
     }
+    /// So can the same move, for the windows of two apps. Each step counts for
+    /// one part: in "click left and then move the window to the left" the
+    /// first click on "Left" is not the move.
+    func hasMoved(asOf index: Int) -> Bool {
+        var steps = done.filter { $0.hasPrefix("click ") }
+        for part in parts[..<index] {
+            let own = steps.firstIndex { step in
+                windowCommand(part) != nil ? movesWindow(step, part)
+                    : isFinished(part: part, payload: text(of: part), done: [step], appName: nil)
+            }
+            if let own { steps.remove(at: own) }
+        }
+        return steps.contains { movesWindow($0, parts[index]) }
+    }
     let open = parts.enumerated().filter { index, part in
         if let combo = keyRequest(part) { return !hasPressed(combo, asOf: index) }
+        if windowCommand(part) != nil { return !hasMoved(asOf: index) }
         guard let wanted = switchRequest(part) else {
             return !isFinished(part: part, payload: text(of: part), done: done, appName: appName)
         }
@@ -427,6 +452,14 @@ public func planNextStep(
 
     // What was just clicked is not offered again.
     let usable = elements.filter { $0.enabled && (!hasClicked($0.label, done) || isExploring("click \($0.label)")) }
+
+    /// The "Maximize" of the app opened since is another one than the one clicked.
+    func movesNextWindow(_ element: Element, _ part: String) -> Bool {
+        guard element.enabled, movesWindow("click \(element.label)", part),
+            let opened = done.lastIndex(where: { $0.hasPrefix("open ") })
+        else { return false }
+        return !hasClicked(element.label, Array(done[opened...]))
+    }
 
     /// A click, on the right one of several controls with this name.
     func click(_ element: Element, p: Double? = nil) -> PlannedStep {
@@ -491,10 +524,17 @@ public func planNextStep(
         if let control = creationControl(elements, goal: part, done: done) {
             return click(control)
         }
-        if let command = menuCommand(part, screen: elements, menus: menus), !hasClicked(command.label, done) {
+        if let command = menuCommand(part, screen: elements, menus: menus),
+            windowCommand(part) != nil || !hasClicked(command.label, done) {
             return PlannedStep(step: .click(command))
         }
-        let offered = screenCandidates(usable, task: part).top
+        let offered = screenCandidates(
+            windowCommand(part) == nil ? usable
+                : elements.filter { element in
+                    usable.contains { $0.id == element.id } || movesNextWindow(element, part)
+                },
+            task: part
+        ).top
         guard !offered.isEmpty else { continue }
         for task in phrasings(of: part, done: done, appName: appName) {
             let pick = try model.decide(

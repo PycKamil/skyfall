@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.3.1 — 2026-12-24
+
+- **Simplified Chinese interface:** Settings › General › Interface Language switches
+  between English and Simplified Chinese, or follows the system. Spoken replies stay
+  in English.
+- **Risky actions in Chinese and Korean:** deleting, sending, paying and the like now
+  ask for Confirm there too, as they did in English, and coding agents are kept out of
+  Terminal under its Chinese name. "停止" or "그만" stops a running request. Speech in
+  these languages needs Apple SpeechAnalyzer with the language chosen in Settings ›
+  Voice.
+- **Korean requests:** "슬랙 열어줘" opens Slack, app names work in Korean and as
+  nicknames, and "네" or "아니요" answers a question.
+- **Move the window:** "put this window on the left half", "snap to the top right",
+  "maximize this window", "center the window" and "put the window back" choose the
+  command macOS has for it in the Window menu, without asking the model. English only,
+  and only in apps that have those commands.
+- **The bar keeps out of the way:** it folds to its small icon while nothing goes on,
+  also with the microphone on or all apps allowed, and opens when you speak or type.
+  Settings › General hides the icon too, or keeps the whole bar open as before.
+- **Fix:** "Show/Hide bar" in the menu bar menu did not keep the bar hidden while the
+  microphone was on.
+- **Ignore sound from this Mac (off by default):** a video or a call playing on the Mac
+  is no longer taken for you. Settings › Voice turns it on. It uses the echo
+  cancellation that spoken replies already had, so it needs the microphone chosen in
+  Sound settings, and does nothing about a TV or other people in the room. Settings
+  says so when it doesn't work with your microphone.
+- **Voice input stays off when you turn it off:** done while the microphone was still
+  starting, Skyfall went on listening. A microphone chosen in that moment is no longer
+  missed either.
+- **Adding in Calculator:** "add seven and four" works with number words too, and an
+  unfinished number on the display is cleared first.
+- **Fix:** "open example.com in Safari" opened the page in the default browser. It now
+  opens in the browser you name.
+- **Fix:** with several commands in one request, a later one could type the wrong text
+  or crash Skyfall, as in "scroll down and type Hello World".
+- **Fix:** opening an app that runs without a window brings its window back.
+- **Fix (agents):** an agent held to certain apps could learn what you clicked in other
+  apps, which other app covered a click, and whether another app was running.
+- **Fix:** a click of yours on a control of the same name in another app counted as the
+  step Skyfall was waiting to do.
+- **Slightly faster:** reading a window takes fewer round trips.
+
 ## 0.3.0 — 2026-12-23
 
 - **"This" is what's under the mouse:** point at a button and say "click this" or

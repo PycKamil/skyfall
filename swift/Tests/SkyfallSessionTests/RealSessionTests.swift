@@ -611,6 +611,19 @@ final class FakeModel: Model, @unchecked Sendable {
         #expect(RequestGate.isAnswer("Yeah."))
         #expect(RequestGate.isAnswer("No"))
         #expect(!RequestGate.isAnswer("yes please"))
+        for text in ["네", "네, 맞아요.", "아니요"] { #expect(RequestGate.isAnswer(text), "\(text)") }
+        // The shortest Korean yes may be a hesitation, and a yes acts.
+        for text in ["어", "네 메일 열어줘"] { #expect(!RequestGate.isAnswer(text), "\(text)") }
+        #expect(RequestGate.isNegative("네 아니 취소"))
+        for text in ["停止", "停下来。", "停！", "等一下", "取消", "그만", "멈춰!", "그만 해", "잠깐만요", "취소"] {
+            #expect(RequestGate.isStop(text), "\(text)")
+            #expect(parseRequest(text) == .single(.sessionControl(verb: "stop")), "\(text)")
+        }
+        // More than a call to stop is a request of its own.
+        for text in ["停止播放音乐", "取消订阅", "不要停", "음악 정지해줘", "주문 취소해줘", "그만두기 눌러줘"] {
+            #expect(!RequestGate.isStop(text), "\(text)")
+        }
+        #expect(!RequestGate.isNegative("네"))
         #expect(RequestGate.isFragment("Show me"))
         #expect(RequestGate.isFragment("open the"))
         // An app name is a phrase: "the weather" alone is a request.
@@ -771,7 +784,7 @@ final class FakeModel: Model, @unchecked Sendable {
 
     @Test("Yes to \"Did you mean <element>?\" clicks that element; no cancels")
     func answerToElementAsk() async throws {
-        for answer in ["Yes.", "No."] {
+        for answer in ["Yes.", "No.", "네.", "아니요."] {
             let model = FakeModel()
             model.routeDecision = RouteDecision(route: .click, p: 0.95)
             // The pick and the shuffled-tree check disagree: the safety step
@@ -785,7 +798,7 @@ final class FakeModel: Model, @unchecked Sendable {
             driver.submitRequest("Open the weather forecast")
             try await collector.waitUntil { $0.lastResponse() != nil }
             #expect(driver.consumeAnswer(answer))
-            if answer == "Yes." {
+            if ["Yes.", "네."].contains(answer) {
                 try await collector.waitUntil { requestTexts($0).count == 2 }
                 let second = requestTexts(collector.all)[1]
                 #expect(second.hasPrefix("click "))

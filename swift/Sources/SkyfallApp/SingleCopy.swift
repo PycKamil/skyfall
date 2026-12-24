@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SkyfallL10n
 
 // ---------------------------------------------------------------------------
 // SingleCopy — one Skyfall at a time
@@ -13,13 +14,16 @@ import Foundation
 
 @MainActor
 final class SingleCopy {
-    static let shared = SingleCopy()
-
+    private let l10n: L10n
     private let url: URL
     private let olderCopy: () -> pid_t?
     private var fd: Int32?
 
-    init(url: URL = SingleCopy.defaultURL, olderCopy: @escaping () -> pid_t? = SingleCopy.runningOlderCopy) {
+    init(
+        url: URL = SingleCopy.defaultURL, olderCopy: @escaping () -> pid_t? = SingleCopy.runningOlderCopy,
+        l10n: L10n = .english
+    ) {
+        self.l10n = l10n
         self.url = url
         self.olderCopy = olderCopy
     }
@@ -100,14 +104,16 @@ final class SingleCopy {
     /// Say why nothing opens, and quit.
     func giveWay() -> Never {
         let place = other.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleURL?.path }
-        let text = "Skyfall is already running" + (place.map { " from \($0)" } ?? "") + "."
+        let text = place.map { l10n.format("copy.runningFrom", table: .app, $0) }
+            ?? l10n.string("copy.running", table: .app)
         FileHandle.standardError.write(Data("\(text)\n".utf8))
         // Opened by a person, not by a script or an update.
         if getppid() == 1 {
             let alert = NSAlert()
-            alert.messageText = "Skyfall is already running"
-            alert.informativeText = (place.map { "It runs from \($0). " } ?? "")
-                + "To use this copy, first quit the other one from the menu bar."
+            alert.messageText = l10n.string("copy.title", table: .app)
+            alert.informativeText = place.map { l10n.format("copy.detailFrom", table: .app, $0) }
+                ?? l10n.string("copy.detail", table: .app)
+            alert.addButton(withTitle: l10n.string("ok", table: .common))
             NSApp.activate(ignoringOtherApps: true)
             alert.runModal()
         }
