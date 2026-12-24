@@ -87,6 +87,8 @@
 "models.voice.detail" = "供 Parakeet 语音识别引擎使用。Apple SpeechAnalyzer 无需下载模型。";
 "performance.detail" = "从请求开始计时，直到提出操作建议。中位数按本次会话中最近的请求计算，最多取 10 次。";
 "performance.empty" = "Skyfall 处理请求后，响应时间会显示在这里。";
+"performance.faster" = "更快回答";
+"performance.faster.detail" = "Skyfall 会先预测接下来的词语，再进行核对。回答内容不变。";
 "performance.last" = "上次响应时间";
 "performance.median" = "近期中位数";
 "performance.title" = "性能";

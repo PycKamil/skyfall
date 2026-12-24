@@ -731,8 +731,8 @@ private struct SettingsPane: View {
         }
         Section {
             Toggle(isOn: $fasterAnswers) {
-                Text("Faster answers")
-                Text("Skyfall guesses the next words and checks them. The answers stay the same.")
+                Text(l10n.string("performance.faster", table: .settings))
+                Text(l10n.string("performance.faster.detail", table: .settings))
             }
             if let lastActionMs, let medianActionMs {
                 LabeledContent(l10n.string("performance.last", table: .settings), value: duration(lastActionMs))

@@ -87,6 +87,8 @@
 "models.voice.detail" = "For the Parakeet speech engine. Apple SpeechAnalyzer needs no download.";
 "performance.detail" = "Measured from request start to proposed action. Recent median uses up to 10 requests this session.";
 "performance.empty" = "Response times will appear after Skyfall handles a request.";
+"performance.faster" = "Faster answers";
+"performance.faster.detail" = "Skyfall guesses the next words and checks them. The answers stay the same.";
 "performance.last" = "Last response";
 "performance.median" = "Recent median";
 "performance.title" = "Performance";
