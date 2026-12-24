@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
+  runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+
 ## 0.3.1 — 2026-12-24
 
 - **Simplified Chinese interface:** Settings › General › Interface Language switches
