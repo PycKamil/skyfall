@@ -96,6 +96,21 @@ public func packCStrings(_ targets: [String]) -> (buffer: [CChar], offsets: [Int
 /// `kLiteRtLmSpeculativeDecodingModeOn` in LiteRT-LM's `c/engine.h`.
 private let SPECULATIVE_DECODING_MODE_ON: Int32 = 1
 
+/// The drafter only saves time, and not every chip may run it: when `create`
+/// fails with it, try once more without. Returns whether it is in use.
+public func withDrafterFallback<T>(
+    speculativeDecoding: Bool, create: (_ speculativeDecoding: Bool) throws -> T
+) throws -> (created: T, speculativeDecoding: Bool) {
+    if speculativeDecoding {
+        do {
+            return (try create(true), true)
+        } catch {
+            FileHandle.standardError.write(Data("faster answers are off, the drafter failed: \(error)\n".utf8))
+        }
+    }
+    return (try create(false), false)
+}
+
 /// A loaded engine: one `.litertlm` model, NPU text, GPU vision, CPU audio.
 public final class Engine {
     public let lib: LitertLib
@@ -114,7 +129,17 @@ public final class Engine {
         try FileManager.default.createDirectory(
             atPath: cacheDir, withIntermediateDirectories: true
         )
+        engine = try withDrafterFallback(speculativeDecoding: speculativeDecoding) {
+            try Engine.create(
+                lib, model: model, dispatchDir: dispatchDir, cacheDir: cacheDir, speculativeDecoding: $0
+            )
+        }.created
+    }
 
+    /// Settings of its own for each try: what a failed one left behind is gone.
+    private static func create(
+        _ lib: LitertLib, model: String, dispatchDir: String, cacheDir: String, speculativeDecoding: Bool
+    ) throws -> UnsafeMutableRawPointer {
         var settings: UnsafeMutableRawPointer?
         defer {
             if let settings { _ = lib.engineSettingsDelete(settings) }
@@ -148,7 +173,7 @@ public final class Engine {
         if speculativeDecoding { try Engine.turnOnSpeculativeDecoding(settings!, lib) }
         var created: UnsafeMutableRawPointer?
         try Engine.check(lib.engineCreate(settings!, &created), lib, "litert_lm_engine_create")
-        engine = created!
+        return created!
     }
 
     /// Let the small drafter in the model file guess the next tokens, which the

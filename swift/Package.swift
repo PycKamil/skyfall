@@ -78,7 +78,7 @@ let package = Package(
         // field, list, delete needing confirmation, undo stack). Never driven
         // by the unit tests unless a gated real-input run explicitly targets it.
         .executableTarget(name: "SkyfallFixtureApp"),
-        .testTarget(name: "SkyfallCoreTests", dependencies: ["SkyfallCore"]),
+        .testTarget(name: "SkyfallCoreTests", dependencies: ["SkyfallCore", "SkyfallLiteRT"]),
         .testTarget(name: "SkyfallVoiceTests", dependencies: ["SkyfallVoice", "SherpaLayoutProbe"]),
         .testTarget(name: "SkyfallTaskBenchTests", dependencies: ["SkyfallTaskBench"]),
         .testTarget(name: "SkyfallSessionTests", dependencies: ["SkyfallSession"]),
