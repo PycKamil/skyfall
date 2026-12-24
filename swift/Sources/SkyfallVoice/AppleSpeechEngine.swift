@@ -84,6 +84,8 @@ public final class AppleSpeechEngine: @unchecked Sendable {
     /// Base app names plus live foreground screen vocabulary.
     private let baseHints: [String]
     private var hints: [String]
+    /// Monotonic counter so stale async `setContext` tasks never overwrite newer hints.
+    private var hintsGeneration = 0
     private let lock = NSLock()
     private var run: Run?
     /// Counts starts and stops: a replacement that comes too late is dropped.
@@ -111,10 +113,14 @@ public final class AppleSpeechEngine: @unchecked Sendable {
         self.hints = baseHints
     }
 
-    /// Merge visible foreground screen terms ahead of installed app names for
-    /// subsequent `SpeechAnalyzer` phrases.
+    /// Current merged hint list (visible to unit tests).
+    var currentHints: [String] { withLock { hints } }
+
+    /// Merge visible foreground screen terms ahead of installed app names and
+    /// push the updated context to the active `SpeechAnalyzer` as well as
+    /// subsequent phrases.
     public func updateScreenHints(_ screenTerms: [String]) {
-        withLock {
+        let pending: (run: Run, generation: Int)? = withLock {
             var seen = Set<String>()
             var merged: [String] = []
             for term in screenTerms + baseHints {
@@ -124,8 +130,29 @@ public final class AppleSpeechEngine: @unchecked Sendable {
                 merged.append(term)
                 if merged.count >= Self.maxHints { break }
             }
+            guard merged != hints else { return nil }
             hints = merged
+            hintsGeneration += 1
+            guard let activeRun = run else { return nil }
+            return (activeRun, hintsGeneration)
         }
+        guard let pending else { return }
+        Task { [weak self] in
+            await self?.applyContext(to: pending.run, generation: pending.generation)
+        }
+    }
+
+    private func applyContext(to target: Run, generation: Int) async {
+        let latest: [String]? = withLock {
+            guard run === target, hintsGeneration == generation else { return nil }
+            return hints
+        }
+        guard let latest else { return }
+        let context = AnalysisContext()
+        if !latest.isEmpty {
+            context.contextualStrings[.general] = latest
+        }
+        try? await target.analyzer.setContext(context)
     }
 
     deinit { run?.end() }
@@ -209,10 +236,10 @@ public final class AppleSpeechEngine: @unchecked Sendable {
         )
         let modules: [any SpeechModule] = [detector, transcriber]
         let analyzer = SpeechAnalyzer(modules: modules)
-        let currentHints = withLock { hints }
-        if !currentHints.isEmpty {
+        let initial = withLock { (hints: hints, generation: hintsGeneration) }
+        if !initial.hints.isEmpty {
             let context = AnalysisContext()
-            context.contextualStrings[.general] = currentHints
+            context.contextualStrings[.general] = initial.hints
             try await analyzer.setContext(context)
         }
         let (sequence, input) = AsyncStream<AnalyzerInput>.makeStream()
@@ -251,15 +278,20 @@ public final class AppleSpeechEngine: @unchecked Sendable {
             },
             Task { _ = try? await analyzer.analyzeSequence(sequence) },
         ]
-        let current = withLock { () -> Bool in
-            guard running, self.epoch == epoch else { return false }
+        let installed: (active: Bool, refreshGeneration: Int?) = withLock {
+            guard running, self.epoch == epoch else { return (false, nil) }
             run = new
             let waiting = backlog
             backlog.removeAll()
             feed(waiting, to: new)
-            return true
+            let refresh = hintsGeneration != initial.generation ? hintsGeneration : nil
+            return (true, refresh)
         }
-        if !current { new.end() }
+        if !installed.active {
+            new.end()
+        } else if let refreshGeneration = installed.refreshGeneration {
+            await applyContext(to: new, generation: refreshGeneration)
+        }
     }
 
     private func heard(_ text: String, isFinal: Bool, until end: Double, by source: Run) {
