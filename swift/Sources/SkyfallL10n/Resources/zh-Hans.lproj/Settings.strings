@@ -90,6 +90,14 @@
 "remove.label" = "移除 %@";
 "retry" = "重试";
 "separator" = " · ";
+"idleBar.title" = "悬浮栏";
+"idleBar.when" = "空闲时";
+"idleBar.icon" = "小图标";
+"idleBar.hidden" = "隐藏";
+"idleBar.open" = "完整显示";
+"idleBar.icon.detail" = "说话或输入时，悬浮栏会展开。";
+"idleBar.hidden.detail" = "说话或输入时，悬浮栏会出现。";
+"idleBar.open.detail" = "Skyfall 正在聆听或可在所有 App 中操作时保持展开。";
 "shortcuts.cancel" = "取消请求";
 "shortcuts.cancel.keys" = "600 毫秒内连按两次 Esc";
 "shortcuts.detail" = "在所有 App 中生效。Skyfall 运行时，其他 App 无法使用此快捷键。";
@@ -126,7 +134,7 @@
 "voice.engine" = "语音识别引擎";
 "voice.input" = "语音输入";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
-"voice.parakeet.detail" = "推荐 · 最适合常用指令，需下载模型";
+"voice.parakeet.detail" = "最适合英语指令，听不懂中文，需下载模型";
 "voice.replies" = "回复";
 "voice.speak" = "朗读回复";
 "voice.speak.detail" = "Skyfall 会读出回答。";
@@ -199,7 +207,7 @@
 "voice.disconnected.detail" = "麦克风未连接。重新连接前，Skyfall 会使用系统默认麦克风。";
 "voice.language" = "识别语言";
 "voice.language.apple" = "仅适用于 Apple SpeechAnalyzer。";
-"voice.language.detail" = "首次使用时，macOS 会下载相应的语言。Skyfall 的即时指令和高风险按钮检测仅支持英语。";
+"voice.language.detail" = "首次使用时，macOS 会下载相应的语言。Skyfall 的高风险按钮检测支持英语、韩语和中文；即时指令支持英语和少量韩语。";
 "voice.level" = "输入电平";
 "voice.off" = "未在聆听";
 "voice.ignoreMac" = "忽略这台 Mac 发出的声音";

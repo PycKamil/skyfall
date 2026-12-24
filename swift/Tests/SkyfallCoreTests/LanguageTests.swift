@@ -38,6 +38,14 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         }
     }
 
+    @Test("A call to stop is known in every language but English, whose phrases are in the rules")
+    func stops() {
+        for language in Language.all where language.code != "en" {
+            #expect(!language.answers.stop.isEmpty, "\(language.code)")
+            for word in language.answers.stop { #expect(Language.isStop(word), "\(word)") }
+        }
+    }
+
     @Test func codesAreUnique() {
         #expect(Set(Language.all.map(\.code)).count == Language.all.count)
     }
