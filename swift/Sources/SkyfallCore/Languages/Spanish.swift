@@ -317,9 +317,11 @@ extension Language {
             ],
             // "Escribe en la barra" names a field, and "escribe un correo a
             // Ana" asks for a mail, not for those words: the model reads both.
+            // So does "escribe algo gracioso": it is "write" as well as "type".
             // "Inicia sesión" opens no app, and "cierra todo" quits none.
             unchanged: each(["escribe", "escribir", "teclea", "teclear"], [
                 "en", "dentro de", "un", "una", "el", "la", "los", "las", "a", "al", "le", "sobre",
+                "algo", "unos", "unas", "que", "mi", "mis", "tu", "tus", "su", "sus", "otro", "otra", "otros", "otras",
             ]) + each(["inicia", "iniciar"] + close, ["sesión", "sesion", "la sesión", "la sesion"])
                 + each(close, ["todo", "todos", "todas"]),
             fields: [

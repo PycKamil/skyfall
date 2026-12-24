@@ -91,6 +91,7 @@ import Testing
         // A field is no text, and neither is something to write: the model is asked.
         for said in [
             "escribe en la barra de direcciones", "escribe un correo a Ana", "escribe la respuesta",
+            "escribe algo gracioso", "escribe unas líneas para Ana", "escribe que llego tarde", "escribe otro párrafo",
             "escribe hola en el campo de notas", "busca en el cuadro de búsqueda",
         ] {
             #expect(parseRequest(said) == nil, "\(said)")
