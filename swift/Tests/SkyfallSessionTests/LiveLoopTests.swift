@@ -308,6 +308,14 @@ import Testing
         #expect(!harness.postedAnything())
     }
 
+    @Test("A where-question that finds nothing is not turned into a click")
+    func whereStaysAQuestion() async throws {
+        // The planner would pick Share; the request only asked where it is.
+        let (harness, _) = try harness(first: "Share", picks: ["Share"])
+        _ = try await run(harness, "where is the sharing")
+        #expect(!harness.postedAnything())
+    }
+
     @Test("A target that appears a moment later is still used")
     func lateTargetIsAwaited() async throws {
         let (harness, _) = try harness()

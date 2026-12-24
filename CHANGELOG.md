@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fix:** "Show me the Plugins button" points at the control called "Plugins" instead of
+  clicking it, and "Where is…" that finds nothing asks instead of clicking something.
 - **The bar keeps out of the way:** it folds to its small icon while nothing goes on,
   also with the microphone on or all apps allowed, and opens when you speak or type.
   Settings › General hides the icon too, or keeps the whole bar open as before.

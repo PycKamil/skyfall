@@ -518,6 +518,30 @@ func heardApp(_ name: String, elements: [Element]) -> AppRef? {
     return elements.contains { $0.enabled && AppIndex.joined($0.label) == heard } ? nil : app
 }
 
+/// Words that say what kind of control is meant, not what it is called:
+/// "the Plugins button" is the control labelled "Plugins".
+private let controlKindWords: Set<String> = ["button", "tab", "link", "icon", "checkbox", "switch", "field", "item"]
+
+/// The target without the kind word it ends in; nil when it ends in none,
+/// or is nothing but one ("the button").
+func withoutControlKind(_ target: String) -> String? {
+    let words = target.split(separator: " ")
+    guard words.count > 1, let last = words.last, controlKindWords.contains(last.lowercased()) else { return nil }
+    return words.dropLast().joined(separator: " ")
+}
+
+/// Whether the request only asks to be shown where something is ("where is
+/// Recents", "point at Save", "highlight the total"). Its answer is a mark or
+/// a question, never an action. "How do I…" is left out: it names a goal.
+public func asksOnlyWhere(_ text: String) -> Bool {
+    guard case .single(let command)? = parseRequest(text) else { return false }
+    switch command {
+    case .point(let target): return !target.hasPrefix("how do ")
+    case .highlight: return true
+    default: return false
+    }
+}
+
 /// Point or underline a target without clicking. A unique AX match wins;
 /// otherwise the cascade asks.
 func guidancePlan(target: String, elements: [Element], highlight: Bool) -> InstantPlan? {
@@ -538,13 +562,18 @@ func guidancePlan(target: String, elements: [Element], highlight: Bool) -> Insta
             continues: false, note: "highlight"
         )
     }
-    let phrase = normalizePhrase(target)
-    let matches = ruleMatches(elements, phrase: phrase.isEmpty ? target : phrase)
-    let fuzzy = matches.isEmpty
-        ? elements.enumerated().filter { _, element in
-            element.enabled && element.label.lowercased().contains(target.lowercased())
-        }.map(\.offset)
-        : matches
+    func found(_ target: String) -> [Int] {
+        let phrase = normalizePhrase(target)
+        let matches = ruleMatches(elements, phrase: phrase.isEmpty ? target : phrase)
+        return matches.isEmpty
+            ? elements.enumerated().filter { _, element in
+                element.enabled && element.label.lowercased().contains(target.lowercased())
+            }.map(\.offset)
+            : matches
+    }
+    var fuzzy = found(target)
+    // "Where is the Plugins button": no label carries the word "button".
+    if fuzzy.isEmpty, let name = withoutControlKind(target) { fuzzy = found(name) }
     guard fuzzy.count == 1 else {
         if fuzzy.isEmpty {
             return InstantPlan(
@@ -740,17 +769,24 @@ public func creationMatch(_ elements: [Element], task: String) -> Int? {
 /// display request or no single element matches.
 public func displayElementMatch(_ elements: [Element], task: String) -> Int? {
     guard let target = displayTarget(task) else { return nil }
-    let phrase = plainText(target)
-    guard !phrase.isEmpty else { return nil }
-    let exact = elements.enumerated().filter { _, element in
-        element.enabled && plainText(element.label) == phrase
-    }.map { $0.offset }
-    if exact.count == 1 { return exact[0] }
-    guard exact.isEmpty else { return nil }
-    let head = elements.enumerated().filter { _, element in
-        element.enabled && labelHead(element.label) == phrase
-    }.map { $0.offset }
-    return head.count == 1 ? head[0] : nil
+    /// The one element with this name; `several` when more than one has it.
+    func match(_ name: String) -> (index: Int?, several: Bool) {
+        let phrase = plainText(name)
+        guard !phrase.isEmpty else { return (nil, false) }
+        let exact = elements.enumerated().filter { _, element in
+            element.enabled && plainText(element.label) == phrase
+        }.map { $0.offset }
+        if exact.count == 1 { return (exact[0], false) }
+        guard exact.isEmpty else { return (nil, true) }
+        let head = elements.enumerated().filter { _, element in
+            element.enabled && labelHead(element.label) == phrase
+        }.map { $0.offset }
+        return (head.count == 1 ? head[0] : nil, head.count > 1)
+    }
+    let named = match(target)
+    if named.index != nil || named.several { return named.index }
+    // "Show me the Plugins button": the label is "Plugins".
+    return withoutControlKind(target).flatMap { match($0).index }
 }
 
 // ---------------------------------------------------------------------------
