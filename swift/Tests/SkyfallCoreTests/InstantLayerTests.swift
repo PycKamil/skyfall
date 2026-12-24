@@ -222,10 +222,49 @@ struct GrammarTests {
     func whereRequests() {
         #expect(asksOnlyWhere("where is Recents"))
         #expect(asksOnlyWhere("point at Save"))
-        #expect(asksOnlyWhere("highlight the invoice total"))
         #expect(!asksOnlyWhere("how do I make a note"))
         #expect(!asksOnlyWhere("click Recents"))
         #expect(!asksOnlyWhere("make me a note"))
+    }
+
+    @Test("A where-request that goes on to an action is not only a where-request")
+    func whereWithAFurtherAction() {
+        #expect(!asksOnlyWhere("where is Share and click it"))
+        #expect(!asksOnlyWhere("point at Save and click it"))
+        #expect(!asksOnlyWhere("where is the sidebar, then close it"))
+        // A name with "and" in it is one thing to find.
+        #expect(asksOnlyWhere("where is Find and Replace"))
+        #expect(asksOnlyWhere("where is Privacy and Security"))
+    }
+
+    @Test("Highlight and underline requests may format, so they are not where-requests")
+    func formattingIsNotAWhereRequest() {
+        #expect(!asksOnlyWhere("highlight the invoice total"))
+        #expect(!asksOnlyWhere("underline the selected text"))
+        #expect(!asksOnlyWhere("highlight the first row in yellow"))
+        #expect(!asksOnlyWhere("highlight the title and make it bold"))
+    }
+
+    @Test("Without its kind word a name must match a label exactly")
+    func kindWordRetryIsExact() {
+        func control(_ label: String) -> Element {
+            Element(id: "?", role: "AXButton", label: label, x: 100, y: 100, width: 80, height: 20, enabled: true)
+        }
+        func note(_ target: String, _ labels: [String]) -> String? {
+            guidancePlan(target: target, elements: labels.map(control), highlight: false)?.note
+        }
+        // "x" is inside "Next" and "save" inside "Autosave": neither is the control asked for.
+        #expect(note("x button", ["Next"]) == "point miss")
+        #expect(note("save icon", ["Autosave"]) == "point miss")
+        #expect(note("save icon", ["Save", "Autosave"]) == "point")
+        // "The next tab" is a position, not a control called "Next".
+        for position in ["next", "previous", "last", "new"] {
+            #expect(displayElementMatch([control(position.capitalized)], task: "show me the \(position) tab") == nil)
+        }
+        #expect(displayElementMatch([control("Next")], task: "show me the Next button") == nil)
+        // The kind word still comes off an ordinary name.
+        #expect(displayElementMatch([control("Downloads")], task: "show me the Downloads tab") == 0)
+        #expect(note("the downloads icon", ["Downloads"]) == "point")
     }
 
     @Test func spokenSitesBecomeURLs() {

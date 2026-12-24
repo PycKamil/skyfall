@@ -522,24 +522,52 @@ func heardApp(_ name: String, elements: [Element]) -> AppRef? {
 /// "the Plugins button" is the control labelled "Plugins".
 private let controlKindWords: Set<String> = ["button", "tab", "link", "icon", "checkbox", "switch", "field", "item"]
 
+/// Words that say which one of a kind is meant, not what it is called: "the
+/// next tab" is the tab after this one, not a control labelled "Next".
+private let controlPositionWords: Set<String> = ["next", "previous", "last", "new"]
+
 /// The target without the kind word it ends in; nil when it ends in none,
-/// or is nothing but one ("the button").
+/// is nothing but one ("the button"), or only a position is left ("the next
+/// tab").
 func withoutControlKind(_ target: String) -> String? {
     let words = target.split(separator: " ")
     guard words.count > 1, let last = words.last, controlKindWords.contains(last.lowercased()) else { return nil }
-    return words.dropLast().joined(separator: " ")
+    let name = words.dropLast()
+    let named = name.first.map { ["the", "a", "an"].contains($0.lowercased()) } == true ? name.dropFirst() : name
+    guard let only = named.first else { return nil }
+    if named.count == 1, controlPositionWords.contains(only.lowercased()) { return nil }
+    return name.joined(separator: " ")
 }
 
 /// Whether the request only asks to be shown where something is ("where is
-/// Recents", "point at Save", "highlight the total"). Its answer is a mark or
-/// a question, never an action. "How do I…" is left out: it names a goal.
+/// Recents", "point at Save"). Its answer is a mark or a question, never an
+/// action. Left out: "how do I…", which names a goal; "where is Share and
+/// click it", which goes on to an action; and "highlight…" / "underline…",
+/// which may ask for formatting ("underline the selected text").
 public func asksOnlyWhere(_ text: String) -> Bool {
-    guard case .single(let command)? = parseRequest(text) else { return false }
-    switch command {
-    case .point(let target): return !target.hasPrefix("how do ")
-    case .highlight: return true
-    default: return false
+    guard case .single(.point(let target))? = parseRequest(text) else { return false }
+    return !target.hasPrefix("how do ") && !goesOnToAnAction(target)
+}
+
+/// Whether a point target carries a second request: "share and click it",
+/// "the sidebar, then close it". The grammar reads the whole of it as the
+/// thing to find, so what follows a joining word is looked at on its own: a
+/// command, or a click-style verb with an object (clicks are resolved by the
+/// cascade, not the grammar). "Find and Replace" is a name: "replace" alone
+/// is neither.
+private func goesOnToAnAction(_ target: String) -> Bool {
+    for separator in [" and then ", ", then ", " then ", " and ", ". "] {
+        var rest = Substring(target)
+        while let range = rest.range(of: separator) {
+            rest = rest[range.upperBound...]
+            if LEADING_VERBS.contains(where: { rest.hasPrefix($0 + " ") }) { return true }
+            switch parseRequest(String(rest)) {
+            case nil, .single(.point)?: continue
+            default: return true
+            }
+        }
     }
+    return false
 }
 
 /// Point or underline a target without clicking. A unique AX match wins;
@@ -562,18 +590,19 @@ func guidancePlan(target: String, elements: [Element], highlight: Bool) -> Insta
             continues: false, note: "highlight"
         )
     }
-    func found(_ target: String) -> [Int] {
+    func named(_ target: String) -> [Int] {
         let phrase = normalizePhrase(target)
-        let matches = ruleMatches(elements, phrase: phrase.isEmpty ? target : phrase)
-        return matches.isEmpty
-            ? elements.enumerated().filter { _, element in
-                element.enabled && element.label.lowercased().contains(target.lowercased())
-            }.map(\.offset)
-            : matches
+        return ruleMatches(elements, phrase: phrase.isEmpty ? target : phrase)
     }
-    var fuzzy = found(target)
-    // "Where is the Plugins button": no label carries the word "button".
-    if fuzzy.isEmpty, let name = withoutControlKind(target) { fuzzy = found(name) }
+    var fuzzy = named(target)
+    if fuzzy.isEmpty {
+        fuzzy = elements.enumerated().filter { _, element in
+            element.enabled && element.label.lowercased().contains(target.lowercased())
+        }.map(\.offset)
+    }
+    // "Where is the Plugins button": no label carries the word "button". The
+    // name alone must be a label: "save" inside "Autosave" is another control.
+    if fuzzy.isEmpty, let name = withoutControlKind(target) { fuzzy = named(name) }
     guard fuzzy.count == 1 else {
         if fuzzy.isEmpty {
             return InstantPlan(

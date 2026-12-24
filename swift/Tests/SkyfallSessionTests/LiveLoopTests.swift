@@ -328,6 +328,13 @@ import Testing
         #expect(!harness.postedAnything())
     }
 
+    @Test("A where-question that goes on to an action still reaches the planner")
+    func whereWithAnActionStillActs() async throws {
+        let (harness, _) = try harness(first: "Share", picks: ["Share"])
+        _ = try await run(harness, "where is the sharing and click it")
+        #expect(harness.postedAnything())
+    }
+
     @Test("A target that appears a moment later is still used")
     func lateTargetIsAwaited() async throws {
         let (harness, _) = try harness()
