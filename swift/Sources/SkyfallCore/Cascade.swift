@@ -1320,7 +1320,7 @@ func treeTextAnswer(
             "answer route: the tree carries \(totalChars) chars of labels, below the \(TREE_ANSWER_MIN_CHARS) needed to answer from text"
         )
     }
-    let prompt = treeAnswerPrompt(elements, question: question)
+    let prompt = treeAnswerPrompt(elements, question: listQuestion(question))
     let started = DispatchTime.now()
     let first = FirstTextClock()
     let text = try model.generate(prompt, maxTokens: TREE_ANSWER_MAX_OUTPUT_TOKENS) { text in
@@ -1644,6 +1644,15 @@ private func decideStages(
         } ?? "router: \(route?.rawValue ?? "?") p = \(rustDoubleString(routeDecision.p))"
 
         guard let route, routeDecision.p >= args.routeThreshold else {
+            // A question is answered, never clicked: "What emails do I have?"
+            // must not open the inbox it asks about.
+            if asksToBeTold(args.task) {
+                return try routeTurn(
+                    .answer, activeModel, args: args, elements: elements,
+                    modelElements: modelElements, phrase: phrase, summary: summary,
+                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
+                )
+            }
             // The router is unsure between routes: run both fallbacks - the
             // keymap description scoring and the strict element decision -
             // and take the one that clears the threshold. When both pass, a
@@ -1675,13 +1684,6 @@ private func decideStages(
                 fallback.note = note
                 fallback.route = route?.rawValue
                 return finish(fallback, totalStarted: totalStarted, frontApp: frontApp)
-            }
-            if asksForWords(args.task) {
-                return try routeTurn(
-                    .answer, activeModel, args: args, elements: elements,
-                    modelElements: modelElements, phrase: phrase, summary: summary,
-                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
-                )
             }
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
@@ -1980,6 +1982,15 @@ func routeTurn(
                 result.route = route.rawValue
                 result.actions = [.open(app: app)]
                 return finish(result, totalStarted: totalStarted, frontApp: frontApp)
+            }
+            // "What notes do I have?" names no app to open: the router took
+            // the notes for the app. Tell what the screen shows.
+            if asksToBeTold(args.task) {
+                return try routeTurn(
+                    .answer, model, args: args, elements: elements,
+                    modelElements: modelElements, phrase: phrase, summary: summary,
+                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
+                )
             }
             return ask("Which app did you mean?")
         }
