@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-24
 
 - **Agents ask for each step in a code editor:** Xcode, VS Code, Cursor, Zed, the JetBrains
   apps and others can run commands, so each click, key and text of a coding agent there
@@ -19,6 +19,13 @@
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **Spanish:** "abre Safari", "baja", "nueva pestaña", "copia" or "busca gatos en YouTube"
+  work at once. Deleting, sending, paying and the like ask for Confirm in Spanish apps too,
+  "sí" or "no" answers a question, "para" or "detente" stops a running request, and apps
+  are known by their Spanish names. The interface and spoken replies stay in English.
+- **Voices for spoken replies:** a reply in Chinese or English gets a matching voice of
+  this Mac by itself. Kokoro, a more natural voice for both, is an optional download in
+  Settings › Models; pick it under Voice › Replies.
 - **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
   Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
   common words in German, French, Italian, Portuguese and Dutch.
@@ -46,6 +53,10 @@
 - **Fix:** with several displays, the pointer and the ring around a click are in the right
   place on each of them. They were off on every display but the main one, and the bar could
   come up on a display without the app.
+- **Fix:** with a display that reaches below the main one, Skyfall could look at the wrong
+  display when the app in front had no window.
+- **Fix:** a tooltip is no longer taken for the window in front, and a question Skyfall is
+  unsure about is answered instead of asked back.
 - **Fix:** "Close this Activity Monitor window" now closes the window only when that app
   is in front; requests about another app or several actions are left to the planner.
 - **Fix:** Terminal is recognized in every language of macOS. Under names such as
