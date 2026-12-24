@@ -11,7 +11,7 @@ import SwiftUI
 enum SettingsTab: String, CaseIterable {
     case general, actions, pointing, cursor, voice, agents, privacy, models, about
 
-    static let width: CGFloat = 540
+    static let width: CGFloat = 560
 
     var snapshotID: String { rawValue }
 

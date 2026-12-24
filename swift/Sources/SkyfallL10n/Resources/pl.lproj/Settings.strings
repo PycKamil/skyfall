@@ -227,7 +227,7 @@
 "voice.disconnected.detail" = "Nie połączono. Do czasu powrotu urządzenia Skyfall używa domyślnego mikrofonu systemu.";
 "voice.language" = "Język";
 "voice.language.apple" = "Tylko dla Apple SpeechAnalyzer.";
-"voice.language.detail" = "Za pierwszym razem macOS pobiera język. Wykrywanie ryzykownych przycisków w Skyfall zna angielski, koreański, chiński, hiszpański i polski, a natychmiastowe polecenia – angielski, hiszpański, polski i trochę koreański.";
+"voice.language.detail" = "Za pierwszym razem macOS pobiera język. Wykrywanie ryzykownych przycisków w Skyfall zna angielski, koreański, chiński, hiszpański, polski i niemiecki, a natychmiastowe polecenia – angielski, hiszpański, polski, niemiecki i trochę koreański.";
 "voice.level" = "Poziom wejściowy";
 "voice.off" = "Nie słucha";
 "voice.ignoreMac" = "Ignoruj dźwięk z tego Maca";

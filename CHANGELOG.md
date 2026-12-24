@@ -11,6 +11,12 @@
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **German:** Settings › General › Interface Language has German. Deleting, sending,
+  paying and the like ask for Confirm in German apps too, "ja" or "nein" answers a
+  question, "stopp" stops a running request, and apps are known by their German names.
+  "Öffne Safari", "mach einen neuen Tab auf", "kannst du nach unten scrollen", "zurück"
+  or "suche auf YouTube nach Katzen" work at once, as they do in English. Spoken replies
+  stay in English. The Settings window is a little wider, so that every tab fits.
 - **Fix:** "What reminders do I have?" could get "I do not have access to your personal
   reminders" with the reminders on the screen. Questions about your own things are now
   answered from what the screen shows.

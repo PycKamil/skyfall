@@ -22,7 +22,8 @@ struct CommandWords: Sendable {
     /// Each ends in a space.
     private(set) var starts: [(said: String, english: String)] = []
     /// What a request starts and ends with, around something else: "busca …
-    /// en esta página" is "find … on this page".
+    /// en esta página" is "find … on this page". The English may have no end:
+    /// "mach … auf" is "open …".
     private(set) var around: [(start: String, end: String, english: (start: String, end: String))] = []
     /// What starts like a command and is none: "escribe en la barra" names a
     /// field, it is not text to type.
@@ -75,7 +76,7 @@ struct CommandWords: Sendable {
         repeated += Dictionary(grouping: startPairs) { $0.said }.filter { $0.value.count > 1 }.keys
         var aroundPairs: [(start: String, end: String, english: (start: String, end: String))] = []
         for entry in around {
-            let english = (start: entry.english.start + " ", end: " " + entry.english.end)
+            let english = (start: entry.english.start + " ", end: entry.english.end.isEmpty ? "" : " " + entry.english.end)
             for start in entry.starts {
                 for end in entry.ends { aroundPairs.append((start: start + " ", end: " " + end, english: english)) }
             }
@@ -113,7 +114,11 @@ struct CommandWords: Sendable {
         for pair in around where plain.hasPrefix(pair.start) && plain.hasSuffix(pair.end) {
             let middle = text.dropFirst(pair.start.count).prefix(max(0, plain.count - pair.start.count - pair.end.count))
             guard !middle.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            guard !asksForMore(String(middle), afterName: false) else { return nil }
+            // One verb in two pieces: the rest is what follows it, as in `starts`.
+            let isStart = pair.english.end.isEmpty
+            guard !asksForMore(String(middle), afterName: isStart && Self.aboutNames.contains(pair.english.start)),
+                !isStart || fields.isDisjoint(with: words(String(middle)))
+            else { return nil }
             return pair.english.start + String(middle) + pair.english.end
         }
         guard let start = starts.first(where: { lowered.hasPrefix($0.said) }) else { return nil }

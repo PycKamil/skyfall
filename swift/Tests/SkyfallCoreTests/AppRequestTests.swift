@@ -244,3 +244,36 @@ import Testing
         #expect(opened.name == app)
     }
 }
+
+/// The names apps have in German.
+@Suite struct GermanAppNameTests {
+    private let index = AppIndex(scanDirs: [], running: [
+        "Weather", "System Settings", "Music", "Mail", "Safari", "Photos", "Calculator", "Dictionary",
+    ].map { AppRef(bundleId: "com.fake.\($0)", name: $0, url: nil) })
+
+    @Test("What people call an app, also typed without an umlaut", arguments: [
+        ("post", "Mail"), ("e-mails", "Mail"), ("einstellungen", "System Settings"), ("musik", "Music"), ("wetter", "Weather"),
+        ("fotos", "Photos"), ("taschenrechner", "Calculator"), ("woerterbuch", "Dictionary"), ("musik-app", "Music"), ("safari-browser", "Safari"),
+    ])
+    func names(said: String, app: String) {
+        #expect(index.resolveSaid(said).singleApp?.name == app)
+    }
+
+    @Test("macOS names its apps in German", arguments: [
+        ("open notizen", "Notes"), ("open rechner", "Calculator"), ("open systemeinstellungen", "System Settings"),
+        ("open erinnerungen", "Reminders"), ("öffne Safari", "Safari"), ("Öffne die Notizen.", "Notes"),
+        ("öffne den Rechner", "Calculator"), ("geh zu den Systemeinstellungen", "System Settings"), ("kannst du die Erinnerungen öffnen?", "Reminders"),
+    ])
+    func macApps(task: String, app: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let steps = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps ?? []
+        guard case .open(let opened)? = steps.first, steps.count == 1 else {
+            Issue.record("\(task): \(steps)")
+            return
+        }
+        #expect(opened.name == app)
+    }
+}
