@@ -43,6 +43,18 @@ final class RecordingPoster: InputPosting, @unchecked Sendable {
         hook?()
     }
     func mouseDown(at point: CGPoint) { add("mouseDown \(Int(point.x)),\(Int(point.y))") }
+    func mouseDrag(to point: CGPoint) {
+        add("drag \(Int(point.x)),\(Int(point.y))")
+        let hook = onDrag
+        onDrag = nil
+        hook?()
+    }
+    /// Runs once, in the middle of a line.
+    var onDrag: (@Sendable () -> Void)? {
+        get { lock.withLock { dragHook } }
+        set { lock.withLock { dragHook = newValue } }
+    }
+    private var dragHook: (@Sendable () -> Void)?
     func mouseUp(at point: CGPoint) { add("mouseUp \(Int(point.x)),\(Int(point.y))") }
     func scroll(direction: Direction, amount: Int, at point: CGPoint?) {
         add("scroll \(direction.rawValue) \(amount)")
@@ -89,6 +101,22 @@ final class ScriptedLiveProbe: LiveScreenProbe, @unchecked Sendable {
         count += 1
         lastMs = LiveClock.nowMs()
         lock.unlock()
+    }
+
+    /// A browser that fetches a page for this long after the first look at it;
+    /// nil when the app is no browser.
+    var fetchMs: Double?
+    private var fetchStartedMs: Double?
+
+    func watchPage(pid: pid_t) -> Bool { fetchMs != nil }
+
+    func isFetchingPage(pid: pid_t) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let fetchMs else { return false }
+        let now = LiveClock.nowMs()
+        if fetchStartedMs == nil { fetchStartedMs = now }
+        return now - (fetchStartedMs ?? now) < fetchMs
     }
 
     func freshTree(frontPid: pid_t, excludePid: Int32?) throws -> [Element] {
@@ -203,6 +231,13 @@ final class LiveHarness: @unchecked Sendable {
     func postedAnything() -> Bool { !poster.events.isEmpty }
 }
 
+private final class OpenedAddresses: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String] = []
+    var all: [String] { lock.withLock { stored } }
+    func add(_ address: String) { lock.withLock { stored.append(address) } }
+}
+
 @Suite struct LiveControlTests {
     private var repoRoot: URL { SkyfallCore.repoRoot() }
 
@@ -263,6 +298,85 @@ final class LiveHarness: @unchecked Sendable {
         #expect(harness.collector.all.lastProposedAction()?.label == "Search")
     }
 
+    private func speechEvents(_ events: [SessionEvent]) -> [String] {
+        events.compactMap { event in
+            switch event {
+            case .requestStarted: "start"
+            case .replyStopRequested: "stop"
+            case .proposedAction(let proposal): proposal.kind.rawValue
+            case .responseDone(let status): status.rawValue
+            default: nil
+            }
+        }
+    }
+
+    private func checkExplanation(_ harness: LiveHarness, kind: ActionKind) {
+        let events = speechEvents(harness.collector.all)
+        #expect(!events.contains("stop"))
+        #expect(Array(events.suffix(2)) == [kind.rawValue, "cancelled"])
+        #expect(harness.session.snapshot.response == .cancelled)
+    }
+
+    @Test("Voice stop interrupts even after the request ended", arguments: ["Stop.", "停止。", "멈춰"])
+    func voiceStopWithoutRequest(_ text: String) async throws {
+        let harness = try makeFixtureHarness()
+        harness.driver.replyStarted("A long answer")
+        harness.driver.processDecodedFinal(text, decodeMs: 1, started: LiveClock.nowMs())
+        try await harness.collector.waitUntil { events in
+            events.contains { if case .replyStopRequested = $0 { true } else { false } }
+        }
+        #expect(speechEvents(harness.collector.all) == ["stop"])
+        #expect(harness.session.snapshot.request == nil)
+    }
+
+    @Test func idleStopsLeaveTheCardAlone() async throws {
+        let harness = try makeFixtureHarness()
+        harness.session.send(.statusText("Keep this message"))
+        harness.session.globalStop()
+        harness.session.globalStop()
+        harness.session.cancelCurrentRequest()
+        harness.session.setActingPolicy(.showOnly)
+        try await harness.collector.waitUntil { events in
+            events.contains { if case .actingPolicy(.showOnly) = $0 { true } else { false } }
+        }
+        #expect(speechEvents(harness.collector.all) == ["stop", "stop", "stop", "stop"])
+        #expect(harness.session.snapshot.statusText == "Keep this message")
+        #expect(harness.session.snapshot.response == nil)
+    }
+
+    @Test func voiceStopDuringConfirmation() async throws {
+        let harness = try makeFixtureHarness()
+        harness.enableLive()
+        harness.driver.submitRequest("Click Move to Trash")
+        try await harness.collector.waitUntil { events in
+            events.contains { if case .confirmRequest = $0 { true } else { false } }
+        }
+        harness.driver.processDecodedFinal("Stop.", decodeMs: 1, started: LiveClock.nowMs())
+        try await harness.collector.waitUntil { $0.lastResponse() == .cancelled }
+        #expect(Array(speechEvents(harness.collector.all).suffix(2)) == ["stop", "cancelled"])
+        #expect(!harness.postedAnything())
+    }
+
+    @Test func delayedOldDecisionCannotInterruptReplacement() async throws {
+        let model = FakeModel()
+        let gate = DispatchSemaphore(value: 0)
+        model.gate = gate
+        defer { gate.signal() }
+        let (url, elements) = try safariTree()
+        let harness = LiveHarness(tree: url, elements: elements, appName: "Safari", model: model)
+        harness.enableLive()
+        harness.driver.submitRequest("Open the weather forecast")
+        try await harness.collector.waitUntil { events in
+            events.allSteps().contains { $0.contains { $0.status == .current && $0.detail == "model" } }
+        }
+        harness.session.globalStop()
+        harness.driver.submitRequest("scroll down", previewOnly: true)
+        gate.signal()
+        try await harness.collector.waitUntil { $0.lastResponse() == .completed }
+        #expect(speechEvents(harness.collector.all) == ["start", "stop", "cancelled", "start", "scroll", "completed"])
+        #expect(!harness.postedAnything())
+    }
+
     // MARK: Takeover and stop
 
     @Test("Untagged physical input pauses a plan and releases every held input")
@@ -317,6 +431,7 @@ final class LiveHarness: @unchecked Sendable {
         harness.poster.onMove = { harness.session.globalStop() }
         harness.driver.submitRequest("Search")
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        #expect(Array(speechEvents(harness.collector.all).suffix(2)) == ["stop", "cancelled"])
         try await Task.sleep(nanoseconds: 200_000_000)
         #expect(harness.collector.all.lastResponse() == .cancelled)
         #expect(clicks(harness) == 0)
@@ -428,6 +543,7 @@ final class LiveHarness: @unchecked Sendable {
         harness.session.globalStop()
         gate.signal()
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        #expect(Array(speechEvents(harness.collector.all).suffix(2)) == ["stop", "cancelled"])
         #expect(harness.collector.all.lastResponse() == .cancelled)
         #expect(!harness.postedAnything())
         #expect(harness.driver.liveInputController().heldInputs.isEmpty)
@@ -799,6 +915,7 @@ final class LiveHarness: @unchecked Sendable {
         #expect(harness.driver.timeline != nil)
         harness.session.setActingPolicy(.showOnly)
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        #expect(Array(speechEvents(harness.collector.all).suffix(2)) == ["stop", "cancelled"])
         #expect(harness.driver.timeline == nil)
     }
 
@@ -815,6 +932,8 @@ final class LiveHarness: @unchecked Sendable {
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
         #expect(harness.collector.all.lastResponse() == .completed)
         #expect(harness.postedAnything())
+        // The history says who let it through.
+        #expect(harness.log.entries().map(\.confirmed) == [.click])
     }
 
     @Test("Nothing is clicked while macOS asks for a password or a permission")
@@ -943,6 +1062,7 @@ final class LiveHarness: @unchecked Sendable {
             $0.contains { if case .confirmRequest = $0 { true } else { false } }
         }
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        #expect(Array(speechEvents(harness.collector.all).suffix(2)) == ["stop", "cancelled"])
         #expect(harness.collector.all.lastResponse() == .cancelled)
         #expect(!harness.postedAnything())
     }
@@ -977,6 +1097,7 @@ final class LiveHarness: @unchecked Sendable {
         harness.probe.setElements(moved)
         harness.driver.submitRequest("Search")
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        checkExplanation(harness, kind: .ask)
         #expect(harness.collector.all.lastResponse() == .cancelled)
         #expect(!harness.postedAnything())
         #expect(harness.collector.all.lastProposedAction()?.question?.contains("moved") == true)
@@ -1035,6 +1156,7 @@ final class LiveHarness: @unchecked Sendable {
         }
         harness.driver.submitRequest("open calculator and add 2 and 2")
         try await harness.collector.waitUntil(timeout: 20) { $0.lastResponse() != nil }
+        checkExplanation(harness, kind: .ask)
         #expect(harness.collector.all.lastResponse() == .cancelled)
         #expect(
             harness.session.snapshot.statusText?.contains("20 actions") == true
@@ -1128,6 +1250,7 @@ final class LiveHarness: @unchecked Sendable {
         let rows = harness.log.entries()
         #expect(rows.contains { $0.request == "Search" && $0.app == "Skyfall Fixture" && $0.result == "done" })
         #expect(rows.contains { $0.target == "Search" })
+        #expect(rows.allSatisfy { $0.confirmed == nil })
     }
 
     @Test("Opening an app skips unnecessary screen verification")
@@ -1175,6 +1298,29 @@ final class LiveHarness: @unchecked Sendable {
         }
         #expect(performed.first == .open)
         #expect(performed.filter { $0 == .key }.count == keys.count)
+    }
+
+    @Test("Adding by voice clears an unfinished number first, and does not stop itself")
+    func addingClearsTheDisplay() async throws {
+        var text = try String(contentsOf: calculatorTree().0, encoding: .utf8)
+        for (symbol, name) in ["AC": "Clear", "+": "Add", "=": "Equals"] {
+            text = text.replacingOccurrences(of: "AXButton|\(symbol)|", with: "AXButton|\(name)|")
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("calculator-\(UUID().uuidString).txt")
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let harness = LiveHarness(tree: url, elements: try parseTreeFile(url), appName: "Calculator")
+        harness.enableLive()
+        harness.driver.submitRequest("Add seven and four.")
+        try await harness.collector.waitUntil(timeout: 20) { $0.lastResponse() != nil }
+        #expect(harness.collector.all.lastResponse() == .completed)
+        let performed = harness.collector.all.compactMap { event -> ActionKind? in
+            if case .performing(let action) = event { action.kind } else { nil }
+        }
+        #expect(performed == [.click, .key, .key, .key, .key])
+        let keys = harness.poster.events.filter { $0.hasPrefix("keyDown ") }
+        // Esc would stop the request.
+        #expect(keys == ["keyDown 7", "keyDown +", "keyDown 4", "keyDown ="])
     }
 
     @Test("A screen-dependent request keeps going after the first live step")
@@ -1299,6 +1445,7 @@ final class LiveHarness: @unchecked Sendable {
         }
         harness.driver.submitRequest("Copy the newest receipts into a folder")
         try await harness.collector.waitUntil(timeout: 15) { $0.lastResponse() != nil }
+        checkExplanation(harness, kind: .decline)
         #expect(harness.collector.all.lastResponse() == .cancelled)
         #expect(!harness.collector.all.contains { if case .statusText("Done") = $0 { return true }; return false })
         #expect(harness.poster.events.filter { $0.hasPrefix("mouseDown") }.count == 1)
@@ -1324,6 +1471,30 @@ final class LiveHarness: @unchecked Sendable {
         #expect(opened.current.name == "Safari,Mail")
     }
 
+    @Test("An address goes to the browser the request named", arguments: [
+        ("open example.com in safari", "com.apple.Safari"), ("open example.com", nil),
+    ])
+    func addressInNamedBrowser(request: String, bundleId: String?) async throws {
+        let (url, elements) = try finderTree()
+        let harness = LiveHarness(tree: url, elements: elements, appName: "Finder")
+        harness.enableLive()
+        harness.driver.liveAppOpener = { app in
+            harness.front.set(pid: 7001, name: app.name)
+            harness.probe.ack()
+            return LiveOpenedApp(ok: true, pid: 7001, message: "opened")
+        }
+        let opened = OpenedAddresses()
+        harness.driver.liveURLOpener = { address, browser in
+            opened.add("\(address.absoluteString) \(browser?.bundleId ?? "default")")
+            harness.probe.ack()
+            return true
+        }
+        harness.driver.submitRequest(request)
+        try await harness.collector.waitUntil(timeout: 20) { $0.lastResponse() != nil }
+        #expect(harness.collector.all.lastResponse() == .completed)
+        #expect(opened.all == ["https://example.com \(bundleId ?? "default")"])
+    }
+
     @Test("Hardware confirmation gate rejects tagged and non-HID events")
     func confirmationGate() {
         let hardware = TapEvent(type: .leftMouseDown)
@@ -1335,6 +1506,11 @@ final class LiveHarness: @unchecked Sendable {
         #expect(!LiveConfirmationGate.isHardwareConfirmEvent(tagged))
         let synthetic = TapEvent(type: .leftMouseDown, userData: 0, sourceStateID: 0)
         #expect(!LiveConfirmationGate.isHardwareConfirmEvent(synthetic))
+        // A program can claim the hardware state, but not hide that it sent it.
+        let forged = TapEvent(type: .leftMouseDown, senderPid: 4242)
+        #expect(!LiveConfirmationGate.isHardwareConfirmEvent(forged))
+        // It still counts as someone taking over.
+        #expect(forged.isPhysicalTakeoverInput)
         let escape = TapEvent(type: .keyDown, keyCode: 53)
         #expect(!LiveConfirmationGate.isHardwareConfirmEvent(escape))
     }

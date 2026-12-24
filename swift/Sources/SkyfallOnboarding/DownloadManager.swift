@@ -1,6 +1,8 @@
 import CryptoKit
 import Foundation
 import SkyfallCore
+import SkyfallL10n
+import SkyfallVoice
 import Synchronization
 
 // ---------------------------------------------------------------------------
@@ -27,13 +29,13 @@ public protocol VolumeSpaceProviding: Sendable {
 }
 
 /// Real free space: the volume's important-usage capacity, falling back to
-/// statfs when the resource value is unavailable.
+/// statfs when the resource value is unavailable or a sandbox reports zero.
 public struct FilesystemVolumeSpace: VolumeSpaceProviding {
     public init() {}
 
     public func freeBytes(at url: URL) throws -> Int64 {
         let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        if let free = values.volumeAvailableCapacityForImportantUsage { return free }
+        if let free = values.volumeAvailableCapacityForImportantUsage, free > 0 { return free }
         var stats = statfs()
         guard statfs(url.path, &stats) == 0 else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: nil)
@@ -152,6 +154,9 @@ public final class DownloadManager: @unchecked Sendable {
     /// holds files, or the single file exists at its expected size. Used to
     /// notice a recorded "verified" status whose files have since gone.
     public func isPresent(_ artifact: ModelArtifact, modelsRoot: URL) -> Bool {
+        if artifact.id == kokoroModelID {
+            return kokoroDirectory(modelsRoot: modelsRoot) != nil
+        }
         let url = installedURL(artifact, modelsRoot: modelsRoot)
         if artifact.archive != nil {
             let entries = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
@@ -189,7 +194,8 @@ public final class DownloadManager: @unchecked Sendable {
     public func fetch(
         _ artifact: ModelArtifact, modelsRoot: URL,
         token: String? = nil,
-        space: VolumeSpaceProviding = FilesystemVolumeSpace()
+        space: VolumeSpaceProviding = FilesystemVolumeSpace(),
+        l10n: L10n = .english
     ) async throws {
         cancelRequested.withLock { $0 = false }
 
@@ -222,7 +228,7 @@ public final class DownloadManager: @unchecked Sendable {
         // Everything arrived in an earlier run that stopped before the install.
         // Asking for the bytes after the last one is an error (416).
         if startOffset == artifact.bytes {
-            try verifyStaged(artifact, at: staging)
+            try verifyStaged(artifact, at: staging, l10n: l10n)
             return
         }
 
@@ -259,14 +265,14 @@ public final class DownloadManager: @unchecked Sendable {
         emitPhase(.downloading)
         let task = session.dataTask(with: request)
         delegate.attach(to: task)
-        activeTask.withLock { $0 = task }
 
-        // Install the continuation before resuming: a cached or very fast
-        // response can complete on the delegate queue immediately.
+        // Install the continuation before either pause() or a fast response
+        // can trigger completion on the delegate queue.
         try await withTaskCancellationHandler(
             operation: {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                     delegate.completion = continuation
+                    activeTask.withLock { $0 = task }
                     task.resume()
                 }
             },
@@ -281,10 +287,10 @@ public final class DownloadManager: @unchecked Sendable {
             throw CancellationError()
         }
 
-        try verifyStaged(artifact, at: staging)
+        try verifyStaged(artifact, at: staging, l10n: l10n)
     }
 
-    private func verifyStaged(_ artifact: ModelArtifact, at staging: URL) throws {
+    private func verifyStaged(_ artifact: ModelArtifact, at staging: URL, l10n: L10n = .english) throws {
         // Verify the whole file (the streamed digest plus the partial hash
         // would do the same; re-hashing from disk keeps one code path).
         emitPhase(.verifying)
@@ -294,7 +300,10 @@ public final class DownloadManager: @unchecked Sendable {
             try? FileManager.default.removeItem(at: staging)
             emitPhase(
                 .failed(
-                    "checksum mismatch (expected \(artifact.sha256.prefix(12))…, got \(actual.prefix(12))…)"
+                    l10n.format(
+                        "error.checksum.detail", table: .onboarding,
+                        String(artifact.sha256.prefix(12)), String(actual.prefix(12))
+                    )
                 )
             )
             throw ManagerError.checksumMismatch(expected: artifact.sha256, actual: actual)
@@ -409,7 +418,9 @@ public final class DownloadManager: @unchecked Sendable {
 // SHA-256 streaming, throttles progress, resumes from the partial's offset.
 // ---------------------------------------------------------------------------
 
-private final class DownloadTaskDelegate: NSObject, URLSessionDataDelegate {
+// One delegate per task. After publication only URLSession's ordered
+// callbacks for that task access the mutable counters and continuation.
+private final class DownloadTaskDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let artifactID: String
     private let handle: FileHandle
     private var received: Int64

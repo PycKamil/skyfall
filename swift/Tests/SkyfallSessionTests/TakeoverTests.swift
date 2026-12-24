@@ -99,7 +99,7 @@ import SkyfallCore
     @Test("A target under another app's window is not clicked")
     func coveredTarget() async throws {
         let harness = try makeHarness()
-        harness.driver.coveringAppProvider = { _ in "Music" }
+        harness.driver.coveringAppProvider = { _ in ("Music", 77) }
         harness.driver.submitRequest("Search")
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
         #expect(harness.collector.all.lastResponse() == .failed)
@@ -110,9 +110,9 @@ import SkyfallCore
     }
 
     /// Paused before its first step, and the user clicked `label` meanwhile.
-    private func pausedWithClick(on label: String) async throws -> LiveHarness {
+    private func pausedWithClick(on label: String, pid: Int32 = 4242) async throws -> LiveHarness {
         let harness = try makeHarness()
-        harness.driver.clickedControlProvider = { _ in label }
+        harness.driver.clickedControlProvider = { _ in (label, pid) }
         harness.driver.holdForTyping(true)
         harness.driver.submitRequest("Search")
         try await harness.collector.waitUntil {
@@ -130,6 +130,14 @@ import SkyfallCore
         harness.session.resumeLiveRequest()
         try await harness.collector.waitUntil { $0.lastResponse() == .completed }
         #expect(!harness.postedAnything())
+    }
+
+    @Test("A control of the same name in another app is not the step")
+    func sameNameElsewhere() async throws {
+        let harness = try await pausedWithClick(on: "Search", pid: 77)
+        harness.session.resumeLiveRequest()
+        try await harness.collector.waitUntil { $0.lastResponse() == .completed }
+        #expect(harness.postedAnything())
     }
 
     @Test("Another click does not stop the plan")

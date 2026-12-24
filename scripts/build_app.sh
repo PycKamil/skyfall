@@ -126,12 +126,34 @@ for bundle in "$root/swift/.build/release/"*.bundle; do
 	cp -R "$bundle" "$app/Contents/Resources/"
 done
 
+# Localized InfoPlist.strings (permission descriptions).
+for lproj in "$root/config/Localization/"*.lproj; do
+	[[ -d "$lproj" ]] || continue
+	cp -R "$lproj" "$app/Contents/Resources/"
+done
+
+# Discover shipped localizations from SkyfallL10n resources (English first).
+bundle_localizations=$'\t\t<string>en</string>\n'
+for lproj in "$root/swift/Sources/SkyfallL10n/Resources/"*.lproj; do
+	[[ -d "$lproj" ]] || continue
+	lang="$(basename "$lproj" .lproj)"
+	[[ "$lang" == "en" ]] && continue
+	bundle_localizations+=$'\t\t<string>'"$lang"$'</string>\n'
+done
+bundle_localizations="${bundle_localizations%$'\n'}"
+
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+$bundle_localizations
+	</array>
 	<key>CFBundleName</key>
 	<string>Skyfall</string>
 	<key>CFBundleDisplayName</key>

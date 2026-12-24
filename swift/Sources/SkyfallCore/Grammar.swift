@@ -132,7 +132,26 @@ public func parseRequest(_ text: String) -> InstantParse? {
         }
         if ok { return .compound(commands) }
     }
-    return nil
+    return parseVerbLast(trimmed)
+}
+
+/// Open and quit requests with the name before the verb, as in Korean.
+private func parseVerbLast(_ text: String) -> InstantParse? {
+    guard let request = Language.appRequest(in: text) else { return nil }
+    switch request.verb {
+    case .open: return .openList(names: [request.name])
+    case .quit: return .single(.quitApp(name: request.name))
+    case .turnOn, .turnOff:
+        let name = Language.withoutParticle(request.name) ?? request.name
+        let names = [request.name, name, Language.withoutKind(name)].compactMap { $0 }
+        if let app = names.lazy.compactMap({ AppIndex.shared.namedOrBegins($0) }).first {
+            let name = app.name.lowercased()
+            return request.verb == .turnOn ? .openList(names: [name]) : .single(.quitApp(name: name))
+        }
+        // Opening the wrong app does no harm, quitting it does.
+        guard request.verb == .turnOn, names.contains(where: { AppIndex.shared.soundsLike($0) != nil }) else { return nil }
+        return .openList(names: [request.name])
+    }
 }
 
 private func normalizeGrammarText(_ text: String) -> String {
@@ -154,7 +173,7 @@ private func splitCompound(_ text: String, lowered: String, separator: String) -
         parts.append((String(lowered[searchStart..<range.lowerBound]), headOriginal))
         let consumed = lowered.distance(from: lowered.startIndex, to: range.upperBound)
         searchStart = range.upperBound
-        textStart = text.index(textStart, offsetBy: consumed - headLen, limitedBy: text.endIndex) ?? text.endIndex
+        textStart = text.index(text.startIndex, offsetBy: consumed, limitedBy: text.endIndex) ?? text.endIndex
     }
     parts.append((String(lowered[searchStart...]), String(text[textStart...])))
     return parts
@@ -171,6 +190,17 @@ private func parseSingle(_ lowered: String, original: String) -> Command? {
 }
 
 private let pressPrefixes = ["press ", "hit ", "push "]
+
+/// The key a part of a request asks for: "press Return", "hit the enter key".
+/// nil for "press Save", which is about a button.
+func keyRequest(_ part: String) -> KeyCombo? {
+    let said = withoutPoliteEnding(part).lowercased()
+    guard let prefix = pressPrefixes.first(where: { said.hasPrefix($0) }) else { return nil }
+    var name = said.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+    if name.hasPrefix("the ") { name = String(name.dropFirst(4)) }
+    if name.hasSuffix(" key") { name = String(name.dropLast(4)) }
+    return KeyCombo(machine: name).flatMap { $0.isPressable ? $0 : nil }
+}
 
 /// Several keys in a row: "press 7, 8, 9", "press 7 8 and 9", "press 789".
 private func parseKeyList(_ lowered: String) -> [Command]? {
@@ -213,7 +243,7 @@ private func parseCommand(_ lowered: String, original: String) -> Command? {
          "wait", "never mind", "nevermind", "forget it":
         return .sessionControl(verb: String(lowered.split(separator: " ").first ?? "stop"))
     default:
-        break
+        if Language.isStop(lowered) { return .sessionControl(verb: "stop") }
     }
 
     // Repeat the last scroll.

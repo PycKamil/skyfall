@@ -2,6 +2,60 @@
 
 ## Unreleased
 
+- **Polish:** Settings › General › Interface Language has Polish. Deleting, sending,
+  paying and the like ask for Confirm in Polish apps too, "tak" or "nie" answers a
+  question, "przestań" stops a running request, and apps are known by their Polish names.
+  "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
+  YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **Fix:** a long status or window title no longer stretches the bar across the screen.
+  A long error keeps its whole instruction: it wraps onto a second line instead.
+- **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
+  runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+
+## 0.3.1 — 2026-12-24
+
+- **Simplified Chinese interface:** Settings › General › Interface Language switches
+  between English and Simplified Chinese, or follows the system. Spoken replies stay
+  in English.
+- **Risky actions in Chinese and Korean:** deleting, sending, paying and the like now
+  ask for Confirm there too, as they did in English, and coding agents are kept out of
+  Terminal under its Chinese name. "停止" or "그만" stops a running request. Speech in
+  these languages needs Apple SpeechAnalyzer with the language chosen in Settings ›
+  Voice.
+- **Korean requests:** "슬랙 열어줘" opens Slack, app names work in Korean and as
+  nicknames, and "네" or "아니요" answers a question.
+- **Move the window:** "put this window on the left half", "snap to the top right",
+  "maximize this window", "center the window" and "put the window back" choose the
+  command macOS has for it in the Window menu, without asking the model. English only,
+  and only in apps that have those commands.
+- **The bar keeps out of the way:** it folds to its small icon while nothing goes on,
+  also with the microphone on or all apps allowed, and opens when you speak or type.
+  Settings › General hides the icon too, or keeps the whole bar open as before.
+- **Fix:** "Show/Hide bar" in the menu bar menu did not keep the bar hidden while the
+  microphone was on.
+- **Ignore sound from this Mac (off by default):** a video or a call playing on the Mac
+  is no longer taken for you. Settings › Voice turns it on. It uses the echo
+  cancellation that spoken replies already had, so it needs the microphone chosen in
+  Sound settings, and does nothing about a TV or other people in the room. Settings
+  says so when it doesn't work with your microphone.
+- **Voice input stays off when you turn it off:** done while the microphone was still
+  starting, Skyfall went on listening. A microphone chosen in that moment is no longer
+  missed either.
+- **Adding in Calculator:** "add seven and four" works with number words too, and an
+  unfinished number on the display is cleared first.
+- **Fix:** "open example.com in Safari" opened the page in the default browser. It now
+  opens in the browser you name.
+- **Fix:** with several commands in one request, a later one could type the wrong text
+  or crash Skyfall, as in "scroll down and type Hello World".
+- **Fix:** opening an app that runs without a window brings its window back.
+- **Fix (agents):** an agent held to certain apps could learn what you clicked in other
+  apps, which other app covered a click, and whether another app was running.
+- **Fix:** a click of yours on a control of the same name in another app counted as the
+  step Skyfall was waiting to do.
+- **Slightly faster:** reading a window takes fewer round trips.
+
+## 0.3.0 — 2026-12-23
+
 - **"This" is what's under the mouse:** point at a button and say "click this" or
   "what does this do?". It works for icons without a visible name and for one of
   several buttons with the same name, and needs no model. A button the app gives no
@@ -12,10 +66,45 @@
   skips the phrase for 10 or 30 seconds after a request. In loud noise it can miss
   the phrase.
 - **Coding agents (off by default):** Claude Code and other tools that speak MCP can
-  ask Skyfall to read a window or do a task. They can't approve anything: unless
-  you change it you click Allow for each app, and you always confirm risky steps.
+  read a window through Skyfall and click, type, press keys and scroll in it. They
+  can't approve anything: unless you change it you click Allow for each app, until the
+  agent disconnects, and you always confirm risky steps, including buttons like "Allow".
   Terminals, System Settings and password apps are off limits. Settings › Agents
   switches it on, limits it to reading, and has the setup command.
+  Reading gives the window from top to bottom, with each text next to its control,
+  and can search it and the menus. Each control has an id, and a click goes to that very
+  control or nowhere. Agents can also draw with the mouse inside a drawing area, and see
+  a picture of a window if you turn that on. After a click that opens a page in Safari or Chrome, the agent
+  hears back when the page is there. An agent that presses Return where that can send
+  something needs your click. While macOS asks for a password or a permission, agents
+  can do nothing. Settings › Agents
+  lists the agents that are connected now, where they work and how much they asked for;
+  the menu bar menu says so too.
+- **Limits for each agent:** Settings › Agents can hold one agent to reading, to certain
+  apps, or to a time after which it can do nothing. Limits only narrow what all agents
+  may do, and go by the name the agent gives itself.
+- **Second opinion on agents' steps:** the model on this Mac looks at clicks, typing and
+  web addresses that the rules let through, and has you asked when it is not sure. It
+  never approves anything. Settings › Agents turns it off.
+- **One Skyfall at a time:** a second copy, also of another version, says that Skyfall
+  is already running and quits. Two copies would both listen and click.
+- **History says what you confirmed:** a step you approved shows whether it was by click
+  or by a yes.
+- **Fix:** a program could pass off its own click on Confirm or Allow as a click of the
+  mouse. Now only a click that no program sent counts. If a mouse utility or a remote
+  desktop sends your clicks, Skyfall says so and you need the mouse or trackpad itself.
+- **Fix:** VoiceOver finds the Confirm and Allow buttons. They still need a real click.
+- **Fix:** with the typing field open, a page an agent opened could go straight back
+  behind the app that was in front before.
+- **Fix:** "type amazon.com in the search field and press Return" typed and then
+  stopped. A key asked for after another step is now pressed.
+- **Fix:** switching to another app while an agent was drawing left the mouse drawing
+  over that app. Skyfall now lets go, and draws the rest when you go back.
+- **Agents leave your mouse alone:** they press buttons without moving it, where the app
+  allows that, and your moving it no longer interrupts them. Drawing, scrolling and some
+  clicks still need it: Skyfall waits until you are not using it, puts the pointer back
+  afterwards, and lets go when you want it in between. Drawing is about three times as fast.
+- **Fix:** pressing Tab was shown as "T".
 - **Fix (voice):** saying "stop", "wait" or "cancel" while Skyfall was working was
   usually ignored, because the speech engine writes "Stop." with a full stop. It
   now stops, also for "stop it", "no, stop", "hold on" and "never mind".

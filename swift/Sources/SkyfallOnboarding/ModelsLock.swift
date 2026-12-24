@@ -1,19 +1,20 @@
 import Foundation
 import SkyfallCore
+import SkyfallL10n
 
 // ---------------------------------------------------------------------------
 // models.lock — the committed download manifest: every artifact Skyfall
-// fetches at first run, with its Hugging Face URL, SHA-256, byte count,
+// can fetch, with its URL, SHA-256, byte count,
 // destination and license. The bundle carries a copy (Contents/Resources);
 // development falls back to <repo>/config/models.lock.
 //
-// Format: section headers (`[model]`, `[voice]`) followed by `key: value`
+// Format: section headers (`[model]`, `[voice]`, optional `[tts]`) followed by `key: value`
 // lines. Unknown keys are ignored; every listed key must be present.
 // ---------------------------------------------------------------------------
 
 public struct ModelArtifact: Equatable, Identifiable, Sendable {
     public var id: String
-    /// "model" or "voice" — the section it came from.
+    /// "model", "voice" or "tts" — the section it came from.
     public var group: String
     /// Display name (the Hugging Face repo name).
     public var name: String
@@ -49,11 +50,10 @@ public struct ModelArtifact: Equatable, Identifiable, Sendable {
     }
 
     /// Human-readable size ("8.4 GB").
-    public var sizeLabel: String {
-        let gb = Double(bytes) / 1_000_000_000
-        if gb >= 1 { return String(format: "%.1f GB", gb) }
-        let mb = Double(bytes) / 1_000_000
-        return String(format: "%.0f MB", mb)
+    public var sizeLabel: String { sizeLabel() }
+
+    public func sizeLabel(l10n: L10n = .english) -> String {
+        DownloadFooter.sizeLabel(bytes, l10n: l10n)
     }
 }
 
@@ -62,6 +62,7 @@ public struct ModelsLock: Equatable, Sendable {
 
     public var model: [ModelArtifact] { artifacts.filter { $0.group == "model" } }
     public var voice: [ModelArtifact] { artifacts.filter { $0.group == "voice" } }
+    public var tts: [ModelArtifact] { artifacts.filter { $0.group == "tts" } }
 
     // MARK: Parsing
 
@@ -143,8 +144,8 @@ public enum HFTokenStore {
     public static let service = "io.github.pyckamil.skyfall.huggingface-token"
     private static let account = "skyfall"
 
-    public static func save(_ token: String) throws {
-        try run(["add-generic-password", "-a", account, "-s", service, "-w", token, "-U"])
+    public static func save(_ token: String, l10n: L10n = .english) throws {
+        try run(["add-generic-password", "-a", account, "-s", service, "-w", token, "-U"], l10n: l10n)
     }
 
     public static func read() -> String? {
@@ -166,7 +167,7 @@ public enum HFTokenStore {
         _ = try? run(["remove-generic-password", "-a", account, "-s", service])
     }
 
-    private static func run(_ arguments: [String]) throws {
+    private static func run(_ arguments: [String], l10n: L10n = .english) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         process.arguments = arguments
@@ -177,7 +178,11 @@ public enum HFTokenStore {
         guard process.terminationStatus == 0 else {
             throw NSError(
                 domain: "HFTokenStore", code: Int(process.terminationStatus),
-                userInfo: [NSLocalizedDescriptionKey: "security exited \(process.terminationStatus)"]
+                userInfo: [
+                    NSLocalizedDescriptionKey: l10n.format(
+                        "error.keychain", table: .onboarding, String(process.terminationStatus)
+                    )
+                ]
             )
         }
     }
