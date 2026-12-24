@@ -11,6 +11,10 @@
 # break the hash check of a shipped app. To move to a new one, change the
 # revision, sha256 and bytes together.
 #
+# The speech files are copies in this repository's own `models-1` release. The
+# project they come from replaces files under its `asr-models` tag, and that
+# broke the download in 0.3.1. Never replace a file in `models-1`.
+#
 # The model SHA-256 equals the locally verified copy:
 #   shasum -a 256 models/gemma-4-E2B-skyfall_coreai_4k.litertlm
 
@@ -29,7 +33,7 @@ gated: false
 id: sherpa-onnx-runtime
 name: sherpa-onnx runtime (macOS arm64, shared)
 dest: voice/sherpa-onnx
-url: https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
+url: https://github.com/PycKamil/skyfall/releases/download/models-1/sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
 sha256: c90764fa60b1a9df34e67e2770a41d1f55e7e412c0f8a38cf43415b5ab8e028e
 bytes: 32212661
 license: Apache-2.0
@@ -40,7 +44,7 @@ archive: sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
 id: parakeet-tdt-0.6b-v3-int8
 name: Parakeet TDT 0.6B v3 (int8)
 dest: voice
-url: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+url: https://github.com/PycKamil/skyfall/releases/download/models-1/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
 sha256: a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1
 bytes: 488251891
 license: CC-BY-4.0 (model weights), Apache-2.0 (packaging)
@@ -51,7 +55,7 @@ archive: sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
 id: silero-vad-v5
 name: Silero VAD v5
 dest: voice/silero_vad_v5.onnx
-url: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx
+url: https://github.com/PycKamil/skyfall/releases/download/models-1/silero_vad_v5.onnx
 sha256: 6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396
 bytes: 2313101
 license: MIT

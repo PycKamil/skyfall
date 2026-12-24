@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 — 2026-12-24
+
+- **Fix:** the Parakeet voice model could not be downloaded: "The downloaded file didn't
+  match its checksum". The file had been replaced where Skyfall got it from. The speech
+  models now come from Skyfall's own releases, where they stay as they are.
+
 ## 0.3.1 — 2026-12-24
 
 - **Simplified Chinese interface:** Settings › General › Interface Language switches
