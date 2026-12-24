@@ -63,6 +63,14 @@ public struct ModelsLock: Equatable, Sendable {
     public var model: [ModelArtifact] { artifacts.filter { $0.group == "model" } }
     public var voice: [ModelArtifact] { artifacts.filter { $0.group == "voice" } }
     public var tts: [ModelArtifact] { artifacts.filter { $0.group == "tts" } }
+    public var qwen3ASR: [ModelArtifact] { artifacts.filter { $0.group == "qwen3asr" } }
+
+    /// Qwen3-ASR plus the shared sherpa-onnx runtime and Silero VAD from `[voice]`.
+    public var qwen3ASRStack: [ModelArtifact] {
+        guard !qwen3ASR.isEmpty else { return [] }
+        let shared = voice.filter { $0.id == "sherpa-onnx-runtime" || $0.id == "silero-vad-v5" }
+        return shared + qwen3ASR
+    }
 
     // MARK: Parsing
 

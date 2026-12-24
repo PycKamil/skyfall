@@ -11,7 +11,7 @@ import SkyfallCore
 
 /// Files that are downloaded and removed together.
 public struct ModelPackage: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case language, voice, tts }
+    public enum Kind: String, Sendable { case language, voice, qwen3ASR, tts }
 
     public var kind: Kind
     public var artifacts: [ModelArtifact]
@@ -38,8 +38,41 @@ extension OnboardingController {
         [
             ModelPackage(kind: .language, artifacts: lock.model),
             ModelPackage(kind: .voice, artifacts: lock.voice),
+            ModelPackage(kind: .qwen3ASR, artifacts: lock.qwen3ASRStack),
             ModelPackage(kind: .tts, artifacts: lock.tts),
         ].filter { !$0.artifacts.isEmpty }
+    }
+
+    /// Artifact IDs shared across more than one package (for example the
+    /// sherpa-onnx runtime and Silero VAD shared by Parakeet and Qwen3-ASR).
+    var sharedArtifactIDs: Set<String> {
+        var counts: [String: Int] = [:]
+        for package in packages {
+            for artifact in package.artifacts {
+                counts[artifact.id, default: 0] += 1
+            }
+        }
+        return Set(counts.filter { $0.value > 1 }.keys)
+    }
+
+    /// Artifacts exclusive to `package`, or all of its artifacts when none are
+    /// shared with another package.
+    func ownArtifacts(of package: ModelPackage) -> [ModelArtifact] {
+        let shared = sharedArtifactIDs
+        let exclusive = package.artifacts.filter { !shared.contains($0.id) }
+        return exclusive.isEmpty ? package.artifacts : exclusive
+    }
+
+    /// True when at least one artifact exclusive to `package` is installed or
+    /// has staged bytes on disk. Shared dependencies installed for another
+    /// package do not count as progress for an unstarted sibling package.
+    func hasOwnFiles(_ package: ModelPackage) -> Bool {
+        ownArtifacts(of: package).contains { artifact in
+            if manager.isPresent(artifact, modelsRoot: modelsRoot) { return true }
+            let staged = manager.stagedURL(for: artifact, modelsRoot: modelsRoot)
+            let size = (try? FileManager.default.attributesOfItem(atPath: staged.path)[.size] as? Int64) ?? 0
+            return size > 0
+        }
     }
 
     /// The files decide, not the recorded status: they can be removed by hand.
@@ -56,6 +89,7 @@ extension OnboardingController {
         for artifact in missing {
             if case .failed(let message) = state.downloadStatuses[artifact.id] { return .failed(message) }
         }
+        guard hasOwnFiles(package) else { return .notInstalled }
         let received = received(package)
         return received > 0 ? .partial(received: received) : .notInstalled
     }

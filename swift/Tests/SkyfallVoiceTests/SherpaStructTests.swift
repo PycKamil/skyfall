@@ -423,4 +423,28 @@ final class SherpaVadResetTests: XCTestCase {
             }
         }
     }
+
+    func testQwen3ASRTranscribesWhenInstalled() throws {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let modelsRoot = support.appendingPathComponent("Skyfall/models", isDirectory: true)
+        let qwenDir = modelsRoot.appendingPathComponent("voice/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25")
+        let wav = qwenDir.appendingPathComponent("test_wavs/codeswitch.wav")
+        guard let libPath = sherpaLibraryPath(modelsRoot: modelsRoot),
+              FileManager.default.fileExists(atPath: wav.path)
+        else {
+            throw XCTSkip("Qwen3-ASR local model or sherpa-onnx runtime not installed")
+        }
+
+        setenv("DYLD_LIBRARY_PATH", sherpaLibraryDirectory(libPath).path, 1)
+        let library = try SherpaLibrary(path: libPath.path)
+        let recognizer = try SherpaRecognizer(
+            library: library,
+            model: .qwen3ASR,
+            paths: SherpaModelPaths(directory: qwenDir)
+        )
+        let samples = try WavFile.readMono16k(wav).samples
+        let text = try recognizer.transcribe(samples)
+        XCTAssertFalse(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
 }

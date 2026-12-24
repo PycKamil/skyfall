@@ -109,11 +109,19 @@ public final class OnboardingController {
     public var modelsRoot: URL { SkyfallCore.modelRoot() }
 
     /// The artifacts the user selected: the model always, voice optionally.
-    /// Apple SpeechAnalyzer needs no downloads; Parakeet needs the voice artifacts.
+    /// Apple SpeechAnalyzer needs no downloads; Parakeet and Qwen3-ASR need
+    /// their sherpa-onnx voice stacks.
     public func artifacts(includeVoice: Bool, engine: VoiceEngineKind = .parakeet) -> [ModelArtifact] {
         var result = lock.model
-        if includeVoice && engine == .parakeet {
-            result += lock.voice
+        if includeVoice {
+            switch engine {
+            case .parakeet:
+                result += lock.voice
+            case .qwen3ASR:
+                result += lock.qwen3ASRStack
+            case .appleSpeechAnalyzer:
+                break
+            }
         }
         return result
     }
@@ -356,12 +364,20 @@ public final class OnboardingController {
 
     // MARK: Remove models (Settings)
 
-    /// Delete a package's files; returns the freed bytes. Refused (0) while a
-    /// download runs.
+    /// Delete a package's files; returns the freed bytes. Shared artifacts
+    /// still needed by another installed or partial package are preserved.
+    /// Refused (0) while a download runs.
     @discardableResult
     public func remove(_ package: ModelPackage) -> Int64 {
         guard !state.isDownloading else { return 0 }
-        let freed = removeFiles(of: package.artifacts)
+        let keptIDs = Set(
+            packages
+                .filter { $0.kind != package.kind && hasOwnFiles($0) }
+                .flatMap(\.artifacts)
+                .map(\.id)
+        )
+        let removable = package.artifacts.filter { !keptIDs.contains($0.id) }
+        let freed = removeFiles(of: removable)
         if package.kind == .tts { replyModelChanged?() } else { modelsRemoved?() }
         return freed
     }
