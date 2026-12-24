@@ -110,5 +110,7 @@ func fieldNamed(_ name: String, in elements: [Element]) -> Element? {
     // "search".
     if wanted == ["search"], let search = searchFieldTarget(elements) { return search }
     let hits = scored.filter { $0.score == best }
-    return hits.count == 1 ? hits[0].element : nil
+    if hits.count == 1 { return hits[0].element }
+    let ordinary = hits.filter { $0.element.role != "AXComboBox" }
+    return ordinary.count == 1 ? ordinary[0].element : nil
 }
