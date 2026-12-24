@@ -78,6 +78,10 @@ struct UseApp: Sendable {
 struct SafetyWords: Sendable {
     /// On a control or in a request: the action waits for a click on Confirm.
     var acts: [RiskyAct: WordList]
+    /// The same, but on a control alone: "merge" can be a word of any request.
+    /// On a link only `exact` and `words` count: "Deploy to Kubernetes" is an
+    /// article there.
+    var controls = WordList()
     /// The Trash itself.
     var trash: WordList
     /// On a button: it makes this change.

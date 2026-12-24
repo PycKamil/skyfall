@@ -179,10 +179,11 @@ public func needsConfirmationAction(
     case .click(let element, _, _):
         return needsConfirmation(task: task, label: element.label)
             || isHighRisk(element)
+            || isRiskyControl(element)
             || isUnaskedChange(task: task, element: element)
             || agreesToRiskyDialog(element)
     case .clickPoint(let x, let y, let target):
-        if needsConfirmation(task: task, label: target) { return true }
+        if needsConfirmation(task: task, label: target) || isRiskyTarget(target) { return true }
         return isDockOrMenuExtra(x: x, y: y, displays: displays ?? activeDisplays())
     case .press(let combo):
         if ["return", "enter", "space"].contains(combo.key), isRiskyDialog(dialog()) { return true }
