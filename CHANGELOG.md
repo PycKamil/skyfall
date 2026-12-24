@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- **Fix:** the Parakeet voice model could not be downloaded: "The downloaded file didn't
-  match its checksum". The file had been replaced where Skyfall got it from. The speech
-  models now come from Skyfall's own releases, where they stay as they are.
 - **Agents ask for each step in a code editor:** Xcode, VS Code, Cursor, Zed, the JetBrains
   apps and others can run commands, so each click, key and text of a coding agent there
   waits for your click, and the question shows the text. Your own requests work as before.
@@ -67,6 +64,12 @@
 - **Fix:** typing replaces the text you selected in a web field instead of adding to it,
   a new password replaces the one the browser filled in, and text in a web page's field
   you had not clicked is kept.
+
+## 0.3.2 — 2026-12-24
+
+- **Fix:** the Parakeet voice model could not be downloaded: "The downloaded file didn't
+  match its checksum". The file had been replaced where Skyfall got it from. The speech
+  models now come from Skyfall's own releases, where they stay as they are.
 
 ## 0.3.1 — 2026-12-24
 
