@@ -27,6 +27,29 @@ extension Language {
                 "courrier": "mail", "navigateur": "safari", "calculette": "calculator", "meteo": "weather",
             ]
         ),
+        controlCommands: ControlWords(
+            commands: CommandWords(
+                openings: frenchPlease + ["peux-tu", "peux tu", "pouvez-vous", "pouvez vous"],
+                endings: frenchPlease + ["merci"],
+                whole: [:],
+                starts: [
+                    "click the button": ["clique sur le bouton", "cliquez sur le bouton", "cliquer sur le bouton"],
+                    "type": ["tape", "tapez", "taper"],
+                    "search for": ["cherche", "cherchez", "chercher"],
+                ],
+                // "Tape" can be English. A key, a destination or a second
+                // instruction is not part of the text to insert.
+                unchanged: CommandWords.each(["tape"], [
+                    "a", "an", "the", "it", "this", "that", "my", "your", "some", "up", "to", "on", "over",
+                ])
+                    + CommandWords.each(["tape", "tapez", "taper"], [
+                        "entrée", "entree", "retour", "enter", "tab", "tabulation", "espace", "échap", "la touche",
+                    ]),
+                fields: ["champ", "barre", "zone", "sur", "dans", "puis", "ensuite", "et", "pas", "then", "and"]
+            ),
+            whichButton: "Quel bouton veux-tu utiliser ?",
+            whichField: "Dans quel champ veux-tu écrire ?"
+        ),
         safety: SafetyWords(
             acts: [
                 // "Supprimés récemment" is a folder: whole words. Not
@@ -198,6 +221,11 @@ extension Language {
         ["annuler", "annule", "annulez", "éliminer", "ignorer", "ignore", "abandonner", "abandonne"],
         ["les modifications", "mes modifications", "vos modifications", "les changements", "mes changements", "vos changements"]
     )
+
+    private static let frenchPlease = [
+        "s'il te plaît", "s’il te plaît", "s'il vous plaît", "s’il vous plaît",
+        "s'il te plait", "s’il te plait", "s'il vous plait", "s’il vous plait", "stp", "svp",
+    ]
 
     /// "Arrête", "non, attends", "annule ça, s'il te plaît". Only the whole
     /// phrase: "arrête la musique" and "annule l'envoi" ask for something.

@@ -124,6 +124,10 @@ public struct Decision: Sendable {
     public var isFirstPart: Bool = false
     /// About the control under the mouse: there is nothing left to look for.
     public var isPointed: Bool = false
+    /// The rule needs an answer from the person. Planning must wait.
+    public internal(set) var questionIsFinal = false
+    /// The rule selected one control and must find that same one again.
+    public internal(set) var requiredControl: RequiredControl?
 
     public init(
         task: String = "", stage: Stage = .rule, element: Element? = nil,
@@ -269,6 +273,8 @@ struct InstantPlan {
     /// close-window plan presses ⌘W without confirming ("false"). `nil`
     /// keeps the first-action check.
     var confirmation: Bool? = nil
+    var questionIsFinal = false
+    var requiredControl: RequiredControl?
 }
 
 /// One command -> its steps. Keymap commands decline when the frontmost app
@@ -425,14 +431,16 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
         return arithmetic
     }
     if let question = addressQuestion(args.task) {
-        return InstantPlan(steps: [.ask(question: question)], continues: false, note: "unclear address")
+        return InstantPlan(steps: [.ask(question: question)], continues: false, note: "unclear address", questionIsFinal: true)
     }
     // "Turn off Calendar" with a switch called that on screen means the switch.
     if let request = Language.appRequest(in: args.task), request.verb == .turnOn || request.verb == .turnOff,
         elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
         return nil
     }
-    guard let parse = parseRequest(args.task) else { return nil }
+    guard let parse = parseRequest(args.task) else {
+        return controlPlan(args, elements: elements, frontApp: frontApp, keymap: keymap)
+    }
     switch parse {
     case .single(let command):
         if case .repeatLast = command {
@@ -1181,6 +1189,8 @@ let ADDRESS_BAR_LABELS: Set<String> = [
     "search google or enter address",
     "search with google or enter address", "address bar", "search or type a url",
     "search or type url", "search or enter website name",
+    "barre d adresse et de recherche", "barre d adresse", "champ de recherche intelligente",
+    "recherche ou adresse", "rechercher ou saisir une adresse", "rechercher ou saisir une url",
 ]
 
 /// Words that mark a site's search box, across the languages sites use.
@@ -1427,6 +1437,8 @@ private func ruleStages(
         )
         decision.actions = plan.steps
         decision.continues = plan.continues
+        decision.questionIsFinal = plan.questionIsFinal
+        decision.requiredControl = plan.requiredControl
         if case .click(let element, let x, let y)? = plan.steps.first {
             decision.element = element
             decision.click = Click(x: x, y: y)
