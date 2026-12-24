@@ -24,12 +24,14 @@ extension Language {
         apps: AppRequestWords(
             open: [" öffnen", " oeffnen", " starten", " aufmachen"],
             quit: [" beenden", " schließen", " schliessen", " zumachen"],
+            endings: [" bitte", " danke", " danke schön", " danke schoen", " dankeschön", " dankeschoen", " jetzt", " für mich", " fuer mich"],
             kinds: ["-app", " programm", "-browser"],
             // macOS knows what its apps are called; this is what people call them.
+            // Not "post": these count in English requests too, "open the post".
             nicknames: [
                 "einstellungen": "system settings", "systemeinstellung": "system settings",
                 "taschenrechner": "calculator", "rechner": "calculator", "e-mail": "mail", "e-mails": "mail", "emails": "mail",
-                "mails": "mail", "post": "mail", "musik": "music", "wetter": "weather", "fotos": "photos", "bilder": "photos",
+                "mails": "mail", "musik": "music", "wetter": "weather", "fotos": "photos", "bilder": "photos",
                 "notizen": "notes", "kalender": "calendar", "nachrichten": "messages", "karten": "maps",
                 "erinnerungen": "reminders", "aktien": "stocks", "bücher": "books", "buecher": "books",
                 "wörterbuch": "dictionary", "woerterbuch": "dictionary", "aktivitätsanzeige": "activity monitor",
@@ -39,17 +41,18 @@ extension Language {
         safety: SafetyWords(
             acts: [
                 // "Zuletzt gelöscht" is a folder: whole words.
+                // A verb can stand around what it is about: `apart`.
                 .delete: WordList(words: [
                     "löschen", "lösche", "lösch", "loeschen", "loesche", "loesch", "entfernen", "entferne", "entfern",
                     "verwerfen", "verwirf", "überschreiben", "überschreibe", "ueberschreiben", "ueberschreibe",
                     "papierkorb entleeren", "papierkorb leeren", "in den papierkorb", "entleere den papierkorb", "leere den papierkorb", "leer den papierkorb",
-                    "wegwerfen", "wirf das weg", "wirf es weg",
-                ]),
+                    "wegwerfen",
+                ], apart: ["wirf": ["weg"], "schmeiß": ["weg"], "schmeiss": ["weg"]]),
                 .uninstall: WordList(words: ["deinstallieren", "deinstalliere", "deinstallier"]),
                 // The menu is "Format".
                 .reset: WordList(words: [
                     "zurücksetzen", "zuruecksetzen", "formatieren", "formatiere", "werkseinstellungen",
-                ]),
+                ], apart: ["setz": ["zurück", "zurueck"], "setze": ["zurück", "zurueck"]]),
                 // "Gesendet" is a mailbox. "Weiterleiten" only opens a draft.
                 .send: WordList(words: [
                     "senden", "sende", "absenden", "versenden", "versende", "schicken", "schicke", "schick",
@@ -58,7 +61,7 @@ extension Language {
                 .publish: WordList(words: [
                     "veröffentlichen", "veröffentliche", "veroeffentlichen", "veroeffentliche", "publizieren", "publiziere",
                     "posten", "poste", "einreichen",
-                ]),
+                ], apart: ["reich": ["ein"], "reiche": ["ein"]]),
                 // A shop's last button has to say so: "Zahlungspflichtig
                 // bestellen". "Bestellungen" and "Überweisungen" are lists,
                 // "Zahlen" may be numbers.
@@ -68,6 +71,20 @@ extension Language {
                         "bezahlen", "bezahle", "bezahl", "jetzt zahlen", "zahle", "kaufen", "kaufe", "kauf",
                         "bestellen", "bestelle", "bestell", "zahlungspflichtig", "kostenpflichtig", "zur kasse",
                         "buchen", "buche", "überweisen", "überweise", "überweis", "ueberweisen", "ueberweise", "ueberweis",
+                    ],
+                    // "Bestellung aufgeben", "gib die Bestellung auf".
+                    apart: [
+                        "bestellung": ["aufgeben", "abschließen", "abschliessen"],
+                        "zahlung": ["abschließen", "abschliessen", "ausführen", "ausfuehren", "freigeben"],
+                        "überweisung": ["abschließen", "abschliessen", "ausführen", "ausfuehren", "freigeben"],
+                        "ueberweisung": ["abschließen", "abschliessen", "ausführen", "ausfuehren", "freigeben"],
+                        "gib": ["bestellung auf"], "gebe": ["bestellung auf"],
+                        "schließ": ["bestellung ab", "zahlung ab", "überweisung ab"],
+                        "schließe": ["bestellung ab", "zahlung ab", "überweisung ab"],
+                        "schliess": ["bestellung ab", "zahlung ab", "ueberweisung ab"],
+                        "schliesse": ["bestellung ab", "zahlung ab", "ueberweisung ab"],
+                        "führ": ["zahlung aus", "überweisung aus"], "führe": ["zahlung aus", "überweisung aus"],
+                        "fuehr": ["zahlung aus", "ueberweisung aus"], "fuehre": ["zahlung aus", "ueberweisung aus"],
                     ]
                 ),
                 // Not "akzeptieren": it is the OK button under a text about cookies.
@@ -85,9 +102,14 @@ extension Language {
                     ]
                 ),
                 .signOut: WordList(words: [
-                    "abmelden", "melde mich ab", "meld mich ab", "ausloggen", "logge mich aus", "log mich aus",
-                ]),
+                    "abmelden", "ausloggen",
+                ], apart: ["melde mich": ["ab"], "meld mich": ["ab"], "logge mich": ["aus"], "log mich": ["aus"]]),
             ],
+            // "Ausschalten" alone turns off the Mac, "Bluetooth ausschalten" does not.
+            controls: WordList(
+                exact: ["ausschalten", "neu starten"],
+                words: ["neustart", "jetzt neu starten", "herunterfahren", "mac ausschalten", "computer ausschalten"]
+            ),
             trash: WordList(parts: ["papierkorb"]),
             changes: [
                 // "Standard" alone is a kind of delivery, or a size.
@@ -100,7 +122,11 @@ extension Language {
                 .install: WordList(words: ["installieren", "installiere"]),
             ],
             asksForChange: [
-                .defaultApp: WordList(parts: ["standard"]),
+                // "Standard Notes" is an app, "Standardversand" a kind of delivery.
+                .defaultApp: WordList(
+                    words: ["als standard", "zum standard", "standard festlegen", "standardmäßig", "standardmaessig"],
+                    parts: ["standardbrowser", "standard browser", "standardprogramm", "standard programm", "standardapp", "standard app", "standardanwendung"]
+                ),
                 .permission: WordList(
                     words: [
                         "erlauben", "erlaube", "erlaub", "zulassen", "gestatten", "gestatte", "genehmigen", "genehmige",
@@ -221,6 +247,11 @@ extension Language {
         func a(_ amounts: [String], _ ways: [String]) -> [String] { amounts.flatMap { amount in ways.map { amount + " " + $0 } } }
         let little = ["ein bisschen", "bisschen", "etwas", "ein wenig", "ein stück"]
         let press = ["drücke", "drück"]
+        let type = ["tippe", "tipp", "tippe bitte", "tipp bitte"]
+        /// How something is named: "das Passwort", "meinen Namen".
+        let things = [
+            "das", "den", "die", "etwas", "was", "ein", "eine", "einen", "es", "mir", "mein", "meine", "meinen", "dein", "deine", "deinen",
+        ]
         /// "Drücke die Leertaste", "Leertaste drücken".
         func keys(_ names: [String]) -> [String] { each(press, names) + names.map { $0 + " drücken" } }
         let next = ["nächster tab", "nächsten tab", "nächstes tab", "nächste tab", "den nächsten tab"]
@@ -284,7 +315,9 @@ extension Language {
             // As macOS calls them in the Edit menu, and as others do.
             "undo": ["widerrufen", "widerrufe", "widerrufe das", "das widerrufen", "rückgängig", "rückgängig machen", "das rückgängig machen"]
                 + each(make, ["das rückgängig", "es rückgängig", "rückgängig"]),
-            "redo": ["wiederholen", "wiederherstellen"],
+            // Not "wiederherstellen", as it is in that menu: elsewhere it is the
+            // button that restores something.
+            "redo": ["wiederholen"],
             "copy": ["kopieren", "kopiere", "kopier", "kopiere das", "kopier das", "das kopieren", "auswahl kopieren", "kopiere die auswahl"],
             "paste": [
                 "einsetzen", "einfügen", "setz ein", "setze ein", "füg ein", "füge ein", "füg das ein", "füge das ein", "setz das ein", "setze das ein",
@@ -320,7 +353,7 @@ extension Language {
             "switch to": each(["wechsel", "wechsle", "wechsele"], ["zu", "zum", "zur", "zu den", "zu der", "zu meinen", "zur app"]),
             "close": each(close, before),
             "quit": each(quit, before),
-            "type": ["tippe", "tipp", "tippe bitte", "tipp bitte"],
+            "type": type,
             "press": each(press, ["", "auf", "die taste"]),
             "search for": search,
             "search google for": searching(google) + ["google nach", "googel", "googele", "googel nach", "googele nach"],
@@ -351,7 +384,7 @@ extension Language {
             (english: (start: "open", end: ""), starts: named + ["das"], ends: ["öffnen", "starten", "aufmachen", "aufrufen"]),
             (english: (start: "close", end: ""), starts: each(make, before), ends: ["zu"]),
             (english: (start: "close", end: ""), starts: named, ends: ["schließen", "beenden", "zumachen"]),
-            (english: (start: "type", end: ""), starts: each(["tippe", "tipp", "gib", "gebe"], ["", "bitte"]), ends: ["ein"]),
+            (english: (start: "type", end: ""), starts: each(["gib", "gebe"], ["", "bitte"]), ends: ["ein"]),
             (english: (start: "search for", end: ""), starts: ["nach"], ends: ["suchen"]),
             (english: (start: "highlight", end: ""), starts: each(["heb", "hebe"], ["", "den", "die", "das"]), ends: ["hervor"]),
             (english: (start: "where is", end: ""), starts: each(["zeig mir wo", "zeige mir wo", "zeig mir, wo", "zeige mir, wo"], ["", "der", "die", "das"]),
@@ -368,16 +401,20 @@ extension Language {
             around: finding("find", "on this page", at: thisPage) + finding("search for", "on google", at: google)
                 + finding("search for", "on youtube", at: youtube) + finding("search for", "on wikipedia", at: wikipedia)
                 + finding("search for", "on github", at: github) + apart,
-            // "Tippe auf Senden" is a tap, "tippe mein Passwort ein" no words to
+            // "Tippe auf Senden" is a tap, "gib mein Passwort ein" no words to
             // type, and "schließe alles" quits no app.
-            unchanged: typed(each(["tippe", "tipp", "gib", "gebe"], [
-                "auf", "in", "ins", "im", "an", "hier", "dort", "da", "das", "den", "die", "etwas", "was", "ein", "eine", "einen", "es", "mir",
-                "mein", "meine", "meinen", "dein", "deine", "deinen", "passwort", "kennwort",
-            ]) + each(close + quit, ["das", "es", "alles", "alle"]) + each(make, ["alles", "alle", "es", "mir alles"])
+            unchanged: typed(each(["gib", "gebe"], ["auf", "in", "ins", "im", "an", "hier", "dort", "da", "passwort", "kennwort"] + things)
+                + each(type, [
+                    "auf", "in", "ins", "im", "an", "hier auf", "dort auf", "da auf", "passwort", "kennwort",
+                    "eine nachricht", "eine mail", "eine e-mail", "eine antwort", "einen text", "mir ein", "mir eine", "mir einen",
+                ])
+                + each(close + quit, ["das", "es", "alles", "alle"]) + each(make, ["alles", "alle", "es", "mir alles"])
                 + ["alles", "alle"]),
+            namesThing: typed(each(type, things + ["hier", "dort", "da"])), tapEndings: ["an"],
+            // "Ich suche" and "ich leiste" are verbs.
             fields: typed([
-                "feld", "textfeld", "suchfeld", "eingabefeld", "adressfeld", "leiste", "adressleiste", "adresszeile", "suchleiste", "suche",
-            ]),
+                "feld", "textfeld", "suchfeld", "eingabefeld", "adressfeld", "adressleiste", "adresszeile", "suchleiste", "url",
+            ] + each(["in", "in die", "in der"], ["leiste", "suche"])),
             joiners: typed(["und", "dann", "danach", "anschließend"]),
             opensThenGoesOn: true
         )

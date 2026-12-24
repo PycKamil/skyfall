@@ -75,6 +75,7 @@ import Testing
         ("kannst du die Notizen schließen", ["open Notes", "cmd+q"]), ("mach die Notizen zu", ["open Notes", "cmd+q"]),
         ("öffne die Notizen-App", ["open Notes"]), ("öffne Safari und Notizen", ["open Safari", "open Notes"]),
         ("öffne den Rechner und beende Notizen", ["open Calculator", "open Notes", "cmd+q"]),
+        ("Safari öffnen, bitte", ["open Safari"]), ("den Kalender öffnen bitte", ["open Calendar"]), ("Notizen beenden, danke", ["open Notes", "cmd+q"]),
     ])
     func apps(said: String, expected: [String]) {
         #expect(steps(said) == expected)
@@ -99,6 +100,40 @@ import Testing
         #expect(steps(said, front: "safari").isEmpty, "\(steps(said, front: "safari"))")
     }
 
+    @Test("\"Post\" is an English word too, and no name for Mail", arguments: ["open the post", "close the post", "open post", "öffne die Post"])
+    func post(said: String) {
+        #expect(steps(said, front: "safari").isEmpty, "\(steps(said, front: "safari"))")
+    }
+
+    @Test("Whole sentences are typed as they were said", arguments: [
+        "Ich lade dich ein", "Das Meeting ist um drei", "ich suche eine Wohnung", "Die Rechnung kommt morgen", "Ein Kollege hat angerufen",
+        "Mein Zug hat Verspätung", "Es ist kalt draußen", "Hier ist der Link", "ich bin in Berlin",
+    ])
+    func sentences(text: String) {
+        for said in ["Tippe \(text)", "tipp bitte \(text)"] {
+            #expect(parseRequest(said) == .single(.type(text: text)), "\(said)")
+            #expect(typingPayload(said) == text, "\(said)")
+        }
+    }
+
+    @Test("German quotation marks are not typed", arguments: ["Tippe „Hallo Welt“", "Tippe „Hallo Welt”", "gib „Hallo Welt“ ein", "tippe “Hallo Welt”"])
+    func quoted(said: String) {
+        #expect(quotedString(said) == "Hallo Welt")
+        #expect(typingPayload(said) == "Hallo Welt")
+        let typed = plan(said)?.steps.compactMap { step -> String? in
+            if case .type(let text, _) = step { text } else { nil }
+        }
+        #expect(typed == ["Hallo Welt"])
+    }
+
+    @Test("A search keeps the place it is about")
+    func searchesWithAPlace() {
+        #expect(typingPayload("Suche nach Hotels in Berlin") == "Hotels in Berlin")
+        // "Bar" is a field in English only.
+        #expect(typingPayload("such nach einer Bar in Hamburg") == "einer Bar in Hamburg")
+        #expect(typingPayload("tippe wir treffen uns in der Bar") == "wir treffen uns in der Bar")
+    }
+
     @Test("Text to type keeps its letters and its case")
     func typing() {
         #expect(parseRequest("tippe Schöne Grüße, Anna!") == .single(.type(text: "Schöne Grüße, Anna!")))
@@ -108,7 +143,8 @@ import Testing
         #expect(typingPayload("gib Guten Morgen ein") == "Guten Morgen")
         for said in [
             "tippe auf Senden", "tippe in die Adressleiste", "gib mein Passwort ein", "tippe meinen Namen", "gib Katzen in das Suchfeld ein",
-            "gib mir ein Beispiel", "schreib Anna eine Nachricht",
+            "gib mir ein Beispiel", "schreib Anna eine Nachricht", "tippe das Passwort", "tippe das", "tippe etwas", "tippe hier",
+            "tippe hier auf Senden", "tippe den blauen Knopf an", "tippe Katzen in die Suche", "tippe eine Nachricht an Anna",
         ] {
             #expect(parseRequest(said) == nil, "\(said)")
             #expect(typingPayload(said) == nil, "\(said)")
@@ -134,7 +170,7 @@ import Testing
     }
 
     @Test("What only looks like a command stays as it was said", arguments: [
-        "weiter", "sichern als PDF", "kopiere den Link", "senden widerrufen", "öffne", "füge das Bild darunter ein",
+        "weiter", "wiederherstellen", "sichern als PDF", "kopiere den Link", "senden widerrufen", "öffne", "füge das Bild darunter ein",
         "tippe hallo und drücke Enter", "suche nach Katzen und öffne das erste Ergebnis", "die Datei löschen",
     ])
     func unchanged(said: String) {

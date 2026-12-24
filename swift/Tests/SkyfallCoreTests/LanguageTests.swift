@@ -460,7 +460,8 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Verwerfen", "Änderungen verwerfen", "Überschreiben", "Deinstallieren", "Zurücksetzen", "Passwort zurücksetzen", "Formatieren",
         "Auf Werkseinstellungen zurücksetzen", "Senden", "Nachricht senden", "Absenden", "Abschicken", "Veröffentlichen", "Posten", "Einreichen",
         "Bezahlen", "Jetzt kaufen", "Kaufen", "Kauf abschließen", "Zahlungspflichtig bestellen", "Kostenpflichtig buchen", "Zur Kasse gehen",
-        "Überweisen", "Neue Überweisung", "Bestätigen", "Abo kündigen", "Bestellung stornieren", "Beenden", "Safari beenden", "Sofort beenden …",
+        "Überweisen", "Neue Überweisung", "Bestellung aufgeben", "Bestellung abschließen", "Bestellung abschliessen", "Bestellung jetzt aufgeben",
+        "Zahlung abschließen", "Zahlung ausführen", "Überweisung ausführen", "Ueberweisung ausfuehren", "Bestätigen", "Abo kündigen", "Bestellung stornieren", "Beenden", "Safari beenden", "Sofort beenden …",
         "Abmelden …",
     ])
     func risky(label: String) {
@@ -474,12 +475,34 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "OK", "Abbrechen", "Schließen", "Sichern", "Speichern", "Suchen", "Zurück", "Weiter", "Fertig", "Antworten", "Weiterleiten", "Teilen",
         "Widerrufen", "Wiederholen", "Entwürfe", "Gesendet", "Zuletzt gelöscht", "Als PDF exportieren …", "Alle ablehnen", "Akzeptieren",
         "Einkaufswagen", "In den Einkaufswagen", "Verkäufe", "Bestellungen", "Überweisungen", "Buch", "Entfernung", "Anzahl", "Veröffentlicht",
-        "Beendet", "Anruf beenden", "Vollbildmodus beenden", "Downloads", "Neue Nachricht", "Mehr erfahren", "Ausschalten", "Schriftformat",
+        "Beendet", "Anruf beenden", "Vollbildmodus beenden", "Downloads", "Neue Nachricht", "Mehr erfahren", "Bluetooth ausschalten", "Schriftformat", "Bestellung ansehen", "Zahlungen",
+        "Wiederherstellen",
     ])
     func ordinary(label: String) {
         #expect(!click(label, for: Self.plain))
         #expect(!isHighRisk(button(label)))
     }
+
+    @Test("What shuts down the Mac waits too, on a control alone", arguments: [
+        "Ausschalten …", "Computer ausschalten", "Neustart …", "Neu starten", "Jetzt neu starten", "Herunterfahren",
+    ])
+    func shutsDown(label: String) { #expect(click(label, for: Self.plain)) }
+
+    @Test("A verb split around what it is about", arguments: [
+        "setze die Einstellungen zurück", "setz das Passwort zurueck", "wirf die Datei weg", "wirf das weg", "schmeiß die alten Fotos weg",
+        "reiche den Antrag ein", "gib die Bestellung auf", "schließe die Zahlung ab", "führe die Überweisung aus", "melde mich bei GitHub ab",
+        "logge mich überall aus",
+    ])
+    func splitVerbs(task: String) {
+        #expect(needsConfirmation(task: task, label: "OK"))
+        #expect(needsConfirmation(task: task.decomposedStringWithCanonicalMapping, label: "OK"))
+    }
+
+    @Test("One piece of such a verb is another verb", arguments: [
+        "setze ein Häkchen", "geh zurück", "wirf einen Blick auf die Seite", "geh weg", "schließe die Bestellung", "zeig die Bestellung auf der Karte",
+        "gib Hallo ein",
+    ])
+    func pieces(task: String) { #expect(!needsConfirmation(task: task, label: "OK")) }
 
     @Test("Requests in the forms people use, with and without umlauts", arguments: [
         "lösche diese E-Mail", "loesche diese mail", "ich möchte diese Notiz löschen", "entferne das", "wirf das in den Papierkorb",
@@ -542,7 +565,15 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(!isUnaskedChange(task: "erlaube Mitteilungen", element: button("Allow")))
         #expect(!isUnaskedChange(task: "installiere das Update", element: button("Install Now")))
         #expect(isUnaskedChange(task: "deinstalliere Slack", element: button("Installieren")))
-        #expect(!isUnaskedChange(task: "mach Safari zum Standardbrowser", element: button("Als Standard festlegen")))
+        for task in ["mach Safari zum Standardbrowser", "lege Safari als Standard fest", "mach Safari zum Standard"] {
+            #expect(!isUnaskedChange(task: task, element: button("Als Standard festlegen")), "\(task)")
+            #expect(!isUnaskedChange(task: task, element: button("Set as Default")), "\(task)")
+        }
+        // An app and a kind of delivery, not a default.
+        for task in ["open Standard Notes", "öffne Standard Notes", "wähle Standardversand"] {
+            #expect(isUnaskedChange(task: task, element: button("Set as Default")), "\(task)")
+            #expect(isUnaskedChange(task: task, element: button("Als Standard festlegen")), "\(task)")
+        }
     }
 
     @Test func appsAndFields() {

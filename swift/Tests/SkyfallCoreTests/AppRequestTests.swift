@@ -252,7 +252,7 @@ import Testing
     ].map { AppRef(bundleId: "com.fake.\($0)", name: $0, url: nil) })
 
     @Test("What people call an app, also typed without an umlaut", arguments: [
-        ("post", "Mail"), ("e-mails", "Mail"), ("einstellungen", "System Settings"), ("musik", "Music"), ("wetter", "Weather"),
+        ("e-mails", "Mail"), ("einstellungen", "System Settings"), ("musik", "Music"), ("wetter", "Weather"),
         ("fotos", "Photos"), ("taschenrechner", "Calculator"), ("woerterbuch", "Dictionary"), ("musik-app", "Music"), ("safari-browser", "Safari"),
     ])
     func names(said: String, app: String) {

@@ -286,7 +286,7 @@ func instantStep(_ command: Command, elements: [Element], keymap: Keymap?, front
         // text; the quotes are delimiters, not content.
         let trimmedText = text.trimmingCharacters(in: .whitespaces)
         var payload = text
-        for (open, close) in [("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}")]
+        for (open, close) in QUOTE_PAIRS
         where trimmedText.count >= 2 && trimmedText.hasPrefix(open) && trimmedText.hasSuffix(close) {
             payload = String(trimmedText.dropFirst().dropLast())
             break
@@ -605,9 +605,15 @@ let LEADING_VERBS = [
 ]
 let STOP_WORDS: Set<String> = ["the", "a", "an", "my", "button", "link", "field", "tab"]
 
+/// What opens and closes a quotation: straight, English, and German or Polish,
+/// where the closing mark is the English opening one or, in Polish, its closing one.
+let QUOTE_PAIRS = [
+    ("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}"), ("\u{201E}", "\u{201C}"), ("\u{201E}", "\u{201D}"),
+]
+
 /// First quoted string in the task (`"..."`, `'...'`, or curly quotes).
 public func quotedString(_ task: String) -> String? {
-    for (open, close) in [("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}")] {
+    for (open, close) in QUOTE_PAIRS {
         guard let start = task.firstRange(of: String(open)) else { continue }
         let rest = task[start.upperBound...]
         guard let end = rest.firstRange(of: String(close)) else { continue }
@@ -1207,12 +1213,16 @@ public func isFieldMention(_ phrase: String) -> Bool {
 /// text.
 public func typingPayload(_ task: String) -> String? {
     if let quoted = quotedString(task), !quoted.isEmpty { return quoted }
-    let trimmed = Language.inEnglish(task.trimmingCharacters(in: .whitespacesAndNewlines))
+    let said = task.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = Language.inEnglish(said)
     let lowered = trimmed.lowercased()
     for prefix in TYPING_VERB_PREFIXES {
         guard lowered.hasPrefix(prefix) else { continue }
         let rest = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         guard !rest.isEmpty else { return nil }
+        // Another language has looked for its own words for a field, and what
+        // is left is not English: "Hotels in Berlin" is all of a German search.
+        if trimmed != said { return rest }
         // "type hello into the notes field": the tail names the target field.
         var head = rest
         for separator in [" into ", " in "] {

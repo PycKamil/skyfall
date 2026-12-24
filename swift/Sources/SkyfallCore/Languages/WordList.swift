@@ -20,9 +20,14 @@ struct WordList: Sendable {
     var parts: [String] = []
     /// Taken out of the text before `parts` are looked for.
     var except: [String] = []
+    /// Two pieces with anything between them, each a whole word or phrase: the
+    /// German "setze … zurück". By the first, what can come after it.
+    var apart: [String: [String]] = [:]
 
-    var entries: [String] { exact + first + openings + words + parts + except }
-    var isEmpty: Bool { exact.isEmpty && first.isEmpty && openings.isEmpty && words.isEmpty && parts.isEmpty }
+    var entries: [String] { exact + first + openings + words + parts + except + apart.flatMap { [$0.key] + $0.value } }
+    var isEmpty: Bool {
+        exact.isEmpty && first.isEmpty && openings.isEmpty && words.isEmpty && parts.isEmpty && apart.isEmpty
+    }
 
     /// Every entry is lowercase, with a space for anything but letters and
     /// digits: "don t save".
@@ -34,6 +39,15 @@ struct WordList: Sendable {
         if !words.isEmpty {
             let padded = " \(text) "
             if words.contains(where: { padded.contains(" \($0) ") }) { return true }
+        }
+        if !apart.isEmpty {
+            let padded = " \(text) "
+            for (start, ends) in apart {
+                guard let found = padded.range(of: " \(start) ") else { continue }
+                // The space after the first piece is also the one before the next.
+                let rest = " " + padded[found.upperBound...]
+                if ends.contains(where: { rest.contains(" \($0) ") }) { return true }
+            }
         }
         guard parts.contains(where: text.contains) else { return false }
         let rest = except.reduce(text) { $0.replacingOccurrences(of: $1, with: " ") }
