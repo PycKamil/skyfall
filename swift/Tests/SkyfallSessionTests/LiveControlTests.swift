@@ -782,6 +782,20 @@ private final class OpenedAddresses: @unchecked Sendable {
         #expect(harness.session.snapshot.confirming)
     }
 
+    @Test("Typing in Terminal waits for a click whatever macOS calls it")
+    func terminalInAnotherLanguage() async throws {
+        let (url, elements) = try fixtureTree()
+        let harness = LiveHarness(tree: url, elements: elements, appName: "Терминал")
+        harness.driver.appIdentifierProvider = { _ in "com.apple.Terminal" }
+        harness.enableLive()
+        harness.driver.submitRequest("type hello")
+        try await harness.collector.waitUntil {
+            $0.contains { if case .confirmRequest = $0 { true } else { false } }
+        }
+        #expect(harness.session.confirmPendingRequestByVoice() == false)
+        #expect(!harness.postedAnything())
+    }
+
     private func waitingForConfirmation(_ request: String) async throws -> LiveHarness {
         let harness = try makeFixtureHarness()
         harness.driver.confirmRoutineActions = true
