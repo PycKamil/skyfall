@@ -248,12 +248,11 @@
 "agents.allow" = "允许编程智能体使用 Skyfall";
 "agents.allow.detail" = "这台 Mac 上的 Claude Code 等工具可以通过 Skyfall 读取屏幕并操作 App。";
 "agents.ask" = "按智能体和 App 分别询问";
-"agents.ask.detail" = "断开连接前，每个 App 只询问一次，包括你自己使用时始终允许的 App。";
+"agents.ask.detail" = "每个会话询问一次，包括你自己使用时始终允许的 App。";
 "agents.ask.off" = "你自己使用时始终允许的 App 也允许智能体使用。";
+"agents.busy" = "正在工作";
 "agents.changing" = "正在更改其设置…";
 "agents.closing" = "Skyfall 正在退出。";
-"agents.connect" = "连接智能体";
-"agents.connect.note" = "“连接”只会将 Skyfall 添加到该智能体自己的设置中，不会更改其他内容。使用 App 和有风险的步骤仍需你点按确认。";
 "agents.connected" = "%@ 已连接";
 "agents.connectedCount" = "已连接 %ld 个智能体";
 "agents.copied" = "已拷贝";
@@ -266,39 +265,39 @@
 "agents.folder" = "文件夹“%@” · %@";
 "agents.found" = "已在此 Mac 上找到";
 "agents.front" = "最前方的 App";
+"agents.list" = "智能体";
 "agents.live" = "已连接";
 "agents.live.detail" = "正在使用";
-"agents.live.folder" = "正在文件夹“%@”中使用";
+"agents.live.folder" = "正在“%@”中使用";
 "agents.look" = "读取屏幕";
 "agents.look.detail" = "可查看窗口文字和按钮，不能点按。";
 "agents.mcp" = "将以下内容添加到智能体的 MCP 设置中。";
 "agents.missing" = "未在此 Mac 上找到";
+"agents.more" = "%@ 的更多选项";
 "agents.move" = "请将 Skyfall 移到“应用程序”文件夹并从那里打开，然后即可连接智能体。";
-"agents.note" = "智能体无法批准任何操作。即使 Skyfall 对你的请求从不询问，智能体在发送、删除、购买或授予权限前仍需你点按确认。智能体无法访问终端、“系统设置”和密码管理 App。";
-"agents.now" = "当前连接";
+"agents.note" = "智能体无法批准任何操作：有风险的步骤始终需要你点按确认。智能体无法访问终端、“系统设置”和密码管理 App。";
+"agents.off" = "发送、删除、购买和授予权限始终需要你点按确认。智能体读取的内容会发送给该智能体，通常是云端模型。";
 "agents.open" = "打开 %@";
 "agents.other" = "其他智能体";
 "agents.pictures" = "允许智能体查看窗口截图";
-"agents.pictures.detail" = "关闭后，智能体只能获取文字。截图会发送到智能体运行的位置，通常是云端模型。";
+"agents.pictures.detail" = "关闭后，智能体只能获取文字。截图通常会发送到云端模型。";
 "agents.press" = "按键";
 "agents.read" = "读取%@";
-"agents.ready" = "已就绪。暂无智能体连接。";
 "agents.recent" = "最近的操作";
-"agents.remove" = "移除";
 "agents.remove.label" = "从 %@ 中移除 Skyfall";
 "agents.request" = "%ld 次请求，最近一次在 %@";
 "agents.requests" = "%ld 次请求，最近一次在 %@";
 "agents.review" = "逐步复核操作";
-"agents.review.detail" = "本机模型会复核规则放行的点按、键入和网址，拿不准时会请你确认。模型可能有遗漏，也不会代你批准操作。";
+"agents.review.detail" = "本机模型会复核规则放行的步骤，拿不准时会询问你。模型可能有遗漏。";
 "agents.running" = "正在运行";
 "agents.screen" = "屏幕";
 "agents.screenshot" = "截取%@的画面";
 "agents.scroll" = "滚动";
-"agents.since" = "自 %@ 起连接";
+"agents.sessions" = "%ld 个会话";
+"agents.sessions.folders" = "%ld 个会话：%@";
 "agents.type" = "键入";
 "agents.unfinished" = "未完成";
 "agents.unused" = "尚未使用";
-"agents.working" = "正在为 %@ 执行任务";
 
 /* AgentLimitsViews */
 "limits.add" = "添加";
@@ -327,7 +326,6 @@
 "limits.readOnly.detail" = "只能查看窗口，不能点按、键入或打开任何内容。";
 "limits.readsOnly" = "只读";
 "limits.remove" = "移除限制";
-"limits.title" = "各智能体的限制";
 "limits.until" = "截至 %@";
 
 /* HistoryView */

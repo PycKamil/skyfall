@@ -27,7 +27,6 @@ struct ConnectedAgent: Identifiable, Equatable {
     var folder: String?
     /// What its calls carry; nil when it sent none.
     var session: String?
-    var since = Date()
     var requests = 0
     var lastRequest: Date?
 
@@ -181,13 +180,22 @@ struct AgentsSections: View {
                     detail: l10n.string("agents.allow.detail", table: .settings)
                 )
             }
-            if agents.isOn { status }
-        }
-        if agents.isOn, !model.connected.isEmpty {
-            Section(l10n.string("agents.now", table: .settings)) {
-                ForEach(model.connected) { ConnectedAgentRow(agent: $0) }
+            if agents.isOn, model.failed {
+                SettingsFootnote(l10n.string("agents.failed", table: .settings), symbol: "exclamationmark.triangle.fill")
+            }
+        } footer: {
+            if !agents.isOn {
+                SettingsFootnote(
+                    l10n.string("agents.off", table: .settings),
+                    symbol: "lock.shield")
             }
         }
+        if agents.isOn { settings }
+    }
+
+    @ViewBuilder private var settings: some View {
+        AgentListSection(
+            connector: model.connector, connected: model.connected, agents: $agents, working: model.working?.client)
         Section {
             HStack(spacing: 10) {
                 ForEach(AgentSettings.Access.allCases, id: \.self, content: card)
@@ -220,32 +228,11 @@ struct AgentsSections: View {
                 symbol: "lock.shield"
             )
         }
-        .disabled(!agents.isOn)
-        if agents.isOn { AgentLimitsSection(agents: $agents, connected: model.connected.map(\.client)) }
-        AgentConnectSection(connector: model.connector, connected: model.connected)
-        .disabled(!agents.isOn)
         if !model.activity.isEmpty {
             Section(l10n.string("agents.recent", table: .settings)) {
                 ForEach(model.activity) { AgentActivityRow(activity: $0) }
             }
         }
-    }
-
-    private var status: some View {
-        let (color, text): (Color, String) = if model.failed {
-            (.red, l10n.string("agents.failed", table: .settings))
-        } else if let working = model.working {
-            (.blue, l10n.format("agents.working", table: .settings, working.client))
-        } else if let presence = model.presence(l10n: l10n) {
-            (.green, presence)
-        } else {
-            (.secondary, l10n.string("agents.ready", table: .settings))
-        }
-        return HStack(spacing: 8) {
-            Circle().fill(color).frame(width: 8, height: 8).padding(.horizontal, 9)
-            Text(text).font(.callout).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private func card(_ access: AgentSettings.Access) -> some View {
@@ -313,30 +300,6 @@ private struct AgentScene: View {
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
         }
         .accessibilityHidden(true)
-    }
-}
-
-private struct ConnectedAgentRow: View {
-    @Environment(\.l10n) private var l10n
-    let agent: ConnectedAgent
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "terminal.fill").foregroundStyle(.indigo).frame(width: 16)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(agent.client).lineLimit(1)
-                // Named as a folder: "Claude Code in skyfall" reads like a
-                // misspelled Skyfall.
-                let use = agent.use(l10n: l10n)
-                Text(agent.folder.map { l10n.format("agents.folder", table: .settings, $0, use) } ?? use)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            let time = agent.since.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: l10n.locale))
-            Text(l10n.format("agents.since", table: .settings, time))
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 

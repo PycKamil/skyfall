@@ -1,4 +1,5 @@
 import Foundation
+import SkyfallSession
 import Testing
 @testable import SkyfallApp
 
@@ -160,5 +161,22 @@ import Testing
         #expect(AgentClient.codex.isNamed("codex-mcp-client") && AgentClient.cursor.isNamed("cursor-vscode"))
         #expect(!AgentClient.claudeCode.isNamed("claude-ai") && !AgentClient.codex.isNamed("My Codex"))
         #expect(AgentClient.codex.command(executable: "/a b") == "codex mcp add skyfall -- '/a b' --mcp")
+    }
+
+    @Test("A row tells of every session and of the limits")
+    func presence() {
+        let connected = [
+            ConnectedAgent(client: "claude-code", folder: "site"), ConnectedAgent(client: "claude-code", folder: "app"),
+            ConnectedAgent(client: "Zed"), ConnectedAgent(client: "Codex", folder: "site"),
+        ]
+        func row(_ name: String) -> AgentPresence {
+            AgentPresence(names: [name], connected: connected, limits: ["Zed": AgentLimits(readsOnly: true), "Old": AgentLimits(apps: [:])])
+        }
+        #expect(row("claude-code").detail() == "2 sessions: site, app")
+        #expect(row("claude-code").help() == "Folder “site” · Not used yet\nFolder “app” · Not used yet")
+        #expect(row("Zed").detail() == "In use now \u{00B7} Reads only")
+        #expect(row("Codex").detail() == "In use in “site”")
+        #expect(row("Old").detail() == "No apps" && !row("Old").isLive)
+        #expect(row("cursor-vscode").detail() == nil)
     }
 }

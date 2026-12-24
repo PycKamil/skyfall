@@ -1,5 +1,6 @@
 import AppKit
 import SkyfallL10n
+import SkyfallSession
 import SwiftUI
 
 // ---------------------------------------------------------------------------
@@ -430,19 +431,81 @@ final class AgentConnector: ObservableObject {
     }
 }
 
-struct AgentConnectSection: View {
+/// What the list says about one agent, from its sessions and its limits.
+struct AgentPresence {
+    /// The names it goes by; mostly one.
+    let names: [String]
+    let sessions: [ConnectedAgent]
+    let limits: [AgentLimits]
+
+    init(names: [String], connected: [ConnectedAgent], limits: [String: AgentLimits]) {
+        self.names = names
+        sessions = connected.filter { names.contains($0.client) }
+        self.limits = names.compactMap { limits[$0] }.filter { !$0.isEmpty }
+    }
+
+    var isLive: Bool { !sessions.isEmpty }
+
+    /// Every name there is, now or in the limits.
+    static func names(connected: [String], limited: some Sequence<String>) -> [String] {
+        Set(connected).union(limited).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// nil when there is nothing to say.
+    func detail(l10n: L10n = .english) -> String? {
+        var parts: [String] = []
+        let folders = sessions.compactMap(\.folder)
+        if sessions.count == 1 {
+            parts.append(folders.first.map { l10n.format("agents.live.folder", table: .settings, $0) }
+                ?? l10n.string("agents.live.detail", table: .settings))
+        } else if sessions.count > 1 {
+            parts.append(folders.isEmpty
+                ? l10n.format("agents.sessions", table: .settings, sessions.count)
+                : l10n.format("agents.sessions.folders", table: .settings, sessions.count,
+                    folders.joined(separator: l10n.string("limits.listSeparator", table: .settings))))
+        }
+        parts += limits.map { $0.summary(l10n: l10n) }
+        return parts.isEmpty ? nil : parts.joined(separator: l10n.string("separator", table: .settings))
+    }
+
+    /// How much each session was used.
+    func help(l10n: L10n = .english) -> String {
+        sessions.map { session in
+            let use = session.use(l10n: l10n)
+            return session.folder.map { l10n.format("agents.folder", table: .settings, $0, use) } ?? use
+        }.joined(separator: "\n")
+    }
+}
+
+struct AgentListSection: View {
     @Environment(\.l10n) private var l10n
     @ObservedObject var connector: AgentConnector
     let connected: [ConnectedAgent]
+    @Binding var agents: AgentSettings
+    var working: String?
 
+    private struct Limited: Identifiable { let id: String }
+    @State private var limited: Limited?
     @State private var showsOther = false
+
+    /// Names an agent goes by, now or in the limits.
+    private var names: [String] {
+        AgentPresence.names(connected: connected.map(\.client), limited: agents.limits.keys)
+    }
+    /// Agents Skyfall has no Connect button for.
+    private var others: [String] { names.filter { name in !AgentClient.allCases.contains { $0.isNamed(name) } } }
+
+    private func presence(_ names: [String]) -> AgentPresence {
+        AgentPresence(names: names, connected: connected, limits: agents.limits)
+    }
 
     var body: some View {
         Section {
             ForEach(AgentClient.allCases) { row($0) }
+            ForEach(others, id: \.self) { row($0) }
             DisclosureGroup(text("agents.other"), isExpanded: $showsOther) { other }
         } header: {
-            Text(text("agents.connect"))
+            Text(text("agents.list"))
                 .task { await connector.refresh() }
                 // Back from installing an agent, or from Terminal.
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -451,9 +514,61 @@ struct AgentConnectSection: View {
         } footer: {
             if connector.isTemporary {
                 SettingsFootnote(text("agents.move"), symbol: "exclamationmark.triangle")
-            } else {
-                SettingsFootnote(text("agents.connect.note"), symbol: "lock.shield")
             }
+        }
+        .sheet(item: $limited) { agent in
+            AgentLimitsSheet(name: agent.id, limits: Binding(
+                get: { agents.limits(for: agent.id) }, set: { agents.setLimits($0, for: agent.id) }
+            ))
+            .skyfallLocalization(l10n)
+        }
+    }
+
+    private func badge(_ agent: AgentPresence) -> some View {
+        let works = working.map(agent.names.contains) == true
+        return HStack(spacing: 5) {
+            if works || agent.isLive {
+                Circle().fill(works ? .blue : .green).frame(width: 7, height: 7).accessibilityHidden(true)
+            } else {
+                Image(systemName: "checkmark").font(.caption).accessibilityHidden(true)
+            }
+            Text(text(works ? "agents.busy" : agent.isLive ? "agents.live" : "agents.added"))
+        }
+        .font(.callout).foregroundStyle(.secondary)
+    }
+
+    /// The menu of a row; `items` come after the limits.
+    private func more(
+        _ title: String, _ agent: AgentPresence, @ViewBuilder items: () -> some View = { EmptyView() }
+    ) -> some View {
+        Menu {
+            ForEach(agent.names, id: \.self) { name in
+                Button(agent.names.count == 1
+                    ? text("limits.edit") : l10n.format("limits.label", table: .settings, name)
+                ) { limited = Limited(id: name) }
+            }
+            items()
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(l10n.format("agents.more", table: .settings, title))
+    }
+
+    /// An agent that was set up by hand.
+    private func row(_ name: String) -> some View {
+        let agent = presence([name])
+        return HStack(spacing: 8) {
+            SettingsRowLabel(
+                symbol: "puzzlepiece.extension.fill", tint: .gray, title: name, detail: agent.detail(l10n: l10n) ?? ""
+            )
+            .help(agent.help(l10n: l10n))
+            .accessibilityElement(children: .combine)
+            Spacer()
+            if agent.isLive { badge(agent) }
+            more(name, agent)
         }
     }
 
@@ -461,66 +576,77 @@ struct AgentConnectSection: View {
 
     private func row(_ client: AgentClient) -> some View {
         let state = connector.states[client]
-        let live = state == .added ? connected.last { client.isNamed($0.client) } : nil
+        let agent = presence(names.filter(client.isNamed))
         return HStack(spacing: 8) {
             HStack(spacing: 10) {
                 icon(client)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(client.name)
-                    Text(detail(client, state, live)).font(.caption)
+                    Text(detail(client, state, agent)).font(.caption)
                         .foregroundStyle(connector.failed.contains(client) ? .red : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .opacity(state == .missing ? 0.6 : 1)
+            .opacity(state == .missing && !agent.isLive ? 0.6 : 1)
+            .help(agent.help(l10n: l10n))
             .accessibilityElement(children: .combine)
             Spacer()
             if connector.busy.contains(client) {
                 ProgressView().controlSize(.small)
             } else {
-                buttons(client, state, isLive: live != nil)
+                buttons(client, state, agent)
             }
         }
     }
 
     @ViewBuilder
-    private func buttons(_ client: AgentClient, _ state: AgentConnection?, isLive: Bool) -> some View {
-        if state == .missing || connector.failed.contains(client),
-            let command = client.command(executable: connector.executable) {
+    private func buttons(_ client: AgentClient, _ state: AgentConnection?, _ agent: AgentPresence) -> some View {
+        let command = client.command(executable: connector.executable)
+        let failed = connector.failed.contains(client)
+        if failed, let command {
             CopyButton(title: text("agents.copyCommand"), text: command).disabled(connector.isTemporary)
         }
-        switch state {
-        case .found:
-            button("agents.add", client) { Task { await connector.connect(client) } }
+        // One set up in another way, such as for one project, is there too.
+        let shown = agent.isLive || state == .added
+        if shown {
+            badge(agent)
+        } else if state == .found {
+            Button(text("agents.add")) { Task { await connector.connect(client) } }
                 .disabled(connector.isTemporary)
-        case .added:
-            HStack(spacing: 4) {
-                Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
-                Text(text(isLive ? "agents.live" : "agents.added"))
+                .accessibilityLabel(l10n.format("agents.add.label", table: .settings, client.name))
+        }
+        let copies = state == .missing && command != nil
+        if shown || copies || !agent.names.isEmpty {
+            more(client.name, agent) {
+                if copies, let command {
+                    Button(text("agents.copyCommand")) { copy(command) }.disabled(connector.isTemporary)
+                }
+                if state == .added {
+                    Divider()
+                    Button(l10n.format("agents.remove.label", table: .settings, client.name), role: .destructive) {
+                        Task { await connector.remove(client) }
+                    }
+                } else if shown, state == .found {
+                    Button(l10n.format("agents.add.label", table: .settings, client.name)) {
+                        Task { await connector.connect(client) }
+                    }
+                    .disabled(connector.isTemporary)
+                }
             }
-            .font(.callout).foregroundStyle(.green)
-            button("agents.remove", client) { Task { await connector.remove(client) } }
-        case .missing, nil: EmptyView()
         }
     }
 
-    private func button(_ key: String, _ client: AgentClient, action: @escaping () -> Void) -> some View {
-        Button(text(key), action: action)
-            .accessibilityLabel(l10n.format("\(key).label", table: .settings, client.name))
-    }
-
-    private func detail(_ client: AgentClient, _ state: AgentConnection?, _ live: ConnectedAgent?) -> String {
+    private func detail(_ client: AgentClient, _ state: AgentConnection?, _ agent: AgentPresence) -> String {
         if connector.busy.contains(client) { return text("agents.changing") }
         if connector.failed.contains(client) {
             return text(client == .cursor ? "agents.failed.file" : "agents.failed.command")
         }
+        if let detail = agent.detail(l10n: l10n), agent.isLive || state == .added { return detail }
         switch state {
         case nil: return " "
         case .missing: return text("agents.missing")
         case .found: return text("agents.found")
-        case .added:
-            guard let live else { return text("agents.added.detail") }
-            return live.folder.map { l10n.format("agents.live.folder", table: .settings, $0) } ?? text("agents.live.detail")
+        case .added: return text("agents.added.detail")
         }
     }
 
@@ -562,6 +688,11 @@ struct AgentConnectSection: View {
     }
 }
 
+private func copy(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+}
+
 private struct CopyButton: View {
     @Environment(\.l10n) private var l10n
     let title: String
@@ -573,8 +704,7 @@ private struct CopyButton: View {
             copied ? l10n.string("agents.copied", table: .settings) : title,
             systemImage: copied ? "checkmark" : "doc.on.doc"
         ) {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+            copy(text)
             copied = true
             Task {
                 try? await Task.sleep(for: .seconds(2))
