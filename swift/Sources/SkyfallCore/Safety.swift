@@ -217,7 +217,7 @@ public func needsConfirmationPress(
         if key == "delete" { return true }
         if key == "escape" && others.contains("option") { return true }
         if key == "return" {
-            if isChatOrMailApp(frontAppName) || isTerminalApp(frontAppName, bundleId: bundleId) { return true }
+            if isChatOrMailApp(frontAppName, bundleId: bundleId) || isTerminalApp(frontAppName, bundleId: bundleId) { return true }
             return sendsFromPage(focused)
         }
     }
@@ -229,7 +229,7 @@ public func needsConfirmationPress(
             return false
         }
         if focused?.isSearchOrAddress == true { return false }
-        if isChatOrMailApp(frontAppName) || isTerminalApp(frontAppName, bundleId: bundleId) { return true }
+        if isChatOrMailApp(frontAppName, bundleId: bundleId) || isTerminalApp(frontAppName, bundleId: bundleId) { return true }
         return sendsFromPage(focused)
     }
     if key == "delete" && others == ["command", "shift"] { return true }
@@ -275,8 +275,11 @@ public func isTerminalApp(_ name: String?, bundleId: String? = nil) -> Bool {
         || name.map { Language.any(\.terminalApps, in: $0) } ?? false
 }
 
-public func isChatOrMailApp(_ name: String?) -> Bool {
-    name.map { Language.any(\.chatOrMailApps, in: $0) } ?? false
+/// Mail and Messages by their identifiers too: they are the ones whose names
+/// macOS translates. The others are called the same everywhere.
+public func isChatOrMailApp(_ name: String?, bundleId: String? = nil) -> Bool {
+    ["com.apple.mail", "com.apple.mobilesms"].contains(bundleId?.lowercased() ?? "")
+        || name.map { Language.any(\.chatOrMailApps, in: $0) } ?? false
 }
 
 /// True for a field only the person types into, going by its label.
