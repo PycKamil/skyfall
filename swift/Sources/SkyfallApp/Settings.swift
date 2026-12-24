@@ -54,7 +54,7 @@ enum SettingsTab: String, CaseIterable {
         case .voice: return 750
         case .agents: return 640
         case .privacy: return 270
-        case .models: return 470
+        case .models: return 530
         case .about: return 410
         }
     }
@@ -186,6 +186,9 @@ final class SettingsController {
     var voiceEngine: VoiceEngineKind = VoiceSettings().engine {
         didSet { VoiceSettings().engine = voiceEngine }
     }
+    var fasterAnswers = ModelSettings().fasterAnswers {
+        didSet { ModelSettings().fasterAnswers = fasterAnswers }
+    }
     var lastActionMs: Double?
     var medianActionMs: Double?
     var onThresholdChange: ((Double) -> Void)?
@@ -199,6 +202,7 @@ final class SettingsController {
     var onActivationChange: ((VoiceActivation) -> Void)?
     var onTypeShortcutChange: ((TypeShortcut) -> Void)?
     var onVoiceEngineChange: ((VoiceEngineKind) -> Void)?
+    var onFasterAnswersChange: (() -> Void)?
     var onInputDeviceChange: (() -> Void)?
     var onSpeechLanguageChange: (() -> Void)?
     var onPreviewVoice: ((Bool) -> Void)?
@@ -376,6 +380,11 @@ final class SettingsController {
                 self.onVoiceEngineChange?($0)
                 self.refresh()
             }),
+            fasterAnswers: Binding(get: { self.fasterAnswers }, set: {
+                self.fasterAnswers = $0
+                self.onFasterAnswersChange?()
+                self.refresh()
+            }),
             lastActionMs: lastActionMs,
             medianActionMs: medianActionMs,
             demoMode: demoMode,
@@ -435,6 +444,7 @@ private struct SettingsPane: View {
     @Binding var idleBar: IdleBar
     @Binding var typeShortcut: TypeShortcut
     @Binding var voiceEngine: VoiceEngineKind
+    @Binding var fasterAnswers: Bool
     let lastActionMs: Double?
     let medianActionMs: Double?
     let demoMode: Bool
@@ -720,6 +730,10 @@ private struct SettingsPane: View {
             }
         }
         Section {
+            Toggle(isOn: $fasterAnswers) {
+                Text(l10n.string("performance.faster", table: .settings))
+                Text(l10n.string("performance.faster.detail", table: .settings))
+            }
             if let lastActionMs, let medianActionMs {
                 LabeledContent(l10n.string("performance.last", table: .settings), value: duration(lastActionMs))
                 LabeledContent(l10n.string("performance.median", table: .settings), value: duration(medianActionMs))

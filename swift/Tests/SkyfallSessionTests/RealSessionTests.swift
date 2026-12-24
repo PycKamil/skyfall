@@ -49,11 +49,17 @@ final class FakeModel: Model, @unchecked Sendable {
         gatedCalls += 1
     }
 
+    /// `decideCalls` finished when the drafter setting came.
+    private(set) var decidedBeforeReload: [Int] = []
+    private var decided = 0
+
     func ensureReady() throws -> Double { loadMs }
+    func setSpeculativeDecoding(_ on: Bool) throws { decidedBeforeReload.append(decided) }
     func prepare(_ elements: [ModelElement]) throws -> Double { prepareCalls += 1; return 0.5 }
     func decide(_ elements: [ModelElement], task: String, shortlist: Int?) throws -> ModelDecision {
         decideCounter += 1
         tasks.append(task)
+        defer { decided += 1 }
         awaitGate()
         if let picker { return ModelDecision(index: picker(elements, task), p: 0.97) }
         if !decideQueue.isEmpty { return decideQueue.removeFirst() }
@@ -152,6 +158,55 @@ final class FakeModel: Model, @unchecked Sendable {
         events.allSteps().contains { steps in
             steps.contains { $0.status == .current && $0.detail == detail }
         }
+    }
+
+    @Test("A model reload waits for the decision that is running")
+    func reloadWaitsForRunningWork() async throws {
+        let model = FakeModel()
+        model.decideResult = ModelDecision(index: 0, p: 0.97)
+        model.shuffledResult = ModelDecision(index: 0, p: 0.97)
+        let gate = DispatchSemaphore(value: 0)
+        model.gate = gate
+        let (session, driver) = makeSession(model: model)
+        let collector = startCollecting(session)
+
+        driver.submitRequest("Open the weather forecast", previewOnly: true)
+        try await collector.waitUntil(timeout: 15) { _ in model.decideCalls == 1 }
+        let reload = driver.reloadModel()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.decidedBeforeReload.isEmpty)
+        gate.signal()
+        await reload.value
+
+        #expect(model.decidedBeforeReload == [1])
+        try await collector.waitUntil { $0.lastResponse() != nil }
+        #expect(collector.all.lastResponse() == .completed)
+    }
+
+    @Test("Turning faster answers off and on again keeps the session and its answers",
+          .enabled(if: ProcessInfo.processInfo.environment["SKYFALL_REAL_MODEL"] == "1"))
+    func fasterAnswersToggle() async throws {
+        let driver = RealSession(
+            micEnabled: false, modelsRoot: repoRoot.appendingPathComponent("models"),
+            actionLog: ActionLog(directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent("skyfall-session-log-\(UUID().uuidString)"))
+        )
+        driver.treeFileOverride = repoRoot.appendingPathComponent("bench/everyday/safari_tree.txt")
+        let collector = startCollecting(SkyfallSession(driver: driver))
+        defer { UserDefaults.standard.removeObject(forKey: "skyfall.fasterAnswers") }
+        var answers: [String] = []
+        for faster in [true, false, true] {
+            ModelSettings().fasterAnswers = faster
+            await driver.reloadModel().value
+            let before = collector.all.count
+            driver.submitRequest("What is this page about?", previewOnly: true)
+            try await collector.waitUntil(timeout: 90) { Array($0.dropFirst(before)).lastResponse() != nil }
+            let events = Array(collector.all.dropFirst(before))
+            #expect(events.lastResponse() == .completed)
+            answers += events.compactMap { if case .proposedAction(let action) = $0 { action.text } else { nil } }.suffix(1)
+        }
+        await driver.finishWarming()
+        #expect(answers.count == 3 && Set(answers).count == 1, "\(answers)")
     }
 
     // MARK: Stages

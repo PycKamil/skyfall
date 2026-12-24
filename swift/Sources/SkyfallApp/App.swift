@@ -1110,6 +1110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.startSession(demo: false)
         }
         settings.store = store
+        settings.onFasterAnswersChange = { [weak self] in (self?.driver as? RealSession)?.reloadModel() }
         settings.onInputDeviceChange = { [weak self] in (self?.driver as? RealSession)?.inputDeviceChanged() }
         settings.onSpeechLanguageChange = { [weak self] in
             guard let self, self.driver is RealSession, self.settings.voiceEngine == .appleSpeechAnalyzer

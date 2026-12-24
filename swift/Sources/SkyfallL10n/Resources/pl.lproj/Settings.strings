@@ -87,6 +87,8 @@
 "models.voice.detail" = "Dla rozpoznawania mowy Parakeet. Apple SpeechAnalyzer nie wymaga pobierania.";
 "performance.detail" = "Czas od początku polecenia do proponowanej czynności. Mediana obejmuje do 10 ostatnich poleceń w tej sesji.";
 "performance.empty" = "Czasy odpowiedzi pojawią się, gdy Skyfall wykona polecenie.";
+"performance.faster" = "Szybsze odpowiedzi";
+"performance.faster.detail" = "Skyfall odgaduje kolejne słowa, a potem je sprawdza. Sformułowania mogą się nieco różnić.";
 "performance.last" = "Ostatnia odpowiedź";
 "performance.median" = "Mediana ostatnich";
 "performance.title" = "Wydajność";
