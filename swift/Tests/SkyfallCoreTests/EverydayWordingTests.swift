@@ -33,6 +33,35 @@ import Testing
         #expect(try plan(task)?.confirmation == false)
     }
 
+    @Test("Closing a named app window closes the current window", arguments: [
+        "close Activity Monitor window", "close this Activity Monitor window",
+        "close that Activity Monitor window", "close the Activity Monitor window",
+        "close current Activity Monitor window", "close the current Activity Monitor window",
+        "close Safari window", "close this Safari window", "close that Safari window",
+        "close the Safari window", "close current Safari window", "close the current Safari window",
+        "close Finder window", "close this Finder window", "close that Finder window",
+        "close the Finder window", "close current Finder window", "close the current Finder window",
+        "close TextEdit window", "close this TextEdit window", "close that TextEdit window",
+        "close the TextEdit window", "close current TextEdit window", "close the current TextEdit window",
+        "close Google Chrome window", "close this Google Chrome window",
+        "close that Google Chrome window", "close the Google Chrome window",
+        "close current Google Chrome window", "close the current Google Chrome window",
+    ])
+    func closesNamedWindow(_ task: String) throws {
+        #expect(try keys(task) == ["cmd+w"], "\(task)")
+        #expect(try plan(task)?.confirmation == false, "\(task)")
+    }
+
+    @Test("A named window close does not become an app quit")
+    func namedWindowCloseIsNotQuit() {
+        for task in ["close Activity Monitor window", "close this Safari window", "close the current Finder window"] {
+            #expect(parseRequest(task) == .single(.closeWindow), "\(task)")
+        }
+        for task in ["close Activity Monitor", "close this popup", "close the window on the left"] {
+            #expect(parseRequest(task) != .single(.closeWindow), "\(task)")
+        }
+    }
+
     @Test("A name that is no app quits nothing", arguments: [
         "close this popup", "close the window on the left", "quit whatever this is", "close the sidebar please",
         "scroll down and close this popup",

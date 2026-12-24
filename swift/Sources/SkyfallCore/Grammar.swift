@@ -236,6 +236,22 @@ private let quitFrontPhrases = phrases(
     ["quit ", "exit ", "close "].flatMap { verb in thisOne.map { verb + $0 } }, ["app", "application"]
 ).union(["quit", "exit"])
 
+/// "Close this [app] window" describes the current window, not an app to quit.
+/// Keep the match narrow: it must be a close request ending in "window" and
+/// contain a non-empty name after any optional demonstrative.
+private func closesNamedWindow(_ lowered: String) -> Bool {
+    guard lowered.hasPrefix("close "), lowered.hasSuffix(" window") else { return false }
+    var name = String(lowered.dropFirst("close ".count).dropLast(" window".count))
+        .trimmingCharacters(in: .whitespaces)
+    for determiner in ["the current ", "this ", "that ", "the ", "current "] {
+        if name.hasPrefix(determiner) {
+            name = String(name.dropFirst(determiner.count)).trimmingCharacters(in: .whitespaces)
+            break
+        }
+    }
+    return !name.isEmpty
+}
+
 private func parseCommand(_ lowered: String, original: String) -> Command? {
     // Session control.
     switch lowered {
@@ -304,7 +320,7 @@ private func parseCommand(_ lowered: String, original: String) -> Command? {
 
     // Windows / quit / exit / close <app>.
     if newWindowPhrases.contains(lowered) { return .newWindow }
-    if closeWindowPhrases.contains(lowered) { return .closeWindow }
+    if closeWindowPhrases.contains(lowered) || closesNamedWindow(lowered) { return .closeWindow }
     if quitFrontPhrases.contains(lowered) { return .quitApp(name: "") }
     for prefix in ["quit ", "exit ", "close "] {
         if lowered.hasPrefix(prefix) {
