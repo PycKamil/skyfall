@@ -15,10 +15,6 @@ let otherControls: [String: WordList] = [
         "überweisen", "veröffentlichen", "kündigen", "zurücksetzen", "deinstallieren", "abmelden",
         "papierkorb leeren", "ausschalten", "neustart",
     ]),
-    "fr": WordList(words: [
-        "supprimer", "effacer", "envoyer", "acheter", "payer", "commander", "publier", "réinitialiser",
-        "désinstaller", "se déconnecter", "vider la corbeille", "éteindre", "redémarrer", "résilier",
-    ]),
     "it": WordList(words: [
         "elimina", "cancella", "rimuovi", "invia", "acquista", "compra", "paga", "pubblica", "disinstalla",
         "ripristina", "svuota",

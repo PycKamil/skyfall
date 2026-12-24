@@ -22,6 +22,10 @@
 - **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
   Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
   common words in German, French, Italian, Portuguese and Dutch.
+- **Risky actions in French:** deleting, sending, paying and the like ask for Confirm in
+  French apps too, "oui" or "non" answers a question, "arrête" or "attends" stops a
+  running request, and apps are known by their French names. A control on the screen goes
+  before a translated name: "open plans" clicks a "Plans" link, and opens Maps without one.
 - **Fix:** "What reminders do I have?" could get "I do not have access to your personal
   reminders" with the reminders on the screen. Questions about your own things are now
   answered from what the screen shows.
