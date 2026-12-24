@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# 1-command local launcher for Skyfall powered by our standalone fused MLX RSI model.
+# Runs 100% locally on 127.0.0.1 (never leaves your Mac).
+#
+# Usage:
+#   bash scripts/run_skyfall_mlx.sh --app              # Start MLX server + launch SkyfallApp GUI
+#   bash scripts/run_skyfall_mlx.sh act "Open Safari"  # Start MLX server (if needed) + run Skyfall CLI
+#   bash scripts/run_skyfall_mlx.sh --status           # Check if MLX server is running
+#   bash scripts/run_skyfall_mlx.sh --stop             # Stop background MLX server
+set -euo pipefail
+umask 077
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PORT="${SKYFALL_MLX_PORT:-8765}"
+if [[ ! "$PORT" =~ ^[0-9]+$ ]] || (( 10#$PORT < 1 || 10#$PORT > 65535 )); then
+  echo "Error: SKYFALL_MLX_PORT must be an integer between 1 and 65535 (got: '$PORT')." >&2
+  exit 1
+fi
+URL="http://127.0.0.1:${PORT}"
+STATE_DIR="${SKYFALL_MLX_STATE_DIR:-$HOME/Library/Caches/skyfall-mlx}"
+if [[ -L "$STATE_DIR" ]]; then
+  echo "Error: refusing to use symlinked state directory: $STATE_DIR" >&2
+  exit 1
+fi
+mkdir -p "$STATE_DIR"
+chmod 700 "$STATE_DIR"
+PID_FILE="$STATE_DIR/mlx-${PORT}.pid"
+LOG_FILE="$STATE_DIR/mlx-${PORT}.log"
+
+# Pick newest standalone fused RSI champion automatically unless overridden.
+# If SKYFALL_HF_REPO is set and no local model is found, download it via hf CLI.
+resolve_model() {
+  if [[ -n "${SKYFALL_MLX_MODEL:-}" ]]; then
+    echo "$SKYFALL_MLX_MODEL"
+    return
+  fi
+  for cand in \
+    "$ROOT/rsi-runs/rsi-v12/fused-model" \
+    "$ROOT/rsi-runs/rsi-v11/fused-model" \
+    "$ROOT/rsi-runs/rsi-v10/fused-model" \
+    "$ROOT/rsi-runs/rsi-v9/fused-model" \
+    "$ROOT/rsi-runs/rsi-v8/fused-model" \
+    "$ROOT/models/skyfall-mlx-4bit-rsi" \
+    "$ROOT/models/gemma-4-E2B-it-MLX-4bit"; do
+    if [[ -f "$cand/config.json" ]]; then
+      echo "$cand"
+      return
+    fi
+  done
+  if [[ -n "${SKYFALL_HF_REPO:-}" ]]; then
+    local dest="$ROOT/models/skyfall-mlx-4bit-rsi"
+    local hf_bin="$ROOT/.venv-rsi/bin/hf"
+    [[ -x "$hf_bin" ]] || hf_bin="$(command -v hf || true)"
+    if [[ -z "$hf_bin" ]]; then
+      echo "Error: hf CLI not found; install huggingface-hub or set SKYFALL_MLX_MODEL." >&2
+      exit 1
+    fi
+    echo "==> Downloading ${SKYFALL_HF_REPO} into ${dest}..." >&2
+    "$hf_bin" download "$SKYFALL_HF_REPO" --local-dir "$dest" >&2
+    echo "$dest"
+    return
+  fi
+  echo "Error: no local MLX model found under $ROOT/rsi-runs or $ROOT/models (set SKYFALL_MLX_MODEL or SKYFALL_HF_REPO)" >&2
+  exit 1
+}
+
+is_healthy() {
+  curl -sf "${URL}/health" >/dev/null 2>&1
+}
+
+stop_server() {
+  if [[ -L "$PID_FILE" ]]; then
+    echo "Error: refusing to read symlinked PID file: $PID_FILE" >&2
+    exit 1
+  fi
+  if [[ -f "$PID_FILE" ]]; then
+    PID="$(tr -d '[:space:]' < "$PID_FILE")"
+    if [[ "$PID" =~ ^[0-9]+$ ]] && kill -0 "$PID" 2>/dev/null; then
+      if ps -p "$PID" -o command= 2>/dev/null | grep -q 'mlx_server\.py'; then
+        kill "$PID" 2>/dev/null || true
+        echo "Stopped Skyfall MLX server (PID $PID)"
+      else
+        echo "Refusing to kill PID $PID (not mlx_server.py); removing stale PID file." >&2
+      fi
+    fi
+    rm -f "$PID_FILE"
+  else
+    echo "Skyfall MLX server is not running (no PID file at $PID_FILE)."
+  fi
+}
+
+ensure_server() {
+  if is_healthy; then
+    return 0
+  fi
+  if [[ -L "$PID_FILE" || -L "$LOG_FILE" ]]; then
+    echo "Error: refusing to write to symlinked state file in $STATE_DIR" >&2
+    exit 1
+  fi
+  local py_bin="$ROOT/.venv-rsi/bin/python"
+  if [[ ! -x "$py_bin" ]]; then
+    echo "Error: MLX virtualenv python not found at $py_bin" >&2
+    exit 1
+  fi
+  MODEL_DIR="$(resolve_model)"
+  echo "==> Starting local Skyfall MLX server on ${URL}"
+  echo "    Model: ${MODEL_DIR}"
+  nohup "$py_bin" -u "$ROOT/scripts/rsi/mlx_server.py" \
+    --host 127.0.0.1 \
+    --model "$MODEL_DIR" \
+    --port "$PORT" > "$LOG_FILE" 2>&1 &
+  SRV_PID=$!
+  echo "$SRV_PID" > "$PID_FILE"
+  for _ in $(seq 1 60); do
+    if is_healthy; then
+      echo "==> MLX server ready (PID $SRV_PID, log: $LOG_FILE)"
+      return 0
+    fi
+    if ! kill -0 "$SRV_PID" 2>/dev/null; then
+      echo "Error: MLX server exited early. Check $LOG_FILE" >&2
+      tail -n 20 "$LOG_FILE" >&2 || true
+      rm -f "$PID_FILE"
+      exit 1
+    fi
+    sleep 0.25
+  done
+  echo "Error: MLX server failed to become healthy. Check $LOG_FILE" >&2
+  tail -n 20 "$LOG_FILE" >&2 || true
+  exit 1
+}
+
+case "${1:-}" in
+  --stop)
+    stop_server
+    exit 0
+    ;;
+  --status)
+    if is_healthy; then
+      echo "Skyfall MLX server RUNNING at ${URL} ($(curl -sf "${URL}/health"))"
+    else
+      echo "Skyfall MLX server STOPPED (${URL})"
+    fi
+    exit 0
+    ;;
+  --app|"")
+    ensure_server
+    APP_BUNDLE="$ROOT/build/Skyfall.app"
+    if [[ ! -d "$APP_BUNDLE" ]]; then
+      echo "==> Building Skyfall.app (release)..."
+      bash "$ROOT/scripts/build_app.sh" --release
+    fi
+    echo "==> Launching Skyfall.app with SKYFALL_MLX_URL=${URL}"
+    open -n --env "SKYFALL_MLX_URL=${URL}" "$APP_BUNDLE"
+    ;;
+  *)
+    ensure_server
+    export SKYFALL_MLX_URL="$URL"
+    CLI_BIN="$ROOT/swift/.build/release/skyfall"
+    if [[ ! -x "$CLI_BIN" ]]; then
+      echo "==> Building skyfall CLI (release)..."
+      swift build -c release --package-path "$ROOT/swift" --product skyfall
+    fi
+    exec "$CLI_BIN" "$@"
+    ;;
+esac

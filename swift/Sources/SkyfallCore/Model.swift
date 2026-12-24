@@ -439,10 +439,21 @@ public func modelRoot() -> URL {
 public let LITERT_MODEL_FILENAME = "gemma-4-E2B-skyfall_coreai_4k.litertlm"
 public let DEFAULT_LITERT_MODEL = "models/\(LITERT_MODEL_FILENAME)"
 
-/// Spawn the in-process FFI backend. `litertLib`/`dispatchDir` override the
-/// dylib and dispatch library locations.
+/// Spawn the in-process FFI backend, or the opt-in local loopback MLX bridge
+/// when `SKYFALL_MLX_URL` is set. `litertLib`/`dispatchDir` override the dylib
+/// and dispatch library locations.
 public func spawnModel(model: URL, litertLib: URL?, dispatchDir: URL?) throws -> any Model {
-    try FfiModel(model: model, libOverride: litertLib, dispatchOverride: dispatchDir)
+    if let mlxURL = ProcessInfo.processInfo.environment["SKYFALL_MLX_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+       !mlxURL.isEmpty
+    {
+        return try MlxBridgeModel(
+            urlString: mlxURL,
+            visionModelURL: model,
+            litertLib: litertLib,
+            dispatchDir: dispatchDir
+        )
+    }
+    return try FfiModel(model: model, libOverride: litertLib, dispatchOverride: dispatchDir)
 }
 
 // ---------------------------------------------------------------------------
