@@ -33,7 +33,8 @@ extension Language {
                 // "retire" alone: it is an English word.
                 .delete: WordList(
                     words: [
-                        "supprimer", "supprime", "supprimes", "supprimez", "suppr", "effacer", "efface", "effaces", "effacez",
+                        "supprimer", "supprime", "supprimes", "supprimez", "supprimons", "suppr",
+                        "effacer", "efface", "effaces", "effacez", "effaçons",
                         "éliminer", "eliminer", "élimine", "elimine", "élimines", "éliminez", "enlever", "enlève", "enleve", "enlèves", "enlevez",
                         "retirer", "retirez", "jetez", "écraser", "ecraser", "écrase", "ecrase", "écrasez",
                         "vider la corbeille", "vide la corbeille", "videz la corbeille", "vider corbeille",
@@ -60,12 +61,12 @@ extension Language {
                 ]),
                 // "Envoyés" is a mailbox, "Annuler l'envoi" takes it back.
                 .send: WordList(words: [
-                    "envoyer", "envoie", "envoies", "envoyez", "expédier", "expedier", "expédie", "expedie", "expédiez",
+                    "envoyer", "envoie", "envoies", "envoyez", "envoyons", "expédier", "expedier", "expédie", "expedie", "expédiez",
                     "poursuivre l envoi",
                 ]),
                 // Not "poster" or "poste" alone: an English word, and a job.
                 .publish: WordList(
-                    words: ["publier", "publie", "publies", "publiez", "soumettre", "soumets", "soumettez"]
+                    words: ["publier", "publie", "publies", "publiez", "publions", "soumettre", "soumets", "soumettez"]
                         + CommandWords.each(["poster", "poste", "postez"], objects)
                 ),
                 // "Commandes" and "Achats" are lists and "commande" is a noun.
@@ -76,7 +77,7 @@ extension Language {
                     exact: ["virement", "nouveau virement", "virement bancaire", "régler", "régler maintenant"],
                     first: ["commander", "commandez", "précommander", "precommander", "paie"],
                     words: [
-                        "payer", "paye", "payes", "payez", "tu paies", "acheter", "achète", "achete", "achètes", "achetez",
+                        "payer", "paye", "payes", "payez", "payons", "tu paies", "acheter", "achète", "achete", "achètes", "achetez",
                         "je commande", "tu commandes", "passer au paiement", "procéder au paiement", "proceder au paiement",
                         "réserver", "reserver", "réservez", "régler le solde", "faire un don", "fais un don",
                         "transférer de l argent", "transfère de l argent",
@@ -175,7 +176,8 @@ extension Language {
             ),
             losesWork: WordList(words: ["ne pas enregistrer", "ne pas sauvegarder", "ne pas conserver"] + changesLost),
             secretFields: WordList(words: [
-                "mot de passe", "code d accès", "code d acces", "code secret", "code confidentiel",
+                "mot de passe", "code d accès", "code d acces", "code secret", "code confidentiel", "code pin",
+                "code de vérification", "code de verification",
             ]),
             // "Messages" is called the same.
             chatOrMailApps: WordList(parts: ["courrier", "messagerie"]),
@@ -187,6 +189,7 @@ extension Language {
     /// it stands alone: "poste-le", "commande une pizza".
     private static let objects = [
         "le", "la", "les", "l", "un", "une", "ce", "cet", "cette", "ces", "ça", "ca", "mon", "ma", "mes", "votre", "vos", "moi", "nous",
+        "tout",
     ]
 
     /// Discard Changes, which starts like a mere "Annuler".

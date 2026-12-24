@@ -509,9 +509,18 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
     }
 }
 
-/// The app a spoken name means. A name that only sounds like an app's is left
-/// alone when something on the screen carries it.
+/// True when something on the screen carries a name that is an app's only in
+/// another language, or a nickname: "open plans" next to a link called that is
+/// not about Maps, which is "Plans" in French.
+func screenHasTranslatedName(_ name: String, elements: [Element]) -> Bool {
+    let phrase = normalizePhrase(withoutPoliteEnding(name))
+    return AppIndex.shared.isOnlyTranslated(phrase) && !ruleMatches(elements, phrase: phrase).isEmpty
+}
+
+/// The app a spoken name means. A name that only sounds like an app's, or is
+/// a translated one, is left alone when something on the screen carries it.
 func heardApp(_ name: String, elements: [Element]) -> AppRef? {
+    if screenHasTranslatedName(name, elements: elements) { return nil }
     if let app = AppIndex.shared.resolveSaid(name).singleApp { return app }
     guard case .found(let app) = AppIndex.shared.resolveHeard(name) else { return nil }
     let heard = AppIndex.joined(name)
@@ -1996,6 +2005,14 @@ func routeTurn(
         }
         var names = openNameTokens(rest)
         if names.isEmpty { names = [rest] }
+        if names.count == 1, screenHasTranslatedName(names[0], elements: elements) {
+            return try routeTurn(
+                .click, model, args: args, elements: elements,
+                modelElements: modelElements, phrase: normalizePhrase(withoutPoliteEnding(names[0])),
+                summary: summary, note: note, timings: &timings,
+                frontApp: frontApp, totalStarted: totalStarted
+            )
+        }
         var apps: [AppRef] = []
         var firstUnresolved: String?
         for name in names {

@@ -282,3 +282,65 @@ import Testing
         #expect(opened.name == app)
     }
 }
+
+/// macOS calls Maps "Plans" in French, and an English pricing page has a link
+/// called that: what is on the screen goes first.
+@Suite struct TranslatedNameOnScreenTests {
+    private func element(_ id: String, _ label: String, enabled: Bool = true) -> Element {
+        Element(id: id, role: "AXLink", label: label, x: 10, y: 100, width: 40, height: 20, enabled: enabled)
+    }
+
+    private func decide(_ task: String, _ elements: [Element], model: RouteTestModel? = nil) throws -> Decision? {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil, noSafetyCheck: true
+        )
+        let front = FrontAppInfo(name: "Safari", bundleId: "com.apple.Safari")
+        var timings = Timings()
+        guard let model else {
+            return cascadeRules(args, elements: elements, frontApp: front, timings: &timings, totalStarted: .now())
+        }
+        var loaded: (any Model)? = model
+        return try cascadeDecide(
+            args, elements: elements, frontApp: front, model: &loaded, timings: &timings, totalStarted: .now()
+        )
+    }
+
+    private func opened(_ decision: Decision?) -> String? {
+        guard case .open(let app)? = decision?.actions.first else { return nil }
+        return app.name
+    }
+
+    @Test("A link with the name is clicked", arguments: ["open plans", "Open Plans.", "open the plans", "open the Plans link"])
+    func link(task: String) throws {
+        let decision = try decide(task, [element("1", "Home"), element("2", "Plans")])
+        #expect(decision?.element?.id == "2")
+        #expect(opened(decision) == nil)
+    }
+
+    @Test("Without one that can be clicked, the app opens")
+    func noLink() throws {
+        for elements in [[], [element("1", "Pricing")], [element("1", "Plans", enabled: false)]] {
+            #expect(opened(try decide("open plans", elements)) == "Maps")
+        }
+    }
+
+    @Test("The app's own name still means the app")
+    func ownName() throws {
+        #expect(opened(try decide("open maps", [element("1", "Maps")])) == "Maps")
+    }
+
+    @Test("With two such links the app is not the way out either")
+    func twoLinks() throws {
+        let links = [element("1", "Plans"), element("2", "Plans")]
+        #expect(try decide("open plans", links) == nil)
+        for task in ["open plans", "open plans please"] {
+            let model = RouteTestModel()
+            model.routeDecision = RouteDecision(route: .open, p: 0.95)
+            model.decideResult = ModelDecision(index: 1, p: 0.95)
+            let decision = try decide(task, links, model: model)
+            #expect(opened(decision) == nil, "\(task)")
+            #expect(decision?.element?.label == "Plans", "\(task)")
+        }
+    }
+}

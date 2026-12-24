@@ -506,6 +506,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "tu achètes ça", "règle ma facture", "poste-le", "poste la photo", "retire-moi de la liste", "tu élimines ça",
         "déplace ce fichier vers la corbeille", "mets ce fichier dans la corbeille", "mets-le à la poubelle", "remets-le à zéro",
         "tu désinstalles Slack", "déconnecte-toi", "annule ma commande", "validez la commande", "jette ce fichier",
+        "retire tout", "supprimons ce mail", "envoyons ce message",
     ])
     func requests(task: String) {
         #expect(needsConfirmation(task: task, label: ""))
@@ -590,7 +591,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         for name in ["Messages", "Courrier", "Mail"] { #expect(isChatOrMailApp(name), "\(name)") }
         #expect(!isChatOrMailApp("Rappels"))
         #expect(isTerminalApp("Terminal"))
-        for label in ["Mot de passe", "Nouveau mot de passe :", "Code d’accès"] { #expect(isSecretField(label), "\(label)") }
+        for label in ["Mot de passe", "Nouveau mot de passe :", "Code d’accès", "Code PIN", "Code de vérification"] { #expect(isSecretField(label), "\(label)") }
         for label in ["Nom", "Mot-clé", "Code postal"] { #expect(!isSecretField(label), "\(label)") }
         // The dialog for the default browser: Utiliser « Safari ».
         #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["utiliser", "safari"]) } == ["safari"])
