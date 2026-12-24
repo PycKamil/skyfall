@@ -11,6 +11,9 @@
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **Risky actions in French:** deleting, sending, paying and the like ask for Confirm in
+  French apps too, "oui" or "non" answers a question, "arrête" or "attends" stops a
+  running request, and apps are known by their French names.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it

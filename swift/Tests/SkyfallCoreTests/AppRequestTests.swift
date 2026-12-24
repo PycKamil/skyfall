@@ -244,3 +244,41 @@ import Testing
         #expect(opened.name == app)
     }
 }
+
+/// The names apps have in French.
+@Suite struct FrenchAppNameTests {
+    private let index = AppIndex(scanDirs: [], running: [
+        "Weather", "System Settings", "Mail", "Safari", "Calendar", "Calculator",
+    ].map { AppRef(bundleId: "com.fake.\($0)", name: $0, url: nil) })
+
+    @Test("What people say", arguments: [
+        ("réglages", "System Settings"), ("reglages", "System Settings"), ("préférences système", "System Settings"),
+        ("paramètres", "System Settings"), ("navigateur", "Safari"), ("courrier", "Mail"), ("agenda", "Calendar"),
+        ("calculette", "Calculator"), ("meteo", "Weather"),
+    ])
+    func names(said: String, app: String) {
+        #expect(index.resolveSaid(said).singleApp?.name == app)
+    }
+
+    @Test("Everyday words name no app", arguments: ["régler", "naviguer", "la météo de demain", "courriers"])
+    func ordinary(said: String) {
+        #expect(index.resolveSaid(said) == .none)
+    }
+
+    @Test("macOS names its apps in French", arguments: [
+        ("open calculatrice", "Calculator"), ("open réglages système", "System Settings"), ("open rappels", "Reminders"),
+        ("open calendrier", "Calendar"),
+    ])
+    func macApps(task: String, app: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let steps = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps ?? []
+        guard case .open(let opened)? = steps.first, steps.count == 1 else {
+            Issue.record("\(task): \(steps)")
+            return
+        }
+        #expect(opened.name == app)
+    }
+}
