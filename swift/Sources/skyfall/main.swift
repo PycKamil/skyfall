@@ -247,6 +247,9 @@ struct BenchTasks: AsyncParsableCommand {
     @Flag(name: .long, help: "Run every task right after another request, as in a real session.")
     var afterAnother = false
 
+    @Flag(name: .long, help: "Ask for the same tasks in Spanish, on a simulated Mac set to Spanish.")
+    var spanish = false
+
     @Flag(name: .long, help: "Print the steps and model calls of every task that did not pass.")
     var verbose = false
 
@@ -256,7 +259,7 @@ struct BenchTasks: AsyncParsableCommand {
     func run() async throws {
         try await benchTasks(TaskBenchArgs(
             split: split, only: only, verbose: verbose, out: out.map { URL(fileURLWithPath: $0) },
-            afterAnother: afterAnother
+            afterAnother: afterAnother, inSpanish: spanish
         ))
     }
 }

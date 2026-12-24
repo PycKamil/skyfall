@@ -11,6 +11,13 @@
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **Spanish requests:** whole requests, not only instant commands. "Responde al correo
+  de la factura y di pagaré el viernes" or "añade leche a mis recordatorios" is taken
+  apart like the English one, and English and Spanish apps both work. The task benchmark
+  in Spanish (`skyfall bench tasks --spanish`) passes 50 of 52, as many as in English.
+  Usted and vos are understood ("haga clic", "abrí"), and so are pauses, corrections
+  ("no, mejor…") and "¿qué hace esto?" in speech.
+- **Spanish interface**, and spoken replies in Spanish with a Spanish system voice.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it

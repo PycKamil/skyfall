@@ -1,0 +1,68 @@
+// Menu bar
+"menu.toggleBar" = "Mostrar/ocultar barra";
+"menu.reset" = "Restablecer la posición de la barra";
+"menu.policy" = "Cuando Skyfall encuentra una acción";
+"menu.history" = "Historial…";
+"menu.settings" = "Ajustes…";
+"menu.checkUpdates" = "Buscar actualizaciones…";
+"menu.updateTo" = "Actualizar a la versión %@…";
+"menu.working" = "Trabajando para %@";
+"menu.quit" = "Salir";
+
+// App permissions
+"policy.ask" = "Preguntar por cada app";
+"policy.showOnly" = "Solo enseñármela";
+"policy.always" = "Permitir en todas las apps";
+"policy.neverAsk" = "No preguntar nunca, ni antes de enviar o eliminar";
+"policy.neverTitle" = "¿Desactivar todas las confirmaciones?";
+"policy.neverDetail" = "Skyfall enviará, eliminará, comprará y cerrará cosas en cualquier app sin preguntar antes. Si te entiende mal o elige el botón equivocado, puede que no puedas deshacerlo.\n\nMueve el ratón o pulsa una tecla para pausarlo. ⇧⌘Esc lo para.";
+"policy.neverButton" = "No preguntar nunca";
+"policy.allTitle" = "¿Dejar que Skyfall actúe en todas las apps?";
+"policy.allDetail" = "Hará clic y escribirá sin preguntar por cada app. Seguirá preguntando antes de enviar, eliminar o comprar.\n\nMueve el ratón o pulsa una tecla para pausarlo. ⇧⌘Esc lo para.";
+"policy.allButton" = "Permitir en todas las apps";
+
+// Voice
+"voice.preview" = "Hola, soy Skyfall. Así es como sueno.";
+"voice.runtime" = "motor de voz";
+"voice.parakeet" = "modelo de voz Parakeet";
+"voice.detector" = "detector de voz";
+"voice.missing" = "Voz desactivada: falta por instalar %@. Descárgalo en Ajustes › Modelos";
+"voice.microphone" = "el micrófono";
+"voice.lidClosed" = "Sin sonido: %@ está apagado con la tapa cerrada. Elige otro en Ajustes › Voz.";
+"voice.silence" = "No llega sonido de %@. Compruébalo en Ajustes › Voz.";
+
+// Another copy
+"copy.title" = "Skyfall ya está abierto";
+"copy.running" = "Skyfall ya está abierto.";
+"copy.runningFrom" = "Skyfall ya está abierto desde %@.";
+"copy.detail" = "Para usar esta copia, cierra antes la otra desde la barra de menús.";
+"copy.detailFrom" = "Se ejecuta desde %@. Para usar esta copia, cierra antes la otra desde la barra de menús.";
+
+// Snapshot command and sample data
+"cli.checkFailed" = "error en real-check: %@";
+"cli.debugOnly" = "--onboarding-autopilot es solo para depurar: usa una compilación de depuración o pon SKYFALL_DEBUG=1";
+"cli.autopilotFailed" = "error al preparar el piloto automático: %@";
+"cli.noOnboarding" = "no hay controlador de configuración inicial";
+"cli.axFailed" = "error en ax-dump: %@";
+"snapshot.wrote" = "guardado %@.png";
+"snapshot.wroteSize" = "guardado %@ (%@×%@)";
+"sample.finder" = "Finder";
+"sample.pizza" = "pizza";
+"snapshot.languageUsage" = "--snapshot-language necesita uno de estos: %@";
+"snapshot.failed" = "error en las capturas: %@";
+"sample.request" = "Pon los recibos del tercer trimestre en una carpeta llamada Finanzas";
+"sample.desktop" = "Escritorio";
+"sample.weather" = "Previsión del tiempo";
+"sample.weatherLower" = "previsión del tiempo";
+"sample.weatherQuoted" = "«Previsión del tiempo»";
+"sample.proceed" = "«Continuar»";
+"sample.clickFolder" = "Clic en «Nueva carpeta»";
+"sample.readFinder" = "Leer Finder";
+"sample.notes" = "Notas";
+"sample.address" = "Dirección";
+"sample.calculator" = "Calculadora";
+"sample.answer" = "La página muestra una búsqueda de pizza.";
+"sample.decline" = "TextEdit no tiene nada que recargar.";
+"sample.searchWeb" = "Buscar en la web";
+"sample.newFolder" = "Nueva carpeta";
+"sample.share" = "Compartir";

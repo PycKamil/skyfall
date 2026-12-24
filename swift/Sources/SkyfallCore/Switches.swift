@@ -142,6 +142,7 @@ private let exploringVerbs: Set<String> = [
 ]
 private let moreLabels: Set<String> = [
     "load more", "show more", "see more", "view more", "more results", "load more results", "show more results",
+    "cargar más", "mostrar más", "ver más", "más resultados", "cargar más resultados", "mostrar más resultados",
 ]
 let maxExploringSteps = 6
 

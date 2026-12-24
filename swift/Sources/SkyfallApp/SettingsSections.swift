@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import NaturalLanguage
 import SkyfallCore
 import SkyfallL10n
 import SkyfallOnboarding
@@ -449,11 +450,19 @@ enum ReplyVoices {
             if scalar.properties.isIdeographic { han += 1 }
             letters += 1
         }
-        return han > 0 && han * 5 >= letters ? "zh" : "en"
+        if han > 0, han * 5 >= letters { return "zh" }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = [.english, .spanish]
+        recognizer.processString(text)
+        return recognizer.dominantLanguage == .spanish ? "es" : "en"
     }
 
     static func locale(for language: String) -> String {
-        language == "zh" ? "zh-CN" : "en-US"
+        switch language {
+        case "zh": "zh-CN"
+        case "es": "es-ES"
+        default: "en-US"
+        }
     }
 
     /// Only a quality upgrade can displace the system choice. Localized
@@ -494,7 +503,12 @@ enum ReplyVoices {
         lookup: (String) -> Voice?, automatic: (String) -> Voice?
     ) -> Voice? {
         let code = language(of: text)
-        let saved = code == "zh" ? settings.chineseReplyVoice : settings.englishReplyVoice
+        // Settings has no menu for a Spanish voice: macOS picks it.
+        let saved = switch code {
+        case "zh": settings.chineseReplyVoice
+        case "es": String?.none
+        default: settings.englishReplyVoice
+        }
         return saved.flatMap(lookup) ?? automatic(code)
     }
 

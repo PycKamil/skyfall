@@ -18,7 +18,7 @@ struct FieldText: Equatable {
 private let genericFieldWords: Set<String> = [
     "field", "box", "bar", "text", "the", "a", "an", "my", "in", "input", "smart",
 ]
-private let recipientWords: Set<String> = ["to", "recipient", "recipients"]
+private let recipientWords: Set<String> = ["to", "recipient", "recipients", "para", "destinatario", "destinatarios"]
 
 private func compileRegex(_ pattern: String) -> NSRegularExpression {
     try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
@@ -99,7 +99,7 @@ func fieldAwareParts(_ goal: String, payload: String?) -> [String] {
 /// counts: "city field" and Safari's "smart search field" share just the word
 /// "field". nil when no field, or more than one, answers to the name.
 func fieldNamed(_ name: String, in elements: [Element]) -> Element? {
-    var wanted = Set(words(name)).subtracting(genericFieldWords)
+    var wanted = Set(words(name)).subtracting(genericFieldWords).subtracting(rankingStopWords)
     if name.lowercased() == "to" { wanted = recipientWords }
     guard !wanted.isEmpty else { return nil }
     let scored = elements.filter { $0.enabled && isTextField($0.role) }.map { element in

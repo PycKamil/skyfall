@@ -36,6 +36,21 @@ import SkyfallCore
         }
     }
 
+    @Test("Every task is there in Spanish, and none is done or stuck before it starts")
+    func otherWordings() {
+        #expect(spanishTasks.map(\.id) == simTasks.map(\.id))
+        #expect(variantTasks(inSpanish: true).map(\.id) == variantTasks(inSpanish: false).map(\.id))
+        for task in spanishTasks + variantTasks(inSpanish: true) + variantTasks(inSpanish: false)
+        where !["settings-already-on", "v-already"].contains(task.id) {
+            guard let goal = task.steps.last else { continue }
+            let world = simulatedMac(for: task)
+            withExtendedLifetime(world) { #expect(!goal.reached(world), "\(task.id)") }
+        }
+        for (english, spanish) in zip(simTasks, spanishTasks) {
+            #expect(spanish.inSpanish && spanish.request != english.request, "\(english.id)")
+        }
+    }
+
     @Test("A reply is written the way a person would")
     func replyByHand() throws {
         let world = simulatedMac(for: task("mail-reply"))

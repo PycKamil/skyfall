@@ -426,12 +426,12 @@ final class SafariSim: SimApp {
         switch page {
         case .shop:
             ui.field("shopSearch", label: "Search this shop", value: value("shopSearch"))
-            let shown = products.filter { query.isEmpty || $0.lowercased().contains(query) }
-            for name in shown { ui.link("product:\(name)", name) }
+            let found = products.filter { query.isEmpty || self.shown($0).lowercased().contains(query) }
+            for name in found { ui.link("product:\(name)", name) }
             // One "Add to Cart" beside each product.
             ui.link("cart", "Cart, \(cart.count) items")
             ui.column(x: 620, y: 162, width: 160)
-            for name in shown { ui.button("cart:\(name)", "Add to Cart") }
+            for name in found { ui.button("cart:\(name)", "Add to Cart") }
         case .product(let name):
             ui.text(name)
             ui.text("In stock. Free returns.")

@@ -45,7 +45,8 @@ final class ReplySpeaker: ReplySpeaking {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         interrupt()
-        if settings.replyEngine == .kokoro {
+        // Kokoro reads Chinese and English only.
+        if settings.replyEngine == .kokoro, ReplyVoices.language(of: trimmed) != "es" {
             let engine = engine ?? SherpaTtsEngine(modelsRoot: SkyfallCore.modelRoot())
             self.engine = engine
             start(neural(engine), text: trimmed)
