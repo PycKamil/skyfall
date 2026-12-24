@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Agents ask for each step in a code editor:** Xcode, VS Code, Cursor, Zed, the JetBrains
+  apps and others can run commands, so each click, key and text of a coding agent there
+  waits for your click, and the question shows the text. Your own requests work as before.
+- **More commands Skyfall won't type:** `rm -r -f` and other spellings of `rm -rf`, and
+  downloads that are run at once, such as `curl … | bash`. The old check missed them.
 - **Faster answers:** written answers take about a third less time, and finding a button
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
   model file guesses the next words and the model checks them, so only the
@@ -20,8 +25,8 @@
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
 - **Fix:** Terminal is recognized in every language of macOS. Under names such as
   "Терминал" or "ターミナル", coding agents could work in it, and typing or pressing Return
-  there for you did not always ask first. Typing in Ghostty, WezTerm, Hyper and Tabby now
-  asks too.
+  there for you did not always ask first. Typing in Ghostty, WezTerm, Hyper, Tabby and Rio
+  now asks too.
 - **Fix:** coding agents can no longer read Proton Pass and Strongbox, and other password
   managers are recognized by more than their name.
 

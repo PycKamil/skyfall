@@ -52,7 +52,10 @@ extension Language {
             chatOrMailApps: WordList(parts: [
                 "mail", "outlook", "messages", "teams", "slack", "discord", "telegram", "whatsapp", "signal",
             ]),
-            terminalApps: WordList(parts: ["terminal", "iterm", "warp", "kitty", "alacritty"])
+            terminalApps: WordList(
+                exact: ["ghostty", "wezterm", "hyper", "tabby", "rio"],
+                parts: ["terminal", "iterm", "warp", "kitty", "alacritty"]
+            )
         )
     )
 }

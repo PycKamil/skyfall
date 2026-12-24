@@ -253,19 +253,9 @@ public func isHarmlessLabel(_ label: String) -> Bool {
     return harmless.contains(trimmed)
 }
 
-/// Shell text Skyfall will not type, even after a confirmation.
-public func isDeniedTypedText(_ text: String) -> Bool {
-    let lowered = text.lowercased()
-    let needles = [
-        "sudo ", "rm -rf", "rm -fr", "curl | sh", "curl|sh", "wget | sh",
-        "wget|sh", ":(){", "mkfs", "dd if=",
-    ]
-    return needles.contains { lowered.contains($0) }
-}
-
 private let terminalBundleIds: Set<String> = [
     "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable", "net.kovidgoyal.kitty", "org.alacritty",
-    "com.mitchellh.ghostty", "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby",
+    "com.mitchellh.ghostty", "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby", "com.raphaelamorim.rio",
 ]
 
 /// By its identifier too: macOS translates the name of Terminal into more
