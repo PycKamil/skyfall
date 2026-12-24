@@ -2,15 +2,26 @@
 
 ## Unreleased
 
+- **Agents ask for each step in a code editor:** Xcode, VS Code, Cursor, Zed, the JetBrains
+  apps and others can run commands, so each click, key and text of a coding agent there
+  waits for your click, and the question shows the text. Your own requests work as before.
+- **More commands Skyfall won't type:** `rm -r -f` and other spellings of `rm -rf`, and
+  downloads that are run at once, such as `curl … | bash`. The old check missed them.
 - **Faster answers:** written answers take about a third less time, and finding a button
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
   model file guesses the next words and the model checks them, so only the
   wording may differ slightly. Settings › Models turns it off.
+- **Ardia:** "new tab", "reload", "go back" and the other browser commands work at once
+  in the Ardia browser, Skyfall reads the pages open in it, and "open github.com in Ardia"
+  opens them there.
 - **Polish:** Settings › General › Interface Language has Polish. Deleting, sending,
   paying and the like ask for Confirm in Polish apps too, "tak" or "nie" answers a
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
+  Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
+  common words in German, French, Italian, Portuguese and Dutch.
 - **Risky actions in French:** deleting, sending, paying and the like ask for Confirm in
   French apps too, "oui" or "non" answers a question, "arrête" or "attends" stops a
   running request, and apps are known by their French names. A control on the screen goes
@@ -20,16 +31,28 @@
   answered from what the screen shows.
 - **Fix:** "What notes do I have?" or "Read me my reminders" got "Which app did you mean?",
   and "What emails do I have?" could click the inbox. They are answered from the screen now.
+- **Fix:** answers about lists and tables keep each row together. "What do I have to do at
+  10?" could give the reminder below the right one, and an unpaid customer could be
+  reported as paid.
+- **Fix:** asking for all your reminders, notes and the like works in Polish, Spanish and
+  German too: "Jakie mam przypomnienia?" was only repeated back. When the screen shows none
+  of what you asked for in English, the answer says so.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** "Close this Activity Monitor window" now closes the window only when that app
+  is in front; requests about another app or several actions are left to the planner.
 - **Fix:** Terminal is recognized in every language of macOS. Under names such as
   "Терминал" or "ターミナル", coding agents could work in it, and typing or pressing Return
-  there for you did not always ask first. Typing in Ghostty, WezTerm, Hyper and Tabby now
-  asks too.
+  there for you did not always ask first. Typing in Ghostty, WezTerm, Hyper, Tabby and Rio
+  now asks too.
 - **Fix:** coding agents can no longer read Proton Pass and Strongbox, and other password
   managers are recognized by more than their name.
+- **Fix:** Return in Mail and Messages asks first in every language of macOS. Under names
+  such as "Почта", "Nachrichten" or "Messaggi" it could send without asking.
+- **Fix (agents):** a click or scroll of an agent could land in another app's menu or menu
+  bar popover that lay over the control. It is refused now, as with ordinary windows.
 
 ## 0.3.1 — 2026-12-24
 

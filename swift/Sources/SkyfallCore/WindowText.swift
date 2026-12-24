@@ -150,7 +150,8 @@ public func currentUnnamedField(_ field: Element) -> Element? {
 
 /// Apps a coding agent must not work through Skyfall: a terminal or a script
 /// editor would let it run what its own sandbox forbids, and System Settings
-/// could give it permissions.
+/// could give it permissions. In a code editor it asks for each step instead:
+/// see `runsCode`.
 public func isOffLimitsForAgents(name: String?, bundleId: String?) -> Bool {
     if isTerminalApp(name, bundleId: bundleId) || keepsSecrets(name: name, bundleId: bundleId)
         || SystemPrompts.owns(bundleId: bundleId, name: name) { return true }
@@ -158,7 +159,7 @@ public func isOffLimitsForAgents(name: String?, bundleId: String?) -> Bool {
     return [
         "com.apple.systempreferences", "com.apple.scripteditor2", "com.apple.automator", "com.apple.shortcuts",
     ].contains(id)
-        || ["ghostty", "wezterm", "hyper", "tabby", "script editor", "automator", "shortcuts", "system settings"]
+        || ["script editor", "automator", "shortcuts", "system settings"]
             .contains(name)
 }
 

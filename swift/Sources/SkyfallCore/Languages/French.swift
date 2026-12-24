@@ -121,6 +121,7 @@ extension Language {
                     ] + CommandWords.each(["déconnecter", "déconnecte"], ["le compte", "mon compte", "ce compte", "votre compte"])
                 ),
             ],
+            controls: WordList(words: ["éteindre", "redémarrer"]),
             trash: WordList(parts: ["corbeille"]),
             changes: [
                 .defaultApp: WordList(words: ["par défaut", "par defaut"]),

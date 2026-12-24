@@ -10,7 +10,7 @@ import Testing
         ("desplázate hacia abajo", .scroll(.down, amount: 1)), ("más", .repeatLast), ("otra vez", .repeatLast),
         ("nueva pestaña", .newTab), ("abre una pestaña nueva", .newTab), ("cierra la pestaña", .closeTab),
         ("siguiente pestaña", .nextTab), ("pestaña anterior", .prevTab), ("nueva ventana", .newWindow),
-        ("cierra la ventana", .closeWindow), ("atrás", .back), ("adelante", .forward), ("recarga la página", .reload),
+        ("cierra la ventana", .closeWindow(name: nil)), ("atrás", .back), ("adelante", .forward), ("recarga la página", .reload),
         ("deshaz", .undo), ("rehacer", .redo), ("copia", .copy), ("pega", .paste), ("corta", .cut),
         ("selecciona todo", .selectAll), ("guarda", .save), ("imprime", .print), ("acerca", .zoomIn), ("aleja", .zoomOut),
         ("tamaño real", .actualSize), ("busca", .find(text: "")), ("busca en esta página", .find(text: "")),

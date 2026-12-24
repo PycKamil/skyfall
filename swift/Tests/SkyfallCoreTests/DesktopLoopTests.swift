@@ -29,6 +29,14 @@ struct URLParseTests {
         #expect(parsed?.url.contains("attention") == true)
     }
 
+    @Test("The browser an address is asked for in", arguments: [
+        ("open github.com in Ardia", "ardia"), ("search for cats on youtube in Ardia.", "ardia"),
+        ("open github.com using google chrome", "chrome"), ("open github.com", nil),
+    ])
+    func namedBrowser(text: String, browser: String?) throws {
+        #expect(try #require(parseOpenURL(text)).browser == browser)
+    }
+
     @Test("A verb that lost its space is not part of the address", arguments: [
         ("Openamazon.com", "https://amazon.com"), ("openamazon dot com.", "https://amazon.com"),
         ("Openamazon.de", "https://amazon.de"), ("Visitgithub.com", "https://github.com"),
@@ -193,7 +201,7 @@ struct SafetyGateTests {
 
     @Test("Terminal asks first whatever macOS calls it", arguments: [
         ("Терминал", "com.apple.Terminal"), ("ターミナル", "com.apple.Terminal"), ("Pääte", "com.apple.Terminal"),
-        ("Ghostty", "com.mitchellh.ghostty"),
+        ("Renamed", "com.mitchellh.ghostty"),
     ])
     func terminalByBundleId(name: String, bundleId: String) {
         let enter = KeyCombo(machine: "return")!
@@ -211,6 +219,18 @@ struct SafetyGateTests {
             #expect(decision.needsConfirmation)
         }
         #expect(needsConfirmationPress(combo: KeyCombo(machine: "cmd+return")!, frontAppName: name, bundleId: bundleId))
+    }
+
+    @Test("Return in Mail and Messages asks first whatever macOS calls them", arguments: [
+        ("Почта", "com.apple.mail"), ("メール", "com.apple.mail"), ("Nachrichten", "com.apple.MobileSMS"),
+        ("Messaggi", "com.apple.MobileSMS"),
+    ])
+    func chatByBundleId(name: String, bundleId: String) {
+        for keys in ["return", "cmd+return"] {
+            let combo = KeyCombo(machine: keys)!
+            #expect(needsConfirmationPress(combo: combo, frontAppName: name, bundleId: bundleId, task: "go on"))
+            #expect(!needsConfirmationPress(combo: combo, frontAppName: name, bundleId: "com.apple.Notes", task: "go on"))
+        }
     }
 
     @Test func harmlessLabelsSkipConfirmation() {

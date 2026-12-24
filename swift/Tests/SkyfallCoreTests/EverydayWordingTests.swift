@@ -33,6 +33,78 @@ import Testing
         #expect(try plan(task)?.confirmation == false)
     }
 
+    @Test("Closing a named app window closes the current window", arguments: [
+        "close Activity Monitor window", "close this Activity Monitor window",
+        "close that Activity Monitor window", "close the Activity Monitor window",
+        "close current Activity Monitor window", "close the current Activity Monitor window",
+        "close Safari window", "close this Safari window", "close that Safari window",
+        "close the Safari window", "close current Safari window", "close the current Safari window",
+        "close Finder window", "close this Finder window", "close that Finder window",
+        "close the Finder window", "close current Finder window", "close the current Finder window",
+        "close TextEdit window", "close this TextEdit window", "close that TextEdit window",
+        "close the TextEdit window", "close current TextEdit window", "close the current TextEdit window",
+        "close Google Chrome window", "close this Google Chrome window",
+        "close that Google Chrome window", "close the Google Chrome window",
+        "close current Google Chrome window", "close the current Google Chrome window",
+    ])
+    func closesNamedWindow(_ task: String) throws {
+        let appName = ["Activity Monitor", "Google Chrome", "TextEdit", "Finder", "Safari"]
+            .first { task.localizedCaseInsensitiveContains($0) }!
+        let bundleId = switch appName {
+        case "Activity Monitor": "com.apple.ActivityMonitor"
+        case "Google Chrome": "com.google.Chrome"
+        case "TextEdit": "com.apple.TextEdit"
+        case "Finder": "com.apple.finder"
+        default: "com.apple.Safari"
+        }
+        let front = FrontAppInfo(name: appName, bundleId: bundleId)
+        #expect(parseRequest(task) == .single(.closeWindow(name: appName.lowercased())), "\(task)")
+        #expect(try keys(task, front: front) == ["cmd+w"], "\(task)")
+        #expect(try plan(task, front: front)?.confirmation == false, "\(task)")
+    }
+
+    @Test("A named window close does not close a different front app", arguments: [
+        ("close the Finder window", "com.apple.Safari", "Safari"),
+        ("close the Safari window", "com.apple.finder", "Finder"),
+        ("close the Notes window", "com.apple.ActivityMonitor", "Activity Monitor"),
+        ("close the Activity Monitor window", "com.apple.TextEdit", "TextEdit"),
+        ("close the Google Chrome window", "com.apple.Safari", "Safari"),
+    ])
+    func namedWindowDoesNotCloseDifferentApp(_ task: String, _ bundleId: String, _ appName: String) throws {
+        let front = FrontAppInfo(name: appName, bundleId: bundleId)
+        #expect(try plan(task, front: front) == nil, "\(task) with \(appName) frontmost")
+    }
+
+    @Test("A name that is not the front app does not close any window", arguments: [
+        "close the other window", "close the left window", "close the second window",
+        "close every window", "close all but this window", "close the sidebar in this window",
+        "close this tab and open a new window", "close Notes and close this window",
+        "close Safari and open a new window", "close this tab and close the window",
+    ])
+    func unrelatedOrCompoundWindowClose(_ task: String) throws {
+        #expect(try plan(task, front: safari) == nil, "\(task)")
+    }
+
+    @Test("An unqualified window close still closes the front window")
+    func unqualifiedWindowClose() throws {
+        for task in ["close window", "close this window", "close that window", "close the current window"] {
+            #expect(parseRequest(task) == .single(.closeWindow(name: nil)), "\(task)")
+            #expect(try keys(task) == ["cmd+w"], "\(task)")
+        }
+    }
+
+    @Test("A named window close does not become an app quit")
+    func namedWindowCloseIsNotQuit() {
+        for task in ["close Activity Monitor window", "close this Safari window", "close the current Finder window"] {
+            let appName = task.contains("Activity Monitor") ? "activity monitor"
+                : task.contains("Safari") ? "safari" : "finder"
+            #expect(parseRequest(task) == .single(.closeWindow(name: appName)), "\(task)")
+        }
+        for task in ["close Activity Monitor", "close this popup", "close the window on the left"] {
+            #expect(parseRequest(task) != .single(.closeWindow(name: nil)), "\(task)")
+        }
+    }
+
     @Test("A name that is no app quits nothing", arguments: [
         "close this popup", "close the window on the left", "quit whatever this is", "close the sidebar please",
         "scroll down and close this popup",

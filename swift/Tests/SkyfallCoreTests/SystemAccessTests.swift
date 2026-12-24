@@ -10,6 +10,7 @@ struct WebAccessibilityTests {
         #expect(WebAccessibility.flag(bundleId: "com.google.Chrome", bundleURL: nil) == "AXEnhancedUserInterface")
         #expect(WebAccessibility.flag(bundleId: "com.google.Chrome.beta", bundleURL: nil) != nil)
         #expect(WebAccessibility.flag(bundleId: "com.google.Chromecast", bundleURL: nil) == nil)
+        #expect(WebAccessibility.flag(bundleId: "com.ardia.browser", bundleURL: nil) == "AXEnhancedUserInterface")
         #expect(WebAccessibility.flag(bundleId: "com.apple.Safari", bundleURL: nil) == nil)
     }
 
