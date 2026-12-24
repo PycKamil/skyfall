@@ -615,6 +615,14 @@ final class FakeModel: Model, @unchecked Sendable {
         // The shortest Korean yes may be a hesitation, and a yes acts.
         for text in ["어", "네 메일 열어줘"] { #expect(!RequestGate.isAnswer(text), "\(text)") }
         #expect(RequestGate.isNegative("네 아니 취소"))
+        for text in ["停止", "停下来。", "停！", "等一下", "取消", "그만", "멈춰!", "그만 해", "잠깐만요", "취소"] {
+            #expect(RequestGate.isStop(text), "\(text)")
+            #expect(parseRequest(text) == .single(.sessionControl(verb: "stop")), "\(text)")
+        }
+        // More than a call to stop is a request of its own.
+        for text in ["停止播放音乐", "取消订阅", "不要停", "음악 정지해줘", "주문 취소해줘", "그만두기 눌러줘"] {
+            #expect(!RequestGate.isStop(text), "\(text)")
+        }
         #expect(!RequestGate.isNegative("네"))
         #expect(RequestGate.isFragment("Show me"))
         #expect(RequestGate.isFragment("open the"))

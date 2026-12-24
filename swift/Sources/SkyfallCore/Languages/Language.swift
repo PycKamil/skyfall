@@ -38,6 +38,9 @@ public struct Language: Sendable {
 public struct AnswerWords: Sendable {
     public var yes: Set<String>
     public var no: Set<String>
+    /// All that is said to make Skyfall stop, without spaces: "잠깐만". English
+    /// allows words around it, so its phrases are in RequestGate and Grammar.
+    public var stop: Set<String> = []
 }
 
 /// What cannot be taken back. Words of one act mean the same, in any language.
@@ -98,6 +101,13 @@ struct SafetyWords: Sendable {
 }
 
 extension Language {
+    /// True when the text is a call to stop and nothing else, in a language
+    /// other than English. The recognizer puts spaces where it likes.
+    public static func isStop(_ text: String) -> Bool {
+        let said = AppIndex.joined(text)
+        return all.contains { $0.answers.stop.contains(said) }
+    }
+
     /// True when the words of any language are in the text.
     static func any(_ list: KeyPath<SafetyWords, WordList>, in text: String) -> Bool {
         let text = NormalizedText(text)
