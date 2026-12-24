@@ -392,6 +392,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// choosing one, instead of the live menus.
     public var menuCommandsProvider: ((pid_t) -> [Element])?
     public var menuChooser: ((Element) -> Bool)?
+    /// Tests: pressing an element through Accessibility, and whether it is
+    /// part of a web page, instead of asking the app.
+    public var elementPresser: ((Element) -> Bool)?
+    public var webAreaProvider: ((Element) -> Bool)?
     /// A screen image for the vision stage instead of a live capture.
     public var visionImageOverride: URL?
     /// Round 10 phase 3: the AXObserver-backed tree freshness cache.
@@ -3856,6 +3860,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return result
     }
 
+    /// True for a row of a web page: Slack's "Threads" accepts the press, but
+    /// only highlights the row, and nothing tells that from a press that
+    /// worked. It gets the mouse click a person would make, and only that:
+    /// pressing first and clicking after could do the same thing twice. One
+    /// that is scrolled away cannot be clicked, so it is still pressed.
+    private func ignoresPress(_ element: Element, pid: pid_t) -> Bool {
+        element.role == "AXRow"
+            && (webAreaProvider?(element) ?? isInWebArea(element))
+            && AXActions.isInView(element, pid: pid)
+    }
+
     private func performStep(
         _ action: PlannedAction, active: ActiveRequest, generation: Int
     ) async -> LivePostResult {
@@ -3880,7 +3895,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .click(let element, let x, let y):
             let point = CGPoint(x: x, y: y)
             clickFeedback?(point)
-            if liveAX {
+            if liveAX || elementPresser != nil {
                 // Glide the cursor there first so the AX press (which does
                 // not move the pointer) still shows where the click lands.
                 // Not for an agent: the person may be using the mouse, and
@@ -3889,9 +3904,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
                 }
                 guard goesOn() else { return .interrupted }
-                if AXActions.press(element, pid: pid_t(pid)) {
-                    return LivePostResult(ok: true, message: "pressed")
+                let pressed: Bool
+                if ignoresPress(element, pid: pid_t(pid)) {
+                    pressed = false
+                } else {
+                    pressed = elementPresser?(element) ?? AXActions.press(element, pid: pid_t(pid))
                 }
+                if pressed { return LivePostResult(ok: true, message: "pressed") }
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(pid)) { return Self.outOfView }
@@ -3918,13 +3937,20 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             if SkyfallCore.isDeniedTypedText(text) {
                 return LivePostResult(ok: false, message: "refused to type that command")
             }
+            // Asked first: inserting gives the field the focus.
+            let hadSelection = liveAX && into.map { AXActions.hasSelection($0, pid: pid_t(pid)) } ?? false
             let inserted = liveAX && into.map { AXActions.insert(text, into: $0, pid: pid_t(pid)) } ?? false
             let forAgent = active.agent != nil && liveAX
             /// The Return after it goes to the field that has the focus.
             let submits = forAgent && active.withLock { $0.planIndex + 1 < $0.plan.count }
             if inserted, !submits { return LivePostResult(ok: true, message: "typed") }
-            // Selected text in the field stays selected without a click.
-            if let into, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
+            // Selected text in the field stays selected without a click, and
+            // typing replaces it.
+            let replaces = !inserted && liveAX && into.map {
+                AXActions.selectPassword(in: $0, pid: pid_t(pid))
+                    || hadSelection && AXActions.isFocused($0, pid: pid_t(pid))
+            } ?? false
+            if let into, !replaces, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
                 let c = Self.center(into)
                 let point = CGPoint(x: c.x, y: c.y)
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }

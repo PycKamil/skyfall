@@ -32,6 +32,8 @@
   French apps too, "oui" or "non" answers a question, "arrête" or "attends" stops a
   running request, and apps are known by their French names. A control on the screen goes
   before a translated name: "open plans" clicks a "Plans" link, and opens Maps without one.
+- **Fix:** "click Threads" in Slack only highlighted the row and said it was done. Rows in
+  web pages and in apps built on them now get a real mouse click.
 - **Fix:** "What reminders do I have?" could get "I do not have access to your personal
   reminders" with the reminders on the screen. Questions about your own things are now
   answered from what the screen shows.
@@ -62,6 +64,9 @@
 - **Fix:** typing into password fields and some web fields no longer drops the text
   while reporting it as typed, and typing into a filled web field no longer wipes what
   was already there unless the whole field is selected.
+- **Fix:** typing replaces the text you selected in a web field instead of adding to it,
+  a new password replaces the one the browser filled in, and text in a web page's field
+  you had not clicked is kept.
 
 ## 0.3.1 — 2026-12-24
 
