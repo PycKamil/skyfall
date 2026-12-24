@@ -1046,4 +1046,71 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         AgentSettings(asksSecondOpinion: false).save(to: defaults)
         #expect(!AgentSettings.load(from: defaults).asksSecondOpinion)
     }
+
+    @Test("A silent AXPress fallback pauses while the person uses the mouse and retries on resume")
+    func axPressFallbackRetriesOnResumeAfterMousePause() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        setup.harness.enableLive()
+        setup.harness.autoAck = false
+        setup.harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
+        setup.harness.driver.settleTimeoutMs = 40
+        setup.harness.driver.agentMouseWaitMs = 150
+        setup.harness.driver.agentMouseIdleMs = 200
+        setup.harness.driver.axPressOverride = { _, _ in .pressed }
+
+        let tap = setup.harness.tap
+        let using = Task {
+            while !Task.isCancelled {
+                tap.fire(TapEvent(type: .mouseMoved, location: CGPoint(x: 600, y: 700)))
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        defer { using.cancel() }
+
+        try await setup.click(1, "Search")
+        try await setup.wait {
+            if case .livePaused(let info?) = $0 { info.reason.contains("using the mouse") } else { false }
+        }
+        #expect(!setup.harness.poster.events.contains(where: { $0.hasPrefix("mouseDown ") }))
+
+        using.cancel()
+        let answer = try await setup.lines.answer(1)
+        #expect(!answer.isError)
+        #expect(setup.harness.poster.events.contains(where: { $0.hasPrefix("mouseDown ") }))
+        #expect(setup.harness.poster.events.contains(where: { $0.hasPrefix("mouseUp ") }))
+        #expect(answer.text.contains("Nothing on the screen changed."))
+    }
+
+    @Test("Stopping during a paused silent AXPress fallback does not claim the click changed the screen")
+    func axPressFallbackStoppedWhilePausedReportsNoChange() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        setup.harness.enableLive()
+        setup.harness.autoAck = false
+        setup.harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
+        setup.harness.driver.settleTimeoutMs = 40
+        setup.harness.driver.agentMouseWaitMs = 150
+        setup.harness.driver.agentMouseIdleMs = 60_000
+        setup.harness.driver.axPressOverride = { _, _ in .pressed }
+
+        let tap = setup.harness.tap
+        let using = Task {
+            while !Task.isCancelled {
+                tap.fire(TapEvent(type: .mouseMoved, location: CGPoint(x: 600, y: 700)))
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+        }
+        defer { using.cancel() }
+
+        try await setup.click(1, "Search")
+        try await setup.wait {
+            if case .livePaused(let info?) = $0 { info.reason.contains("using the mouse") } else { false }
+        }
+        using.cancel()
+        setup.harness.session.cancelCurrentRequest()
+
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError)
+        #expect(!setup.harness.poster.events.contains(where: { $0.hasPrefix("mouseDown ") }))
+        #expect(answer.text.contains("Nothing on the screen changed."))
+    }
 }

@@ -1597,7 +1597,7 @@ private final class OpenedAddresses: @unchecked Sendable {
         harness.autoAck = false
         harness.driver.appIdentifierProvider = { _ in "com.google.Chrome" }
         harness.driver.settleTimeoutMs = 40
-        harness.driver.coveringAppProvider = { _ in "OtherApp" }
+        harness.driver.coveringAppProvider = { _ in ("OtherApp", 77) }
         harness.driver.axPressOverride = { _, _ in .pressed }
 
         harness.driver.submitRequest("Search")

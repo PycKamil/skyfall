@@ -97,10 +97,22 @@ final class ActiveRequest: @unchecked Sendable {
     /// that, and never what it was: it may be in an app the agent must not
     /// know of.
     var personClicked = false
+    /// A silent `AXPress` fallback waiting to run (or retry after a pause).
+    struct PendingClickFallback {
+        var action: PlannedAction
+        var treeBefore: [Element]?
+        var expectedName: String
+        var expectedPid: Int32
+        var confirmed: ActionLogEntry.Confirmation?
+        var pagePid: pid_t?
+    }
+
     var lastActionSignature: String?
     var lastAction: PlannedAction?
     /// Whether the screen reacted to the last step; nil when not checked.
     var lastStepChanged: Bool?
+    /// A pending mouse-click fallback paused before posting, retried on resume.
+    var pendingClickFallback: PendingClickFallback?
     /// The planned step needs a confirmation the action alone does not show:
     /// the cascade flagged it, or the model wrote the text itself.
     var planNeedsConfirm = false
@@ -2889,6 +2901,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.approvedIndex = nil
                 $0.lastActionSignature = nil
                 $0.lastStepChanged = nil
+                $0.pendingClickFallback = nil
+            } else if let pending = $0.pendingClickFallback,
+                case .click(let element, _, _) = pending.action,
+                case let pid = $0.expectedPid,
+                clicks.contains(where: {
+                    $0.name == element.label && AXActions.belongs($0.pid, to: pid, or: element)
+                }) {
+                $0.pendingClickFallback = nil
+                $0.lastStepChanged = true
             } else if $0.planIndex < $0.plan.count, case .click(let element, _, _) = $0.plan[$0.planIndex],
                 case let pid = $0.expectedPid,
                 clicks.contains(where: {
@@ -3302,17 +3323,26 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             if withLock({ heldForTyping }) { pause(active, reason: "you are typing") }
             let state: (
                 paused: Bool, cancelled: Bool, generation: Int, index: Int,
-                planCount: Int, continuation: String?, count: Int, followUp: Bool
+                planCount: Int, continuation: String?, count: Int, followUp: Bool,
+                pendingFallback: ActiveRequest.PendingClickFallback?
             ) = active.withLock {
                 (
                     $0.paused, $0.cancelled.isSet, $0.executionGeneration,
                     $0.planIndex, $0.plan.count, $0.continuationText, $0.actionCount,
-                    $0.screenFollowUp
+                    $0.screenFollowUp, $0.pendingClickFallback
                 )
             }
             if state.generation != generation { return .superseded }
             if state.cancelled { return .stopped }
             if state.paused { return .paused }
+            if let pending = state.pendingFallback {
+                if let outcome = await runMouseClickFallback(
+                    pending, active: active, generation: generation, resumed: true
+                ) {
+                    return outcome
+                }
+                continue
+            }
             if state.index >= state.planCount {
                 if let remainder = state.continuation, !remainder.isEmpty {
                     active.withLock { $0.continuationText = nil }
@@ -3540,7 +3570,6 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 // produced zero AX notifications and no visible screen change on
                 // a safe, non-risky walked click, re-verify the screen and fall
                 // back once to a real mouse CGEvent click.
-                var fallbackRefusal: String?
                 if result.usedAXPress,
                    ackMs == nil,
                    changed == false,
@@ -3550,98 +3579,26 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                    doubt == nil,
                    shouldRetrySilentAXPress(action, pid: expectedPid)
                 {
-                    var verifiedAction: PlannedAction?
-                    do {
-                        let verified = try await verifyLiveAction(
-                            action, active: active, expectedName: expectedName,
-                            expectedPid: expectedPid, generation: generation,
-                            waitMs: 0
-                        )
-                        verifiedAction = verified.action
-                    } catch let error as LiveVerifyError {
-                        switch error {
-                        case .interrupted:
-                            let after = active.withLock {
-                                (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
-                            }
-                            let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
-                            logLiveAction(action, active: active, appName: expectedName, result: status, confirmed: confirmed)
-                            if after.generation != generation { return .superseded }
-                            if after.cancelled { return .stopped }
-                            if after.paused { return .paused }
-                            return .superseded
-                        case .failed(let reason):
-                            fallbackRefusal = reason
-                        }
-                    } catch {
-                        fallbackRefusal = "could not read the current screen"
+                    let pending = ActiveRequest.PendingClickFallback(
+                        action: action, treeBefore: treeBefore,
+                        expectedName: expectedName, expectedPid: expectedPid,
+                        confirmed: confirmed, pagePid: pagePid
+                    )
+                    active.withLock {
+                        $0.lastStepChanged = false
+                        $0.pendingClickFallback = pending
                     }
-
-                    if let verifiedAction {
-                        action = verifiedAction
-                        let fallbackBefore = probe.notificationCount
-                        let fallbackPostedAt = LiveClock.nowMs()
-                        let fallback = await performMouseClickFallback(
-                            verifiedAction, active: active,
-                            expectedName: expectedName, expectedPid: expectedPid,
-                            generation: generation
-                        )
-                        if fallback.interrupted {
-                            let after = active.withLock {
-                                (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
-                            }
-                            let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
-                            logLiveAction(verifiedAction, active: active, appName: expectedName, result: status, confirmed: confirmed)
-                            if after.generation != generation { return .superseded }
-                            if after.cancelled { return .stopped }
-                            if after.paused { return .paused }
-                            return .superseded
-                        }
-                        if fallback.ok {
-                            let fallbackSettle = await waitForSettle(
-                                active, generation: generation, probe: probe,
-                                notificationsBefore: fallbackBefore, postedAt: fallbackPostedAt,
-                                betweenKeys: false, pagePid: pagePid
-                            )
-                            switch fallbackSettle {
-                            case .interrupted(let retryAckMs):
-                                if let retryAckMs {
-                                    withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
-                                }
-                                let after = active.withLock {
-                                    (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
-                                }
-                                let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
-                                logLiveAction(verifiedAction, active: active, appName: expectedName, result: status, confirmed: confirmed)
-                                if after.generation != generation { return .superseded }
-                                if after.cancelled { return .stopped }
-                                if after.paused { return .paused }
-                                return .superseded
-                            case .settled(let retryAckMs, _):
-                                if let retryAckMs {
-                                    withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
-                                    changed = true
-                                } else {
-                                    changed = screenChanged(
-                                        since: treeBefore, expectedPid: expectedPid, moved: false
-                                    )
-                                }
-                            }
-                        } else {
-                            fallbackRefusal = fallback.message
-                        }
+                    if let outcome = await runMouseClickFallback(
+                        pending, active: active, generation: generation, resumed: false
+                    ) {
+                        return outcome
                     }
+                    continue
                 }
                 active.withLock { $0.lastStepChanged = changed }
-                let logResult: String
-                if let fallbackRefusal {
-                    logResult = "done (no visible change; fallback refused: \(fallbackRefusal))"
-                } else {
-                    logResult = changed == false ? "done (no visible change)" : "done"
-                }
                 logLiveAction(
                     action, active: active, appName: expectedName,
-                    result: logResult, confirmed: confirmed
+                    result: changed == false ? "done (no visible change)" : "done", confirmed: confirmed
                 )
             }
         }
@@ -3947,6 +3904,182 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return live && WebAccessibility.isChromiumOrElectron(pid: pid_t(pid))
     }
 
+    /// Run (or resume after a pause) a pending silent-`AXPress` mouse-click
+    /// fallback. Returns `nil` when the fallback finishes (clicked or refused)
+    /// so `executeLivePlan` can continue, or a `LiveRunOutcome` when stopped,
+    /// paused, blocked, or superseded.
+    private func runMouseClickFallback(
+        _ initial: ActiveRequest.PendingClickFallback,
+        active: ActiveRequest, generation: Int, resumed: Bool
+    ) async -> LiveRunOutcome? {
+        var pending = initial
+        if resumed {
+            if let reason = blockedReason(
+                pending.action, expectedName: pending.expectedName, expectedPid: pending.expectedPid
+            ) {
+                active.withLock {
+                    $0.pendingClickFallback = nil
+                    $0.lastStepChanged = false
+                }
+                return .blocked(reason)
+            }
+            if let refusal = agentRefusal(
+                pending.action, active: active, appName: pending.expectedName, pid: pending.expectedPid
+            ) {
+                active.withLock {
+                    $0.pendingClickFallback = nil
+                    $0.lastStepChanged = false
+                }
+                return .blocked(refusal)
+            }
+            if screenChanged(since: pending.treeBefore, expectedPid: pending.expectedPid, moved: false) == true {
+                active.withLock {
+                    $0.pendingClickFallback = nil
+                    $0.lastStepChanged = true
+                }
+                logLiveAction(
+                    pending.action, active: active, appName: pending.expectedName,
+                    result: "done", confirmed: pending.confirmed
+                )
+                return nil
+            }
+        }
+
+        do {
+            let verified = try await verifyLiveAction(
+                pending.action, active: active, expectedName: pending.expectedName,
+                expectedPid: pending.expectedPid, generation: generation,
+                waitMs: 0
+            )
+            pending.action = verified.action
+            active.withLock { $0.pendingClickFallback = pending }
+        } catch let error as LiveVerifyError {
+            switch error {
+            case .interrupted:
+                let after = active.withLock {
+                    $0.lastStepChanged = false
+                    return (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
+                }
+                if after.paused && !after.cancelled {
+                    return after.generation != generation ? .superseded : .paused
+                }
+                active.withLock { $0.pendingClickFallback = nil }
+                let status = after.cancelled ? "stopped" : "superseded"
+                logLiveAction(
+                    pending.action, active: active, appName: pending.expectedName,
+                    result: status, confirmed: pending.confirmed
+                )
+                return after.cancelled ? .stopped : .superseded
+            case .failed(let reason):
+                active.withLock {
+                    $0.pendingClickFallback = nil
+                    $0.lastStepChanged = false
+                }
+                logLiveAction(
+                    pending.action, active: active, appName: pending.expectedName,
+                    result: "done (no visible change; fallback refused: \(reason))",
+                    confirmed: pending.confirmed
+                )
+                return nil
+            }
+        } catch {
+            active.withLock {
+                $0.pendingClickFallback = nil
+                $0.lastStepChanged = false
+            }
+            logLiveAction(
+                pending.action, active: active, appName: pending.expectedName,
+                result: "done (no visible change; fallback refused: could not read the current screen)",
+                confirmed: pending.confirmed
+            )
+            return nil
+        }
+
+        let probe = liveScreen()
+        let fallbackBefore = probe.notificationCount
+        let fallbackPostedAt = LiveClock.nowMs()
+        let fallback = await performMouseClickFallback(
+            pending.action, active: active,
+            expectedName: pending.expectedName, expectedPid: pending.expectedPid,
+            generation: generation
+        )
+        if fallback.interrupted {
+            let after = active.withLock {
+                $0.lastStepChanged = false
+                return (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
+            }
+            // The mouse click was never posted (e.g., `borrowMouse` paused
+            // while the person used the mouse). Keep `pendingClickFallback` so
+            // resuming retries the click instead of skipping it.
+            if after.paused && !after.cancelled {
+                return after.generation != generation ? .superseded : .paused
+            }
+            active.withLock { $0.pendingClickFallback = nil }
+            let status = after.cancelled ? "stopped" : "superseded"
+            logLiveAction(
+                pending.action, active: active, appName: pending.expectedName,
+                result: status, confirmed: pending.confirmed
+            )
+            return after.cancelled ? .stopped : .superseded
+        }
+
+        // Either the click was posted or it was refused; do not retry again.
+        active.withLock { $0.pendingClickFallback = nil }
+
+        if !fallback.ok {
+            active.withLock { $0.lastStepChanged = false }
+            logLiveAction(
+                pending.action, active: active, appName: pending.expectedName,
+                result: "done (no visible change; fallback refused: \(fallback.message))",
+                confirmed: pending.confirmed
+            )
+            return nil
+        }
+
+        let fallbackSettle = await waitForSettle(
+            active, generation: generation, probe: probe,
+            notificationsBefore: fallbackBefore, postedAt: fallbackPostedAt,
+            betweenKeys: false, pagePid: pending.pagePid
+        )
+        switch fallbackSettle {
+        case .interrupted(let retryAckMs):
+            if let retryAckMs {
+                withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
+            }
+            let changed: Bool = retryAckMs != nil
+            let after = active.withLock {
+                $0.lastStepChanged = changed
+                return (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
+            }
+            let status = after.cancelled ? "stopped" : (after.paused ? "paused" : "superseded")
+            logLiveAction(
+                pending.action, active: active, appName: pending.expectedName,
+                result: status, confirmed: pending.confirmed
+            )
+            if after.generation != generation { return .superseded }
+            if after.cancelled { return .stopped }
+            if after.paused { return .paused }
+            return .superseded
+        case .settled(let retryAckMs, _):
+            let changed: Bool?
+            if let retryAckMs {
+                withLock { timeline?.noteInputAck(durationMs: retryAckMs) }
+                changed = true
+            } else {
+                changed = screenChanged(
+                    since: pending.treeBefore, expectedPid: pending.expectedPid, moved: false
+                )
+            }
+            active.withLock { $0.lastStepChanged = changed }
+            logLiveAction(
+                pending.action, active: active, appName: pending.expectedName,
+                result: changed == false ? "done (no visible change)" : "done",
+                confirmed: pending.confirmed
+            )
+            return nil
+        }
+    }
+
     /// Fallback mouse `CGEvent` click when `AXPress` returned `.success` but
     /// produced no AX notification and no visible tree change.
     private func performMouseClickFallback(
@@ -3989,7 +4122,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(expectedPid)) {
             return Self.outOfView
         }
-        if let refusal = coveredRefusal(point, pid: expectedPid, element: element) { return refusal }
+        if let refusal = coveredRefusal(
+            point, pid: expectedPid, element: element, agent: active.agent
+        ) { return refusal }
         guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
         return LivePostResult(ok: true, message: "clicked")
     }
