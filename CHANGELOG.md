@@ -15,6 +15,12 @@
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** Terminal is recognized in every language of macOS. Under names such as
+  "Терминал" or "ターミナル", coding agents could work in it, and typing or pressing Return
+  there for you did not always ask first. Typing in Ghostty, WezTerm, Hyper and Tabby now
+  asks too.
+- **Fix:** coding agents can no longer read Proton Pass and Strongbox, and other password
+  managers are recognized by more than their name.
 
 ## 0.3.1 — 2026-12-24
 
