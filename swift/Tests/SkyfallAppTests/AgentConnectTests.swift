@@ -87,7 +87,7 @@ import Testing
         #expect(installer.state(of: .cursor, executable: app) == .found)
         try installer.connect(.cursor, executable: app)
         #expect(installer.state(of: .cursor, executable: app) == .added)
-        #expect(installer.state(of: .cursor, executable: "/new") == .other(app))
+        #expect(installer.state(of: .cursor, executable: "/new") == .found)
         #expect(try files.attributesOfItem(atPath: link.path)[.posixPermissions] as? Int == 0o600)
 
         try files.removeItem(at: link)
@@ -126,7 +126,7 @@ import Testing
         #expect(installer.state(of: .codex, executable: app) == .missing)
         #expect(installer.state(of: .claudeCode, executable: app) == .found)
         try installer.connect(.claudeCode, executable: "/old")
-        #expect(installer.state(of: .claudeCode, executable: app) == .other("/old"))
+        #expect(installer.state(of: .claudeCode, executable: app) == .found)
         try installer.connect(.claudeCode, executable: app)
         #expect(installer.state(of: .claudeCode, executable: app) == .added)
         try installer.remove(.claudeCode)

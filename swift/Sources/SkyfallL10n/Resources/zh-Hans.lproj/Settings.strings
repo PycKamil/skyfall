@@ -252,7 +252,6 @@
 "agents.ask.off" = "你自己使用时始终允许的 App 也允许智能体使用。";
 "agents.changing" = "正在更改其设置…";
 "agents.closing" = "Skyfall 正在退出。";
-"agents.conflict" = "已设置为使用另一份 Skyfall";
 "agents.connect" = "连接智能体";
 "agents.connect.note" = "“连接”只会将 Skyfall 添加到该智能体自己的设置中，不会更改其他内容。使用 App 和有风险的步骤仍需你点按确认。";
 "agents.connected" = "%@ 已连接";
@@ -287,11 +286,6 @@
 "agents.recent" = "最近的操作";
 "agents.remove" = "移除";
 "agents.remove.label" = "从 %@ 中移除 Skyfall";
-"agents.replace" = "替换…";
-"agents.replace.confirm" = "替换";
-"agents.replace.detail" = "它当前启动的是“%@”。将改为使用这份 Skyfall。";
-"agents.replace.label" = "替换 %@ 中的 Skyfall 条目";
-"agents.replace.title" = "要替换 %@ 中的 Skyfall 条目吗？";
 "agents.request" = "%ld 次请求，最近一次在 %@";
 "agents.requests" = "%ld 次请求，最近一次在 %@";
 "agents.review" = "逐步复核操作";

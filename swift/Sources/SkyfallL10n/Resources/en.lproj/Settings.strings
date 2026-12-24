@@ -252,7 +252,6 @@
 "agents.ask.off" = "Apps you always allow for yourself are open to agents too.";
 "agents.changing" = "Changing its settings…";
 "agents.closing" = "Skyfall is closing.";
-"agents.conflict" = "Set up for another copy of Skyfall";
 "agents.connect" = "Connect an agent";
 "agents.connect.note" = "Connect adds Skyfall to that agent’s own settings and changes nothing else there. Apps and risky steps still wait for your click.";
 "agents.connected" = "%@ is connected";
@@ -287,11 +286,6 @@
 "agents.recent" = "Recent";
 "agents.remove" = "Remove";
 "agents.remove.label" = "Remove Skyfall from %@";
-"agents.replace" = "Replace…";
-"agents.replace.confirm" = "Replace";
-"agents.replace.detail" = "It now starts “%@”. This copy of Skyfall takes its place.";
-"agents.replace.label" = "Replace the Skyfall entry in %@";
-"agents.replace.title" = "Replace the Skyfall entry in %@?";
 "agents.request" = "%ld request, last at %@";
 "agents.requests" = "%ld requests, last at %@";
 "agents.review" = "Second opinion on each step";

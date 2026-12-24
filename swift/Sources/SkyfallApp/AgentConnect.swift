@@ -47,10 +47,9 @@ enum AgentClient: String, CaseIterable, Identifiable, Sendable {
 enum AgentConnection: Equatable, Sendable {
     /// Not on this Mac, or somewhere Skyfall does not look.
     case missing
+    /// Without Skyfall, or with a path where Skyfall no longer is.
     case found
     case added
-    /// Its settings start another program under Skyfall's name.
-    case other(String)
 }
 
 struct AgentConnectError: Error {}
@@ -69,11 +68,10 @@ struct AgentInstaller: Sendable {
 
     func state(of client: AgentClient, executable: String) -> AgentConnection {
         guard client == .cursor ? cursorApp() != nil : tool(client) != nil else { return .missing }
-        guard let entry = entry(of: client) else { return .found }
-        return entry.command == executable && entry.servesAgents ? .added : .other(entry.command)
+        return entry(of: client) == Entry(command: executable, servesAgents: true) ? .added : .found
     }
 
-    /// Adds this copy of Skyfall, in place of an entry with its name.
+    /// Adds Skyfall, in place of an old entry.
     func connect(_ client: AgentClient, executable: String) throws {
         if client == .cursor {
             try editCursor { try MCPFile.adding(command: executable, to: $0) }
@@ -437,7 +435,6 @@ struct AgentConnectSection: View {
     @ObservedObject var connector: AgentConnector
     let connected: [ConnectedAgent]
 
-    @State private var replaced: AgentClient?
     @State private var showsOther = false
 
     var body: some View {
@@ -456,17 +453,6 @@ struct AgentConnectSection: View {
                 SettingsFootnote(text("agents.move"), symbol: "exclamationmark.triangle")
             } else {
                 SettingsFootnote(text("agents.connect.note"), symbol: "lock.shield")
-            }
-        }
-        .confirmationDialog(
-            replaced.map { l10n.format("agents.replace.title", table: .settings, $0.name) } ?? "",
-            isPresented: Binding(get: { replaced != nil }, set: { if !$0 { replaced = nil } }),
-            presenting: replaced
-        ) { client in
-            Button(text("agents.replace.confirm")) { Task { await connector.connect(client) } }
-        } message: { client in
-            if case .other(let command) = connector.states[client] {
-                Text(l10n.format("agents.replace.detail", table: .settings, command))
             }
         }
     }
@@ -514,8 +500,6 @@ struct AgentConnectSection: View {
             }
             .font(.callout).foregroundStyle(.green)
             button("agents.remove", client) { Task { await connector.remove(client) } }
-        case .other:
-            button("agents.replace", client) { replaced = client }.disabled(connector.isTemporary)
         case .missing, nil: EmptyView()
         }
     }
@@ -534,7 +518,6 @@ struct AgentConnectSection: View {
         case nil: return " "
         case .missing: return text("agents.missing")
         case .found: return text("agents.found")
-        case .other: return text("agents.conflict")
         case .added:
             guard let live else { return text("agents.added.detail") }
             return live.folder.map { l10n.format("agents.live.folder", table: .settings, $0) } ?? text("agents.live.detail")

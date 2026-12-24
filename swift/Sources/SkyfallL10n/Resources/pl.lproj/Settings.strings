@@ -252,7 +252,6 @@
 "agents.ask.off" = "Aplikacje, na które zawsze pozwalasz sobie, są też otwarte dla agentów.";
 "agents.changing" = "Zmieniam ustawienia…";
 "agents.closing" = "Skyfall kończy działanie.";
-"agents.conflict" = "Ustawiony na inną kopię Skyfall";
 "agents.connect" = "Połącz agenta";
 "agents.connect.note" = "Połączenie dodaje Skyfall do ustawień tego agenta i nic więcej w nich nie zmienia. Aplikacje i ryzykowne kroki nadal czekają na Twoje kliknięcie.";
 "agents.connected" = "Połączono: %@";
@@ -287,11 +286,6 @@
 "agents.recent" = "Ostatnie";
 "agents.remove" = "Usuń";
 "agents.remove.label" = "Usuń Skyfall z ustawień: %@";
-"agents.replace" = "Zastąp…";
-"agents.replace.confirm" = "Zastąp";
-"agents.replace.detail" = "Teraz uruchamia „%@”. Zastąpi go ta kopia Skyfall.";
-"agents.replace.label" = "Zastąp wpis Skyfall w ustawieniach: %@";
-"agents.replace.title" = "Zastąpić wpis Skyfall w ustawieniach: %@?";
 "agents.request" = "Polecenia: %ld, ostatnie o %@";
 "agents.requests" = "Polecenia: %ld, ostatnie o %@";
 "agents.review" = "Druga opinia o każdym kroku";
