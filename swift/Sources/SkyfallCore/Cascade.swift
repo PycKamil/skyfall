@@ -1298,6 +1298,20 @@ private final class FirstTextClock: @unchecked Sendable {
     func note(_ ms: Double) { lock.withLock { stored = stored ?? ms } }
 }
 
+/// The answer route's prompt. It says whose data the screen shows and to answer
+/// from the screen: without that, "What reminders do I have?" got "I do not
+/// have access to your personal reminders" with the reminders in the list.
+func treeAnswerPrompt(_ elements: [Element], question: String) -> String {
+    var prompt = "<|turn>system\n"
+    prompt += "You answer one request about a screen from its element list.\n"
+    prompt += "The screen shows the user's own data.\n"
+    prompt += "Screen: \(routerSummary(elements, maxItems: 200, maxChars: 3000))\n"
+    prompt += "Request: \(question)\n"
+    prompt += "Answer from the screen in at most 40 words of plain text. Nothing else.\n"
+    prompt += "<turn|>\n"
+    return prompt
+}
+
 /// Answer one request from the tree text: one generate call over the
 /// elements' summary, no screenshot. Throws when the tree carries too little
 /// text; the caller then falls back to a vision answer or asks.
@@ -1310,13 +1324,7 @@ func treeTextAnswer(
             "answer route: the tree carries \(totalChars) chars of labels, below the \(TREE_ANSWER_MIN_CHARS) needed to answer from text"
         )
     }
-    let summary = routerSummary(elements, maxItems: 200, maxChars: 3000)
-    var prompt = "<|turn>system\n"
-    prompt += "You answer one request about a screen from its element list.\n"
-    prompt += "Screen: \(summary)\n"
-    prompt += "Request: \(question)\n"
-    prompt += "Answer in at most 40 words of plain text. Nothing else.\n"
-    prompt += "<turn|>\n"
+    let prompt = treeAnswerPrompt(elements, question: listQuestion(question))
     let started = DispatchTime.now()
     let first = FirstTextClock()
     let text = try model.generate(prompt, maxTokens: TREE_ANSWER_MAX_OUTPUT_TOKENS) { text in
@@ -1414,7 +1422,7 @@ private func ruleStages(
             decision.element = element
             decision.click = Click(x: x, y: y)
         }
-        var finished = finish(decision, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        var finished = finish(decision, totalStarted: totalStarted, frontApp: frontApp)
         if let confirmation = plan.confirmation {
             finished.needsConfirmation = confirmation
         }
@@ -1432,7 +1440,7 @@ private func ruleStages(
             click: Click(x: x, y: y), p: 1.0, timings: timings, note: note
         )
         decision.actions = [.click(element: element, x: x, y: y)]
-        return finish(decision, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
     }
     if matches.count > 1 {
         note = "rule match ambiguous (\(matches.count) elements labelled \(debugQuote(phrase)))"
@@ -1460,7 +1468,7 @@ private func ruleStages(
             // Labelled with the request's words: Calendar's AX label is a
             // whole sentence ("Google Event. Starts on …").
             : [.point(element: element, x: x, y: y, target: displayTarget(args.task) ?? element.label)]
-        return finish(decision, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
     }
 
     // Stage 1a': a creation request ("compose a new message") clicks the
@@ -1474,7 +1482,7 @@ private func ruleStages(
             note: "rule: creation request for \(debugQuote(element.label))"
         )
         decision.actions = [.click(element: element, x: x, y: y)]
-        return finish(decision, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
     }
 
     // Stage 1a'': a search request on a page with its own search box types
@@ -1491,7 +1499,7 @@ private func ruleStages(
             .type(text: searchQuery(payload), into: field),
             .press(KeyCombo(modifiers: [], key: "return")),
         ]
-        return finish(decision, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
     }
 
     // Stage 1b: app implication (round 11). The request names or implies an
@@ -1510,7 +1518,7 @@ private func ruleStages(
             decision.element = element
             decision.click = Click(x: x, y: y)
         }
-        return finish(decision, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
     }
 
     // Stage 1c: follow-up context (round 11). Within the window, a request
@@ -1531,7 +1539,7 @@ private func ruleStages(
             decision.element = element
             decision.click = Click(x: x, y: y)
         }
-        return finish(decision, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
     }
 
     return nil
@@ -1545,7 +1553,7 @@ public func cascadeDecide(
     model: inout (any Model)?, timings: inout Timings, totalStarted: DispatchTime
 ) throws -> Decision {
     if let decision = switchDecision(args, elements: elements + args.overflow, frontApp: frontApp, timings: timings) {
-        return finish(decision, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
     }
     var decision = try decideStages(
         args, elements: elements, frontApp: frontApp, model: &model, timings: &timings,
@@ -1640,6 +1648,15 @@ private func decideStages(
         } ?? "router: \(route?.rawValue ?? "?") p = \(rustDoubleString(routeDecision.p))"
 
         guard let route, routeDecision.p >= args.routeThreshold else {
+            // A question is answered, never clicked: "What emails do I have?"
+            // must not open the inbox it asks about.
+            if asksToBeTold(args.task) {
+                return try routeTurn(
+                    .answer, activeModel, args: args, elements: elements,
+                    modelElements: modelElements, phrase: phrase, summary: summary,
+                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
+                )
+            }
             // The router is unsure between routes: run both fallbacks - the
             // keymap description scoring and the strict element decision -
             // and take the one that clears the threshold. When both pass, a
@@ -1670,14 +1687,7 @@ private func decideStages(
                 // their decisions; carry the accumulated note onto the winner.
                 fallback.note = note
                 fallback.route = route?.rawValue
-                return finish(fallback, totalStarted: totalStarted, frontAppName: frontApp?.name)
-            }
-            if asksForWords(args.task) {
-                return try routeTurn(
-                    .answer, activeModel, args: args, elements: elements,
-                    modelElements: modelElements, phrase: phrase, summary: summary,
-                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
-                )
+                return finish(fallback, totalStarted: totalStarted, frontApp: frontApp)
             }
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
@@ -1685,7 +1695,7 @@ private func decideStages(
             )
             result.route = route?.rawValue
             result.actions = [.ask(question: unsureQuestion(args.task))]
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         return try routeTurn(
             route, activeModel, args: args, elements: elements,
@@ -1702,7 +1712,7 @@ private func decideStages(
             timings: timings, note: note
         )
         result.actions = [.ask(question: unsureQuestion(args.task))]
-        return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(result, totalStarted: totalStarted, frontApp: frontApp)
     }
 }
 
@@ -1722,7 +1732,7 @@ func routeTurn(
         )
         result.route = route.rawValue
         result.actions = [.ask(question: question)]
-        return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(result, totalStarted: totalStarted, frontApp: frontApp)
     }
 
     switch route {
@@ -1739,7 +1749,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             result.actions = [.click(element: found.element, x: x, y: y)]
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         if let index = decision.index, decision.p >= args.threshold, index < elements.count {
             let element = elements[index]
@@ -1758,7 +1768,7 @@ func routeTurn(
             } else {
                 result.actions = [.click(element: element, x: x, y: y)]
             }
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         // Below the threshold, or no element: the request must name a visible
         // target for vision grounding to take over.
@@ -1812,7 +1822,7 @@ func routeTurn(
             result.route = route.rawValue
             result.actions = [.clickPoint(x: clickX, y: clickY, target: phrase)]
             if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         var missed = ask("Which element did you mean?")
         missed.visionSkipped = args.noVision && namesVisibleTarget(args.task)
@@ -1827,7 +1837,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             result.actions = [.press(combo)]
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         // Natural phrasings ("go to the previous page", "make the text
         // larger"): score the front app's keymap descriptions with the same
@@ -1848,7 +1858,7 @@ func routeTurn(
                 )
                 result.route = route.rawValue
                 result.actions = [.press(candidate.combo)]
-                return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+                return finish(result, totalStarted: totalStarted, frontApp: frontApp)
             }
             note = note.map {
                 "\($0); shortcuts: answered none with p = \(rustDoubleString(shortcutDecision.p))"
@@ -1862,7 +1872,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             result.actions = [.press(combo)]
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         return ask("Which keys?")
     case .type:
@@ -1881,7 +1891,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             result.actions = [.type(text: named.text, into: field)]
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         if let payload = typingPayload(args.task) {
             // A search types the query into the page's own search box when
@@ -1898,7 +1908,7 @@ func routeTurn(
             result.actions = search
                 ? [.type(text: searchQuery(payload), into: target), .press(KeyCombo(modifiers: [], key: "return"))]
                 : [.type(text: payload, into: target)]
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         // No payload: focus a field only when the request names one
         // ("put the cursor in the address bar"); "send a message" names no
@@ -1911,7 +1921,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             result.actions = [.click(element: target, x: target.center.x, y: target.center.y)]
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         return ask("Which field did you mean?")
     case .scroll:
@@ -1935,7 +1945,7 @@ func routeTurn(
         } else {
             return ask("Scroll up or down?")
         }
-        return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(result, totalStarted: totalStarted, frontApp: frontApp)
     case .open:
         // The open route may only produce `open` when the request has an
         // open-type verb; "close/quit/exit <app>" quits instead.
@@ -1963,7 +1973,7 @@ func routeTurn(
                 )
                 result.route = route.rawValue
                 result.actions = steps
-                return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+                return finish(result, totalStarted: totalStarted, frontApp: frontApp)
             }
             let said = Language.appRequest(in: args.task).flatMap { request in
                 request.verb == .open ? AppIndex.shared.resolveHeard(request.name).singleApp : nil
@@ -1975,7 +1985,16 @@ func routeTurn(
                 )
                 result.route = route.rawValue
                 result.actions = [.open(app: app)]
-                return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+                return finish(result, totalStarted: totalStarted, frontApp: frontApp)
+            }
+            // "What notes do I have?" names no app to open: the router took
+            // the notes for the app. Tell what the screen shows.
+            if asksToBeTold(args.task) {
+                return try routeTurn(
+                    .answer, model, args: args, elements: elements,
+                    modelElements: modelElements, phrase: phrase, summary: summary,
+                    note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
+                )
             }
             return ask("Which app did you mean?")
         }
@@ -2013,7 +2032,7 @@ func routeTurn(
         } else {
             return ask(unsureQuestion(args.task))
         }
-        return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(result, totalStarted: totalStarted, frontApp: frontApp)
     case .answer:
         // Answer from the tree text first (faster, no image); a live capture
         // only when the tree carries too little text.
@@ -2028,7 +2047,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             result.actions = [.answer(text: answer.text)]
-            return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
         guard !args.noVision else {
             var blind = ask("What is on this page?")
@@ -2054,7 +2073,7 @@ func routeTurn(
         )
         result.route = route.rawValue
         result.actions = [.answer(text: answer.text)]
-        return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(result, totalStarted: totalStarted, frontApp: frontApp)
     case .decline:
         // The router reads the tree only and declines what the tree lacks.
         // An explicit "click the …" still deserves a look at the elements
@@ -2085,7 +2104,7 @@ func routeTurn(
         )
         result.route = route.rawValue
         result.actions = [.decline(reason: reason.isEmpty ? "Nothing on this screen matches \(phrase)." : reason)]
-        return finish(result, totalStarted: totalStarted, frontAppName: frontApp?.name)
+        return finish(result, totalStarted: totalStarted, frontApp: frontApp)
     case .ask:
         return ask(unsureQuestion(args.task))
     }
@@ -2164,7 +2183,7 @@ func askQuestion(task: String) -> String {
 }
 
 func finish(
-    _ decision: Decision, totalStarted: DispatchTime, frontAppName: String? = nil
+    _ decision: Decision, totalStarted: DispatchTime, frontApp: FrontAppInfo? = nil
 ) -> Decision {
     var decision = decision
     // Round 11b: an ask with an empty question proposes nothing the user can
@@ -2181,7 +2200,7 @@ func finish(
             decision.needsConfirmation = false
         } else {
             decision.needsConfirmation = needsConfirmationAction(
-                task: decision.task, action: action, frontAppName: frontAppName,
+                task: decision.task, action: action, frontAppName: frontApp?.name, bundleId: frontApp?.bundleId,
                 focused: focusedField(), dialog: openDialogText()
             )
         }
