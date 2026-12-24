@@ -33,7 +33,7 @@ public struct Language: Sendable {
     /// (Commands.swift); empty for English itself.
     var commands = CommandWords()
 
-    public static let all: [Language] = [.english, .korean, .chinese, .spanish]
+    public static let all: [Language] = [.english, .korean, .chinese, .spanish, .polish]
     /// The codes of all but English, which the names in an app itself are in.
     static let translated = all.map(\.code).filter { $0 != "en" }
 }
