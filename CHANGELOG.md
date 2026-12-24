@@ -6,18 +6,29 @@
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
   model file guesses the next words and the model checks them, so only the
   wording may differ slightly. Settings › Models turns it off.
+- **Ardia:** "new tab", "reload", "go back" and the other browser commands work at once
+  in the Ardia browser, Skyfall reads the pages open in it, and "open github.com in Ardia"
+  opens them there.
 - **Polish:** Settings › General › Interface Language has Polish. Deleting, sending,
   paying and the like ask for Confirm in Polish apps too, "tak" or "nie" answers a
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
-- **Ardia:** "new tab", "reload", "go back" and the other browser commands work at once
-  in the Ardia browser, Skyfall reads the pages open in it, and "open github.com in Ardia"
-  opens them there.
+- **Fix:** "What reminders do I have?" could get "I do not have access to your personal
+  reminders" with the reminders on the screen. Questions about your own things are now
+  answered from what the screen shows.
+- **Fix:** "What notes do I have?" or "Read me my reminders" got "Which app did you mean?",
+  and "What emails do I have?" could click the inbox. They are answered from the screen now.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** Terminal is recognized in every language of macOS. Under names such as
+  "Терминал" or "ターミナル", coding agents could work in it, and typing or pressing Return
+  there for you did not always ask first. Typing in Ghostty, WezTerm, Hyper and Tabby now
+  asks too.
+- **Fix:** coding agents can no longer read Proton Pass and Strongbox, and other password
+  managers are recognized by more than their name.
 
 ## 0.3.1 — 2026-12-24
 

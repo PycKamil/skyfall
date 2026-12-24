@@ -199,6 +199,28 @@ struct SafetyGateTests {
         #expect(!isDeniedTypedText("hello world"))
     }
 
+    @Test("Terminal asks first whatever macOS calls it", arguments: [
+        ("Терминал", "com.apple.Terminal"), ("ターミナル", "com.apple.Terminal"), ("Pääte", "com.apple.Terminal"),
+        ("Ghostty", "com.mitchellh.ghostty"),
+    ])
+    func terminalByBundleId(name: String, bundleId: String) {
+        let enter = KeyCombo(machine: "return")!
+        func asks(_ action: PlannedAction, _ bundleId: String?) -> Bool {
+            needsConfirmationAction(task: "go on", action: action, frontAppName: name, bundleId: bundleId)
+        }
+        for action in [PlannedAction.type(text: "ls", into: nil), .press(enter)] {
+            #expect(asks(action, bundleId))
+            #expect(!asks(action, "com.apple.Notes"))
+            #expect(agentStepNeedsConfirmation(action, frontAppName: name, bundleId: bundleId, focused: nil))
+            let decision = finish(
+                Decision(task: "go on", stage: .rule, actions: [action]), totalStarted: .now(),
+                frontApp: FrontAppInfo(name: name, bundleId: bundleId)
+            )
+            #expect(decision.needsConfirmation)
+        }
+        #expect(needsConfirmationPress(combo: KeyCombo(machine: "cmd+return")!, frontAppName: name, bundleId: bundleId))
+    }
+
     @Test func harmlessLabelsSkipConfirmation() {
         #expect(!needsConfirmation(task: "click OK", label: "OK"))
         #expect(needsConfirmation(task: "Delete this", label: "OK"))
