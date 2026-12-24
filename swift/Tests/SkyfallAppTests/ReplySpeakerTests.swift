@@ -213,6 +213,28 @@ import Testing
         #expect(events == ["One", "Two", nil])
     }
 
+    @Test("The speaker says whether the reply it reports is an answer")
+    func answerIsMarkedWhileItIsSpoken() throws {
+        let settings = try settings()
+        settings.replyEngine = .kokoro
+        let system = Player(), neural = Player()
+        let speaker = ReplySpeaker(settings: settings, system: { system }, neural: { _ in neural })
+        var seen: [Bool] = []
+        speaker.onChange = { _ in seen.append(speaker.isSpeakingAnswer) }
+        speaker.speak("The total is 42.", isAnswer: true)
+        // The system voice finishing a failed neural attempt is the same answer.
+        neural.completion?("42.")
+        #expect(speaker.isSpeakingAnswer)
+        system.completion?(nil)
+        #expect(seen == [true, false])
+
+        speaker.speak("Which one did you mean?")
+        #expect(seen == [true, false, false])
+        speaker.speak("It is 42.", isAnswer: true)
+        speaker.stop()
+        #expect(seen == [true, false, false, true, false])
+    }
+
     @Test func neuralFallbackKeepsOneEchoWindow() throws {
         let settings = try settings()
         settings.replyEngine = .kokoro

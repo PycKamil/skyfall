@@ -6,6 +6,8 @@
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** with spoken replies on, the answer card stays up while the answer is being
+  read out, and for two seconds after, instead of closing mid-sentence.
 
 ## 0.3.1 — 2026-12-24
 
