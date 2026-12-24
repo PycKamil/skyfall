@@ -29,6 +29,8 @@ import Testing
     @Test("So do buttons in other languages", arguments: [
         "L\u{F6}schen", "Lo\u{308}schen", "Jetzt kaufen", "Supprimer", "Se d\u{E9}connecter", "Enviar", "Cerrar sesi\u{F3}n",
         "Excluir", "Elimina", "Verwijderen",
+        "Effacer", "Envoyer", "Acheter", "Payer", "Commander", "Publier", "Réinitialiser", "Désinstaller",
+        "Vider la corbeille", "Éteindre", "Redémarrer", "Résilier",
     ])
     func otherLanguages(label: String) { #expect(asks(control(label))) }
 

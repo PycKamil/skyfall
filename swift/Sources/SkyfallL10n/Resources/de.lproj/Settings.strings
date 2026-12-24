@@ -227,7 +227,7 @@
 "voice.disconnected.detail" = "Nicht verbunden. Skyfall verwendet den Systemstandard, bis es wieder da ist.";
 "voice.language" = "Sprache";
 "voice.language.apple" = "Nur für Apple SpeechAnalyzer.";
-"voice.language.detail" = "macOS lädt eine Sprache beim ersten Mal. Die Prüfung auf riskante Tasten kennt Englisch, Koreanisch, Chinesisch, Spanisch, Polnisch und Deutsch; die Sofortbefehle kennen Englisch, Spanisch, Polnisch, Deutsch und etwas Koreanisch.";
+"voice.language.detail" = "macOS lädt eine Sprache beim ersten Mal. Die Prüfung auf riskante Tasten kennt Englisch, Koreanisch, Chinesisch, Spanisch, Polnisch, Deutsch und Französisch; die Sofortbefehle kennen Englisch, Spanisch, Polnisch, Deutsch und etwas Koreanisch.";
 "voice.level" = "Eingangspegel";
 "voice.off" = "Hört nicht zu";
 "voice.ignoreMac" = "Ton von diesem Mac ignorieren";

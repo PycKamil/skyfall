@@ -60,8 +60,12 @@ extension Language {
                 ]),
                 .publish: WordList(words: [
                     "veröffentlichen", "veröffentliche", "veroeffentlichen", "veroeffentliche", "publizieren", "publiziere",
-                    "posten", "poste", "einreichen",
-                ], apart: ["reich": ["ein"], "reiche": ["ein"]]),
+                    "posten", "einreichen",
+                ], apart: [
+                    "reich": ["ein"], "reiche": ["ein"],
+                    // "Poste" alone is a job or a post office in French.
+                    "poste": ["das", "den", "die", "es", "ein", "eine", "einen", "diesen", "dieses", "diese", "mein", "meine", "meinen"],
+                ]),
                 // A shop's last button has to say so: "Zahlungspflichtig
                 // bestellen". "Bestellungen" and "Überweisungen" are lists,
                 // "Zahlen" may be numbers.
