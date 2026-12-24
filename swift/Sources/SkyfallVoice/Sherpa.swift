@@ -95,26 +95,40 @@ public final class SherpaLibrary {
     deinit { dlclose(handle) }
 }
 
+package func nonemptyVoiceFile(_ url: URL) -> Bool {
+    guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else { return false }
+    return values.isRegularFile == true && (values.fileSize ?? 0) > 0
+}
+
 /// Locate libsherpa-onnx-c-api.dylib: `SKYFALL_SHERPA_LIB`, else the app
 /// bundle's `Contents/Frameworks/` copy (shipped by scripts/build_app.sh,
 /// with libonnxruntime.dylib beside it), else the extracted prebuilt
 /// tarball under `repoRoot/models/voice/sherpa-onnx/`.
 public func sherpaLibraryPath(modelsRoot: URL) -> URL? {
     if let override = ProcessInfo.processInfo.environment["SKYFALL_SHERPA_LIB"] {
-        return URL(fileURLWithPath: override)
+        let url = URL(fileURLWithPath: override)
+        if nonemptyVoiceFile(url.resolvingSymlinksInPath()) { return url }
     }
-    let frameworks = Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks")
-    let bundled = frameworks.appendingPathComponent("libsherpa-onnx-c-api.dylib")
-    if FileManager.default.fileExists(atPath: bundled.path) { return bundled }
+    if let bundled = bundledSherpaLibrary { return bundled }
     let root = modelsRoot.appendingPathComponent("voice/sherpa-onnx")
     guard let entries = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else {
         return nil
     }
     for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
         let candidate = entry.appendingPathComponent("lib/libsherpa-onnx-c-api.dylib")
-        if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+        if nonemptyVoiceFile(candidate.resolvingSymlinksInPath()) { return candidate }
     }
     return nil
+}
+
+package var bundledSherpaLibrary: URL? {
+    sherpaLibrary(in: Bundle.main.bundleURL.appendingPathComponent("Contents/Frameworks"))
+}
+
+func sherpaLibrary(in frameworks: URL) -> URL? {
+    let library = frameworks.appendingPathComponent("libsherpa-onnx-c-api.dylib")
+    let onnx = frameworks.appendingPathComponent("libonnxruntime.dylib")
+    return nonemptyVoiceFile(library) && nonemptyVoiceFile(onnx) ? library : nil
 }
 
 /// Directory holding the dylib, for DYLD_LIBRARY_PATH resolution of
@@ -128,10 +142,50 @@ public func sherpaLibraryDirectory(_ libPath: URL) -> URL {
 // ---------------------------------------------------------------------------
 
 /// Which offline model family to configure.
-public enum SherpaModel: String, CaseIterable {
+public enum SherpaModel: String, CaseIterable, Sendable {
     case moonshine
     case parakeet
+    case paraformer
+    case senseVoice = "sensevoice"
     case whisper
+
+    package var directoryName: String {
+        switch self {
+        case .moonshine: "sherpa-onnx-moonshine-tiny-en-int8"
+        case .parakeet: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+        case .paraformer: "sherpa-onnx-paraformer-zh-int8-2025-10-07"
+        case .senseVoice: "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17"
+        case .whisper: "sherpa-onnx-whisper-base"
+        }
+    }
+
+    package func installedDirectory(modelsRoot: URL) -> URL? {
+        let root = modelsRoot.appendingPathComponent("voice")
+        let preferred = root.appendingPathComponent(directoryName)
+        if isComplete(at: preferred) { return preferred }
+        // Older Parakeet installs may have a different directory name.
+        // Paraformer and SenseVoice share filenames, so never search for them.
+        guard self == .parakeet,
+              let entries = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        else { return nil }
+        return entries.sorted { $0.lastPathComponent < $1.lastPathComponent }.first(where: isComplete)
+    }
+
+    package func isComplete(at directory: URL) -> Bool {
+        guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return false }
+        let files: [String]
+        switch self {
+        case .parakeet:
+            files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
+        case .paraformer, .senseVoice:
+            guard directory.lastPathComponent == directoryName else { return false }
+            files = ["model.int8.onnx", "tokens.txt"]
+        case .moonshine, .whisper:
+            // Bench-only models accept several filename variants in the recognizer.
+            return true
+        }
+        return files.allSatisfy { nonemptyVoiceFile(directory.appendingPathComponent($0)) }
+    }
 }
 
 public struct SherpaModelPaths {
@@ -151,6 +205,19 @@ public final class SherpaRecognizer {
     public init(library: SherpaLibrary, model: SherpaModel, paths: SherpaModelPaths, threads: Int32 = 4) throws {
         self.library = library
         self.model = model
+        var config = Self.configuration(model: model, paths: paths, threads: threads)
+        let created: OpaquePointer? = withUnsafePointer(to: &config) { pointer in
+            library.createOfflineRecognizer(pointer)
+        }
+        guard let handle = created else {
+            throw SkyfallVoiceError("SherpaOnnxCreateOfflineRecognizer failed for \(model.rawValue)")
+        }
+        self.handle = handle
+    }
+
+    static func configuration(
+        model: SherpaModel, paths: SherpaModelPaths, threads: Int32
+    ) -> SherpaOnnxOfflineRecognizerConfig {
         var config = SherpaOnnxOfflineRecognizerConfig()
         config.feat_config.sample_rate = 16000
         config.feat_config.feature_dim = 80
@@ -196,6 +263,14 @@ public final class SherpaRecognizer {
             config.model_config.tokens = keep(
                 paths.tokens ?? dir.appendingPathComponent("tokens.txt")
             )
+        case .paraformer:
+            config.model_config.paraformer.model = keep(paths.directory.appendingPathComponent("model.int8.onnx"))
+            config.model_config.tokens = keep(paths.tokens ?? paths.directory.appendingPathComponent("tokens.txt"))
+        case .senseVoice:
+            config.model_config.sense_voice.model = keep(paths.directory.appendingPathComponent("model.int8.onnx"))
+            config.model_config.sense_voice.language = cStr("auto")
+            config.model_config.sense_voice.use_itn = 1
+            config.model_config.tokens = keep(paths.tokens ?? paths.directory.appendingPathComponent("tokens.txt"))
         case .whisper:
             config.model_config.whisper.encoder = keep(
                 existing(["base.en-encoder.int8.onnx", "base-encoder.int8.onnx", "base.en-encoder.onnx", "base-encoder.onnx"])
@@ -211,13 +286,7 @@ public final class SherpaRecognizer {
             )
         }
 
-        let created: OpaquePointer? = withUnsafePointer(to: &config) { pointer in
-            library.createOfflineRecognizer(pointer)
-        }
-        guard let handle = created else {
-            throw SkyfallVoiceError("SherpaOnnxCreateOfflineRecognizer failed for \(model.rawValue)")
-        }
-        self.handle = handle
+        return config
     }
 
     deinit { library.destroyOfflineRecognizer(handle) }

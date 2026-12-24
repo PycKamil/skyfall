@@ -309,16 +309,30 @@ struct SpeechLanguageRow: View {
 
     var body: some View {
         Picker(selection: Binding(get: { chosen }, set: change)) {
-            ForEach(choices, id: \.self) { Text(Self.name($0, l10n: l10n)).tag($0) }
+            switch engine {
+            case .paraformer, .senseVoice:
+                Text(l10n.string("voice.language.automatic", table: .settings)).tag(chosen)
+            case .parakeet, .appleSpeechAnalyzer:
+                ForEach(choices, id: \.self) { Text(Self.name($0, l10n: l10n)).tag($0) }
+            }
         } label: {
             Text(l10n.string("voice.language", table: .settings))
-            Text(engine == .appleSpeechAnalyzer
-                 ? l10n.string("voice.language.detail", table: .settings)
-                 : l10n.string("voice.language.apple", table: .settings))
+            switch engine {
+            case .appleSpeechAnalyzer:
+                Text(l10n.string("voice.language.detail", table: .settings))
+            case .parakeet:
+                Text(l10n.string("voice.language.apple", table: .settings))
+            case .paraformer, .senseVoice:
+                Text(l10n.string("voice.language.automatic.detail", table: .settings))
+            }
         }
         .pickerStyle(.menu)
         .disabled(engine != .appleSpeechAnalyzer)
-        .task { languages = await AppleSpeechEngine.supportedLanguages() }
+        .task(id: engine) {
+            if engine == .appleSpeechAnalyzer, languages.isEmpty {
+                languages = await AppleSpeechEngine.supportedLanguages()
+            }
+        }
     }
 
     /// The chosen one is there before the list has loaded.
@@ -333,7 +347,7 @@ struct SpeechLanguageRow: View {
     }
 
     private func change(_ language: String) {
-        guard language != chosen else { return }
+        guard engine == .appleSpeechAnalyzer, language != chosen else { return }
         chosen = language
         VoiceSettings().speechLanguage = language
         onChange()

@@ -57,7 +57,7 @@ enum RequestGate {
         return words
     }()
 
-    /// Normalised tokens (the gate's own vocabulary).
+    /// Answer words in Language.all must stay whole, including Chinese and Korean.
     static func tokens(_ text: String) -> [String] {
         SkyfallVoice.normalizeText(text).split(separator: " ").map(String.init)
     }
@@ -128,9 +128,9 @@ enum RequestGate {
         var consumed = 0
         var rest = Substring(text)
         while consumed < index {
-            rest = rest.drop(while: { $0.isWhitespace })
-            guard let end = rest.firstIndex(where: { $0.isWhitespace }) ?? (rest.isEmpty ? nil : rest.endIndex)
-            else { break }
+            rest = rest.drop(while: { $0.isWhitespace || $0.isPunctuation })
+            let end = rest.firstIndex(where: { $0.isWhitespace || $0.isPunctuation }) ?? rest.endIndex
+            guard end != rest.startIndex else { break }
             consumed += tokens(String(rest[rest.startIndex..<end])).count
             rest = rest[end...]
         }
@@ -165,7 +165,7 @@ enum RequestGate {
             || zip(toks, toks.dropFirst()).contains { negativePairs.contains([$0, $1]) }
     }
 
-    private static let stopPhrases = SkyfallVoice.STOP_WORDS.map { [$0] }
+    static let stopPhrases = SkyfallVoice.STOP_WORDS.map { [$0] }
         + [["abort"], ["hold", "on"], ["never", "mind"], ["nevermind"], ["forget", "it"]]
     /// What may stand around them and change nothing: "No, stop it please."
     private static let aroundStop: Set<String> = [

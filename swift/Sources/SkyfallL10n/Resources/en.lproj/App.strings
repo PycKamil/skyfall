@@ -25,6 +25,8 @@
 "voice.preview" = "Hi, I'm Skyfall. This is how I sound.";
 "voice.runtime" = "speech runtime";
 "voice.parakeet" = "Parakeet speech model";
+"voice.paraformer" = "Paraformer zh-en speech model";
+"voice.senseVoice" = "SenseVoice Small speech model";
 "voice.detector" = "voice detector";
 "voice.missing" = "Voice off: %@ not installed. Download in Settings › Models";
 "voice.microphone" = "the microphone";

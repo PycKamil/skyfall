@@ -60,7 +60,8 @@ struct SessionDisplay {
     ])
     private static let errors = Phrases([
         "status.refused", "status.capture", "status.micFailed", "status.voiceUnavailable",
-        "status.appleFailed", "status.walkFailed", "status.cascadeFailed", "status.planFailed",
+        "status.voiceMissing", "status.voiceFailed", "status.appleFailed", "status.walkFailed",
+        "status.cascadeFailed", "status.planFailed",
         "status.tap",
     ])
     private static let explanations = Phrases([

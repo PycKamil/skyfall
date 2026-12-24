@@ -366,6 +366,14 @@ out of the signal when the system's default microphone is in use. "Speak replies
 turns this on too, and what still sounds like the reply is ignored. You can talk over
 it.
 
+For Chinese and English, download **Paraformer zh-en** (228 MB) in
+**Settings › Models**, then choose it in **Settings › Voice**. **SenseVoice
+Small** (163 MB) also recognizes Cantonese, Japanese and Korean. Both use
+the same Silero voice detector and sherpa-onnx runtime as Parakeet, which
+stays the default. You can say “停止” or “别说了” over a reply. Skyfall
+recognizes confirmations, stop requests and risky buttons in English,
+Chinese and Korean. Instant commands work in English and some Korean.
+
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
 download. It gets the names of your apps as hints, and a fresh analyzer for each
 phrase, because a used one loses words. The code is in

@@ -66,6 +66,10 @@
 "models.minutes" = "约剩 %ld 分钟";
 "models.notInstalled" = "未下载 · %@";
 "models.parakeet" = "Parakeet";
+"models.paraformer" = "Paraformer zh-en";
+"models.paraformer.detail" = "推荐用于中文和英语。";
+"models.senseVoice" = "SenseVoice Small";
+"models.senseVoice.detail" = "支持普通话、英语、粤语、日语和韩语。";
 "models.pause" = "暂停";
 "models.pause.label" = "暂停下载 %@";
 "models.paused" = "已暂停 · 已下载 %@，共 %@";
@@ -75,7 +79,7 @@
 "models.remove" = "移除…";
 "models.remove.language" = "移除后，Skyfall 将无法理解大多数请求。重新下载需要 %@。";
 "models.remove.title" = "移除 %@？";
-"models.remove.voice" = "移除后，Parakeet 语音识别将无法使用。重新下载需要 %@。";
+"models.remove.voice" = "移除后，%@ 语音识别将无法使用。重新下载需要 %@。";
 "models.resume" = "继续";
 "models.resume.label" = "继续下载 %@";
 "models.speed" = "%.0f MB/s";
@@ -135,6 +139,10 @@
 "voice.input" = "语音输入";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "最适合英语指令，听不懂中文，需下载模型";
+"voice.paraformer" = "Paraformer zh-en";
+"voice.paraformer.detail" = "推荐用于中文和英语 · 228 MB";
+"voice.senseVoice" = "SenseVoice Small";
+"voice.senseVoice.detail" = "支持普通话、英语、粤语、日语和韩语 · 163 MB";
 "voice.replies" = "回复";
 "voice.speak" = "朗读回复";
 "voice.speak.detail" = "Skyfall 会读出回答。";
@@ -207,6 +215,8 @@
 "voice.disconnected.detail" = "麦克风未连接。重新连接前，Skyfall 会使用系统默认麦克风。";
 "voice.language" = "识别语言";
 "voice.language.apple" = "仅适用于 Apple SpeechAnalyzer。";
+"voice.language.automatic" = "自动";
+"voice.language.automatic.detail" = "说话时自动识别语言。确认、停止和高风险按钮检测支持英语、中文和韩语。即时指令支持英语和少量韩语。";
 "voice.language.detail" = "首次使用时，macOS 会下载相应的语言。Skyfall 的高风险按钮检测支持英语、韩语和中文；即时指令支持英语和少量韩语。";
 "voice.level" = "输入电平";
 "voice.off" = "未在聆听";

@@ -668,15 +668,11 @@ private struct SettingsPane: View {
         Section(l10n.string("voice.speech", table: .settings)) {
             Picker(selection: $voiceEngine) {
                 ForEach(VoiceEngineKind.allCases, id: \.self) { kind in
-                    Text(l10n.string(
-                        kind == .parakeet ? "voice.parakeet" : "voice.apple", table: .settings
-                    )).tag(kind)
+                    Text(l10n.string(kind.localizationKey, table: .settings)).tag(kind)
                 }
             } label: {
                 Text(l10n.string("voice.engine", table: .settings))
-                Text(l10n.string(
-                    voiceEngine == .parakeet ? "voice.parakeet.detail" : "voice.apple.detail", table: .settings
-                ))
+                Text(l10n.string(voiceEngine.localizationKey + ".detail", table: .settings))
             }
             .pickerStyle(.menu)
             SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
@@ -812,10 +808,10 @@ private struct ModelsSections: View {
             Button(l10n.string("remove", table: .settings), role: .destructive) { controller.remove(package) }
             Button(l10n.string("cancel", table: .settings), role: .cancel) {}
         } message: { package in
-            Text(l10n.format(
-                package.kind == .language ? "models.remove.language" : "models.remove.voice",
-                table: .settings, size(package.bytes)
-            ))
+            let download = size(controller.downloadBytes(for: package))
+            Text(package.kind == .language
+                 ? l10n.format("models.remove.language", table: .settings, download)
+                 : l10n.format("models.remove.voice", table: .settings, title(package), download))
         }
     }
 
@@ -825,9 +821,7 @@ private struct ModelsSections: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(package))
-                    Text(package.kind == .language
-                         ? l10n.string("models.language.detail", table: .settings)
-                         : l10n.string("models.voice.detail", table: .settings))
+                    Text(detail(package))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -836,7 +830,7 @@ private struct ModelsSections: View {
             }
             switch status {
             case .downloading(let received):
-                ProgressView(value: Double(received), total: Double(max(package.bytes, 1)))
+                ProgressView(value: Double(received), total: Double(max(controller.totalBytes(for: package), 1)))
                     .accessibilityLabel(l10n.format("models.progress", table: .settings, title(package)))
             case .finishing:
                 ProgressView().progressViewStyle(.linear)
@@ -895,19 +889,23 @@ private struct ModelsSections: View {
     private func statusLine(_ package: ModelPackage, status: ModelPackageStatus) -> some View {
         switch status {
         case .notInstalled:
-            Text(l10n.format("models.notInstalled", table: .settings, size(package.bytes))).foregroundStyle(.secondary)
+            Text(l10n.format("models.notInstalled", table: .settings, size(controller.downloadBytes(for: package))))
+                .foregroundStyle(.secondary)
         case .queued:
-            Text(l10n.format("models.queued", table: .settings, size(package.bytes))).foregroundStyle(.secondary)
+            Text(l10n.format("models.queued", table: .settings, size(controller.downloadBytes(for: package))))
+                .foregroundStyle(.secondary)
         case .downloading(let received):
             Text(progressText(package, received: received)).foregroundStyle(.secondary).monospacedDigit()
         case .finishing:
             Text(l10n.string("models.finishing", table: .settings)).foregroundStyle(.secondary)
         case .partial(let received):
-            Text(l10n.format("models.paused", table: .settings, size(received), size(package.bytes))).foregroundStyle(.secondary)
+            Text(l10n.format("models.paused", table: .settings, size(received), size(controller.totalBytes(for: package))))
+                .foregroundStyle(.secondary)
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
         case .installed:
-            Label(l10n.format("models.installed", table: .settings, size(package.bytes)), systemImage: "checkmark.circle.fill")
+            let installed = size(controller.totalBytes(for: package))
+            Label(l10n.format("models.installed", table: .settings, installed), systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         }
     }
@@ -930,13 +928,14 @@ private struct ModelsSections: View {
     }
 
     private func progressText(_ package: ModelPackage, received: Int64) -> String {
-        var parts = [l10n.format("models.received", table: .settings, size(received), size(package.bytes))]
+        let total = controller.totalBytes(for: package)
+        var parts = [l10n.format("models.received", table: .settings, size(received), size(total))]
         let live = package.artifacts.compactMap { state.downloadProgress[$0.id] }.first {
             $0.received < ($0.total ?? 0)
         }
         if let live, live.bytesPerSecond > 0 {
             parts.append(l10n.format("models.speed", table: .settings, live.bytesPerSecond / 1_000_000))
-            let left = Double(package.bytes - received) / live.bytesPerSecond
+            let left = Double(max(0, total - received)) / live.bytesPerSecond
             parts.append(left < 60
                 ? l10n.string("models.lessThanMinute", table: .settings)
                 : l10n.format("models.minutes", table: .settings, Int((left / 60).rounded(.up))))
@@ -952,7 +951,21 @@ private struct ModelsSections: View {
     }
 
     private func title(_ package: ModelPackage) -> String {
-        l10n.string(package.kind == .language ? "models.gemma" : "models.parakeet", table: .settings)
+        switch package.kind {
+        case .language: l10n.string("models.gemma", table: .settings)
+        case .voice: l10n.string("models.parakeet", table: .settings)
+        case .paraformer: l10n.string("models.paraformer", table: .settings)
+        case .senseVoice: l10n.string("models.senseVoice", table: .settings)
+        }
+    }
+
+    private func detail(_ package: ModelPackage) -> String {
+        switch package.kind {
+        case .language: l10n.string("models.language.detail", table: .settings)
+        case .voice: l10n.string("models.voice.detail", table: .settings)
+        case .paraformer: l10n.string("models.paraformer.detail", table: .settings)
+        case .senseVoice: l10n.string("models.senseVoice.detail", table: .settings)
+        }
     }
 
     private func size(_ bytes: Int64) -> String {

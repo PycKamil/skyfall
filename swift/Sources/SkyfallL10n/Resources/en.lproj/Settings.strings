@@ -66,6 +66,10 @@
 "models.minutes" = "about %ld min left";
 "models.notInstalled" = "Not downloaded · %@";
 "models.parakeet" = "Parakeet";
+"models.paraformer" = "Paraformer zh-en";
+"models.paraformer.detail" = "Recommended for Chinese and English.";
+"models.senseVoice" = "SenseVoice Small";
+"models.senseVoice.detail" = "Chinese, English, Cantonese, Japanese and Korean.";
 "models.pause" = "Pause";
 "models.pause.label" = "Pause the %@ download";
 "models.paused" = "Paused · %@ of %@";
@@ -75,7 +79,7 @@
 "models.remove" = "Remove…";
 "models.remove.language" = "Skyfall cannot understand most requests without it. Getting it back is a %@ download.";
 "models.remove.title" = "Remove %@?";
-"models.remove.voice" = "Parakeet speech recognition stops working. Getting it back is a %@ download.";
+"models.remove.voice" = "%@ speech recognition stops working. Getting it back is a %@ download.";
 "models.resume" = "Resume";
 "models.resume.label" = "Resume the %@ download";
 "models.speed" = "%.0f MB/s";
@@ -135,6 +139,10 @@
 "voice.input" = "Voice input";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "Recommended · best at general commands, needs a download";
+"voice.paraformer" = "Paraformer zh-en";
+"voice.paraformer.detail" = "Recommended for Chinese and English · 228 MB";
+"voice.senseVoice" = "SenseVoice Small";
+"voice.senseVoice.detail" = "Chinese, English, Cantonese, Japanese and Korean · 163 MB";
 "voice.replies" = "Replies";
 "voice.speak" = "Speak replies";
 "voice.speak.detail" = "Skyfall reads its answers out loud.";
@@ -207,6 +215,8 @@
 "voice.disconnected.detail" = "Not connected. Skyfall uses the system default until it is back.";
 "voice.language" = "Language";
 "voice.language.apple" = "Only for Apple SpeechAnalyzer.";
+"voice.language.automatic" = "Automatic";
+"voice.language.automatic.detail" = "Skyfall detects the language as you speak. It recognizes confirmations, stop requests and risky buttons in English, Chinese and Korean. Instant commands work in English and some Korean.";
 "voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean and Chinese; its instant commands know English and a little Korean.";
 "voice.level" = "Input level";
 "voice.off" = "Not listening";

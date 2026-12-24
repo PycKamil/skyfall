@@ -5,7 +5,7 @@ import SkyfallVoice
 
 // ---------------------------------------------------------------------------
 // UnifiedVoiceSession — @MainActor voice session that abstracts both
-// Parakeet (Sherpa) and Apple (SpeechAnalyzer) engines.
+// Sherpa and Apple (SpeechAnalyzer) engines.
 //
 // Architecture adapted from AuralKit (github.com/rryam/AuralKit):
 //   - @MainActor for simplified concurrency (no locks needed)
@@ -14,7 +14,7 @@ import SkyfallVoice
 //
 // RealSession feeds 16 kHz mono chunks through `feeder` from the audio
 // thread and consumes `events` (activity, partials, endpoints, finals).
-// Parakeet keeps the Silero VAD + partial-cadence pipeline; Apple uses
+// Sherpa keeps the Silero VAD + partial-cadence pipeline; Apple uses
 // SpeechDetector and DictationTranscriber's streaming results.
 // ---------------------------------------------------------------------------
 
@@ -110,19 +110,20 @@ public final class VoiceAudioFeeder: @unchecked Sendable {
 /// Errors from the unified voice session.
 public enum UnifiedVoiceSessionError: Error, CustomStringConvertible {
     case parakeetUnavailable(String)
+    case sherpaUnavailable(String)
     case appleUnavailable(String)
     case notStarted
 
     public var description: String {
         switch self {
-        case .parakeetUnavailable(let message): return message
+        case .parakeetUnavailable(let message), .sherpaUnavailable(let message): return message
         case .appleUnavailable(let message): return message
         case .notStarted: return "voice session not started"
         }
     }
 }
 
-/// @MainActor voice session abstracting both Parakeet and Apple engines.
+/// @MainActor voice session abstracting both Sherpa and Apple engines.
 @MainActor
 public final class UnifiedVoiceSession {
     public let kind: VoiceEngineKind
@@ -132,8 +133,8 @@ public final class UnifiedVoiceSession {
     private let eventContinuation: AsyncStream<VoicePipelineEvent>.Continuation
     private var handler: (@MainActor (VoicePipelineEvent) -> Void)?
 
-    // Parakeet state (Sherpa)
-    private var parakeetEngine: VoiceEngine?
+    // Sherpa state
+    private var sherpaEngine: VoiceEngine?
     private var pendingSpeech = [Float]()
     private var lastPartialMs: Double = 0
     private var lastSpeakingMs: Double = 0
@@ -187,7 +188,7 @@ public final class UnifiedVoiceSession {
         self.handler = handler
     }
 
-    /// Start the session. For Parakeet, loads the Sherpa models.
+    /// Load the selected Sherpa model and Silero VAD.
     /// For Apple, installs speech assets if needed.
     public func start(
         modelsRoot: URL? = nil,
@@ -197,22 +198,23 @@ public final class UnifiedVoiceSession {
         self.modelsRoot = modelsRoot
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
-        switch kind {
-        case .parakeet:
+        if let model = kind.sherpaModel {
+            func unavailable(_ message: String) -> UnifiedVoiceSessionError {
+                kind == .parakeet ? .parakeetUnavailable(message) : .sherpaUnavailable(message)
+            }
             guard let modelsRoot else {
-                throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for Parakeet")
+                throw unavailable("modelsRoot required for \(model.rawValue)")
             }
             let loaded: VoiceEngine
             do {
                 loaded = try await Task.detached(priority: .userInitiated) {
-                    try VoiceEngine(modelsRoot: modelsRoot, silenceMs: silenceMs)
+                    try VoiceEngine(modelsRoot: modelsRoot, model: model, silenceMs: silenceMs)
                 }.value
-            } catch {
-                throw UnifiedVoiceSessionError.parakeetUnavailable("\(error)")
+            } catch let error as VoiceEngineError {
+                throw unavailable("\(error)")
             }
-            parakeetEngine = loaded
-
-        case .appleSpeechAnalyzer:
+            sherpaEngine = loaded
+        } else {
             let engine = Self.makeAppleEngine()
             appleEngine = engine
             do {
@@ -237,8 +239,8 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet:
-            flushParakeet()
+        case .parakeet, .paraformer, .senseVoice:
+            flushSherpa()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
             await flushApple()
@@ -268,8 +270,8 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet:
-            parakeetEngine?.segmenter.reset()
+        case .parakeet, .paraformer, .senseVoice:
+            sherpaEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
             consumersTask = nil
@@ -295,7 +297,7 @@ public final class UnifiedVoiceSession {
         decodeTail?.cancel()
         decodeTail = nil
         feeder.finish()
-        parakeetEngine = nil
+        sherpaEngine = nil
         appleEngine?.stop()
         appleEngine = nil
         eventContinuation.finish()
@@ -307,17 +309,17 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed() }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet:
-            acceptParakeet(item.samples)
+        case .parakeet, .paraformer, .senseVoice:
+            acceptSherpa(item.samples)
         case .appleSpeechAnalyzer:
             acceptApple(item.samples)
         }
     }
 
-    // MARK: - Parakeet path
+    // MARK: - Sherpa path
 
-    private func acceptParakeet(_ samples: [Float]) {
-        guard let engine = parakeetEngine else { return }
+    private func acceptSherpa(_ samples: [Float]) {
+        guard let engine = sherpaEngine else { return }
         let now = uptimeMs()
         let segments = engine.segmenter.accept(samples)
         let paused = pauseDetector.accept(samples)
@@ -326,7 +328,7 @@ public final class UnifiedVoiceSession {
         if !segments.isEmpty {
             for segment in segments {
                 emitEndpoint(start: segment.start, end: segment.end)
-                enqueueParakeetFinal(segment.samples)
+                enqueueSherpaFinal(segment.samples)
             }
             speechBuffered = false
             setSpeaking(false)
@@ -360,15 +362,15 @@ public final class UnifiedVoiceSession {
                 let snapshot = pendingSpeech
                 partialDecoding = true
                 Task { [weak self] in
-                    await self?.decodeParakeetPartial(snapshot, generation: generation, settled: settled)
+                    await self?.decodeSherpaPartial(snapshot, generation: generation, settled: settled)
                 }
             }
         }
     }
 
-    private func decodeParakeetPartial(_ samples: [Float], generation: Int, settled: Bool) async {
+    private func decodeSherpaPartial(_ samples: [Float], generation: Int, settled: Bool) async {
         defer { partialDecoding = false }
-        guard generation == partialGeneration, let engine = parakeetEngine else { return }
+        guard generation == partialGeneration, let engine = sherpaEngine else { return }
         let started = uptimeMs()
         let text: String
         do {
@@ -384,8 +386,8 @@ public final class UnifiedVoiceSession {
         emit(.partial(text: trimmed, decodeMs: uptimeMs() - started, startedAt: started, settled: settled))
     }
 
-    private func enqueueParakeetFinal(_ samples: [Float]) {
-        guard !samples.isEmpty, let engine = parakeetEngine else { return }
+    private func enqueueSherpaFinal(_ samples: [Float]) {
+        guard !samples.isEmpty, let engine = sherpaEngine else { return }
         let previous = decodeTail
         decodeTail = Task { [weak self] in
             await previous?.value
@@ -405,11 +407,11 @@ public final class UnifiedVoiceSession {
         }
     }
 
-    private func flushParakeet() {
-        guard let engine = parakeetEngine else { return }
+    private func flushSherpa() {
+        guard let engine = sherpaEngine else { return }
         if let segment = engine.segmenter.flush(), segment.end > segment.start {
             emitEndpoint(start: segment.start, end: segment.end)
-            enqueueParakeetFinal(segment.samples)
+            enqueueSherpaFinal(segment.samples)
         }
         pendingSpeech.removeAll()
         speechBuffered = false

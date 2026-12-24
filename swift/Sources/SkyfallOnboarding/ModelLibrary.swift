@@ -1,20 +1,22 @@
 import Foundation
-import SkyfallCore
+import SkyfallSession
 
 // ---------------------------------------------------------------------------
 // ModelLibrary — what Settings › Models shows and does: one package per
-// section of models.lock (the language model; everything Parakeet needs),
+// section of models.lock (the language model and each offline recognizer),
 // its status read from the disk, and download, pause and remove. Downloads
 // go through the controller's own loop, so setup and Settings share one
 // state and never run two at once.
 // ---------------------------------------------------------------------------
 
-/// Files that are downloaded and removed together.
+/// A model and any shared files it needs.
 public struct ModelPackage: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case language, voice }
+    public enum Kind: String, Sendable { case language, voice, paraformer, senseVoice }
 
     public var kind: Kind
     public var artifacts: [ModelArtifact]
+
+    var ownArtifacts: [ModelArtifact] { artifacts.filter { !$0.sharedVoiceAsset } }
 
     public var id: String { kind.rawValue }
     public var bytes: Int64 { artifacts.reduce(0) { $0 + $1.bytes } }
@@ -37,35 +39,86 @@ extension OnboardingController {
     public var packages: [ModelPackage] {
         [
             ModelPackage(kind: .language, artifacts: lock.model),
-            ModelPackage(kind: .voice, artifacts: lock.voice),
+            ModelPackage(kind: .voice, artifacts: lock.voiceArtifacts(for: .parakeet)),
+            ModelPackage(kind: .paraformer, artifacts: lock.voiceArtifacts(for: .paraformer)),
+            ModelPackage(kind: .senseVoice, artifacts: lock.voiceArtifacts(for: .senseVoice)),
         ].filter { !$0.artifacts.isEmpty }
+    }
+
+    private func hasFiles(_ artifact: ModelArtifact) -> Bool {
+        let installed = manager.installedURL(artifact, modelsRoot: modelsRoot)
+        let staged = manager.stagedURL(for: artifact, modelsRoot: modelsRoot)
+        return FileManager.default.fileExists(atPath: installed.path)
+            || FileManager.default.fileExists(atPath: staged.path)
+    }
+
+    /// Keep dependencies until the last installed or paused voice pack goes.
+    func removableArtifacts(of package: ModelPackage) -> [ModelArtifact] {
+        guard package.kind != .language else { return package.artifacts }
+        // A legacy Parakeet directory can be in use outside the managed archive.
+        if package.kind != .voice, parakeetDirectory(modelsRoot: modelsRoot) != nil {
+            return package.ownArtifacts
+        }
+        let otherVoice = packages.contains { other in
+            other.kind != .language && other.kind != package.kind && other.ownArtifacts.contains(where: hasFiles)
+        }
+        return otherVoice ? package.ownArtifacts : package.artifacts
+    }
+
+    /// Count a dependency once across the rows. Prefer a complete pack over
+    /// an active download, and an active download over a paused one.
+    private var sharedOwner: ModelPackage.Kind? {
+        let voice = packages.filter { $0.kind != .language }
+        let installed = voice.first { pack in
+            pack.artifacts.allSatisfy { manager.isPresent($0, modelsRoot: modelsRoot) }
+        }
+        let active = voice.first { pack in pack.ownArtifacts.contains { state.downloading.contains($0.id) } }
+        return installed?.kind ?? active?.kind ?? voice.first { $0.ownArtifacts.contains(where: hasFiles) }?.kind
+    }
+
+    /// The size of the download shown in this row, including any dependencies
+    /// still needed, without crediting files already counted in another row.
+    public func totalBytes(for package: ModelPackage) -> Int64 {
+        guard package.kind != .language, let owner = sharedOwner, owner != package.kind else { return package.bytes }
+        return package.bytes - package.artifacts.filter(\.sharedVoiceAsset).reduce(0) { $0 + received($1) }
+    }
+
+    /// Remaining transfer for a download, or the cost of reinstalling after removal.
+    public func downloadBytes(for package: ModelPackage) -> Int64 {
+        if package.artifacts.allSatisfy({ manager.isPresent($0, modelsRoot: modelsRoot) }) {
+            return removableArtifacts(of: package).reduce(0) { $0 + $1.bytes }
+        }
+        return remainingBytes(for: package)
+    }
+
+    func remainingBytes(for package: ModelPackage) -> Int64 {
+        package.artifacts.reduce(0) { $0 + $1.bytes - received($1) }
+    }
+
+    private func received(_ artifact: ModelArtifact) -> Int64 {
+        if manager.isPresent(artifact, modelsRoot: modelsRoot) { return artifact.bytes }
+        return manager.stagedBytes(for: artifact, modelsRoot: modelsRoot)
     }
 
     /// The files decide, not the recorded status: they can be removed by hand.
     public func status(of package: ModelPackage) -> ModelPackageStatus {
         let missing = package.artifacts.filter { !manager.isPresent($0, modelsRoot: modelsRoot) }
-        if package.artifacts.contains(where: { state.downloading.contains($0.id) }) {
+        if package.ownArtifacts.contains(where: { state.downloading.contains($0.id) }) {
             switch state.downloadPhase {
             case .verifying, .installing: return .finishing
-            default: return .downloading(received: received(package))
+            default: return .downloading(received: totalBytes(for: package) - remainingBytes(for: package))
             }
         }
         if missing.isEmpty { return .installed }
         if state.queued.contains(package) { return .queued }
-        for artifact in missing {
+        // A shared VAD or runtime alone belongs to no particular pack.
+        // It must not turn every other model into a paused or failed download.
+        let started = package.ownArtifacts.contains(where: hasFiles)
+        for artifact in missing where started || !artifact.sharedVoiceAsset {
             if case .failed(let message) = state.downloadStatuses[artifact.id] { return .failed(message) }
         }
-        let received = received(package)
-        return received > 0 ? .partial(received: received) : .notInstalled
-    }
-
-    private func received(_ package: ModelPackage) -> Int64 {
-        package.artifacts.reduce(0) { sum, artifact in
-            if manager.isPresent(artifact, modelsRoot: modelsRoot) { return sum + artifact.bytes }
-            let staged = manager.stagedURL(for: artifact, modelsRoot: modelsRoot)
-            let size = (try? FileManager.default.attributesOfItem(atPath: staged.path)[.size] as? Int64) ?? nil
-            return sum + min(size ?? 0, artifact.bytes)
-        }
+        guard started else { return .notInstalled }
+        return .partial(received: totalBytes(for: package) - remainingBytes(for: package))
     }
 
     /// Download, resume or retry; `state` carries the progress. Waits its

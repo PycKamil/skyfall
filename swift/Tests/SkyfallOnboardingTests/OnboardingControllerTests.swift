@@ -374,6 +374,197 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(subject.state.downloadStatuses["voice"], .verified)
     }
 
+    func testLegacyVoiceLockDoesNotOfferSharedFilesAsOptionalPacks() throws {
+        let subject = try controller([
+            artifact(id: "parakeet", group: "voice", dest: "english.bin"),
+            artifact(id: "silero-vad-v5", group: "voice", dest: "vad.bin"),
+        ])
+        XCTAssertEqual(subject.packages.map(\.kind), [.voice])
+        XCTAssertTrue(subject.artifacts(includeVoice: true, engine: .paraformer).isEmpty)
+        XCTAssertTrue(subject.artifacts(includeVoice: true, engine: .senseVoice).isEmpty)
+    }
+
+    func testStagedPackKeepsSharedDownloadsUntilDiscarded() throws {
+        let runtime = artifact(id: "sherpa-onnx-runtime", group: "voice", dest: "runtime")
+        let vad = artifact(id: "silero-vad-v5", group: "voice", dest: "vad")
+        let english = artifact(id: "parakeet", group: "voice", dest: "english")
+        var optional = artifact(id: "paraformer", group: "voice-paraformer", dest: "optional")
+        optional.bytes = 10
+        let subject = try controller([runtime, english, vad, optional])
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let paraformer = try XCTUnwrap(subject.packages.first { $0.kind == .paraformer })
+        for file in [runtime, vad, english] {
+            try Data([1]).write(to: subject.manager.installedURL(file, modelsRoot: modelsRoot))
+        }
+        let partial = subject.manager.stagedURL(for: optional, modelsRoot: modelsRoot)
+        try FileManager.default.createDirectory(at: partial.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: partial)
+        XCTAssertEqual(subject.status(of: paraformer), .partial(received: 3))
+        XCTAssertEqual(subject.totalBytes(for: paraformer), 10)
+        XCTAssertEqual(subject.downloadBytes(for: paraformer), 7)
+        XCTAssertEqual(subject.downloadBytes(for: parakeet), 1)
+        XCTAssertEqual(subject.remove(parakeet), 1)
+        XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
+        XCTAssertEqual(subject.status(of: paraformer), .partial(received: 5))
+        XCTAssertEqual(subject.totalBytes(for: paraformer), 12)
+        XCTAssertEqual(subject.downloadBytes(for: paraformer), 7)
+        XCTAssertEqual(subject.remove(paraformer), 5)
+        XCTAssertEqual(subject.downloadBytes(for: paraformer), 12)
+    }
+
+    func testOptionalPackCanBeFirstAndReusesInstalledDependency() async throws {
+        StubDownloadProtocol.reset()
+        let body = Data([7])
+        let sha = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+        func file(_ id: String, group: String = "voice") -> ModelArtifact {
+            var item = artifact(id: id, group: group, dest: id, sha256: sha)
+            item.url = "http://127.0.0.1:1/\(id)"
+            StubDownloadProtocol.install(.init(url: item.url, body: body))
+            return item
+        }
+        let vad = file("silero-vad-v5")
+        let runtime = file("sherpa-onnx-runtime")
+        let parakeet = file("parakeet")
+        let paraformer = file("paraformer", group: "voice-paraformer")
+        let senseVoice = file("sensevoice", group: "voice-sensevoice")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubDownloadProtocol.self]
+        let subject = try controller(
+            [runtime, parakeet, vad, paraformer, senseVoice],
+            manager: DownloadManager(session: URLSession(configuration: configuration)))
+        let installed = subject.manager.installedURL(vad, modelsRoot: modelsRoot)
+        let stale = subject.manager.stagedURL(for: vad, modelsRoot: modelsRoot)
+        try FileManager.default.createDirectory(at: stale.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try body.write(to: installed)
+        try Data([0]).write(to: stale)
+        let pack = try XCTUnwrap(subject.packages.first { $0.kind == .senseVoice })
+        XCTAssertEqual(subject.downloadBytes(for: pack), 2)
+        let result = await subject.runDownloads(artifacts: pack.artifacts)
+        XCTAssertTrue(result.verified)
+        XCTAssertEqual(try Data(contentsOf: installed), body)
+        XCTAssertEqual(subject.status(of: pack), .installed)
+        for item in [parakeet, paraformer, vad] {
+            XCTAssertEqual(StubDownloadProtocol.requestCount(for: item.url), 0)
+        }
+        for item in [senseVoice, runtime] {
+            XCTAssertEqual(StubDownloadProtocol.requestCount(for: item.url), 1)
+        }
+    }
+
+    func testOptionalArchivesRequireNonemptyRegularFilesEvenAfterScan() async throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let lock = try ModelsLock.load(url: root.appendingPathComponent("config/models.lock"))
+        let archives = lock.voiceParaformer + lock.voiceSenseVoice
+        let subject = try controller(archives)
+        for artifact in archives {
+            let directory = subject.manager.installedURL(artifact, modelsRoot: modelsRoot)
+            let tokens = directory.appendingPathComponent("tokens.txt")
+            let weights = directory.appendingPathComponent("model.int8.onnx")
+            try FileManager.default.createDirectory(at: tokens, withIntermediateDirectories: true)
+            try Data([1]).write(to: weights)
+            XCTAssertFalse(subject.manager.isPresent(artifact, modelsRoot: modelsRoot))
+            try FileManager.default.removeItem(at: tokens)
+            try Data().write(to: tokens)
+            XCTAssertFalse(subject.manager.isPresent(artifact, modelsRoot: modelsRoot))
+            try Data([2]).write(to: tokens)
+            let complete = await subject.checkInstalled([artifact]) { _, _ in }
+            XCTAssertEqual(complete[artifact.id], true)
+            try Data().write(to: weights)
+            let truncated = await subject.checkInstalled([artifact]) { _, _ in }
+            XCTAssertEqual(truncated[artifact.id], false)
+        }
+    }
+
+    func testDiscardIncompleteArchiveLeavesEnglishVoiceInstalled() throws {
+        let english = artifact(id: "parakeet", group: "voice", dest: "voice/english.bin")
+        let vad = artifact(id: "silero-vad-v5", group: "voice", dest: "voice/silero_vad_v5.onnx")
+        let optional = artifact(
+            id: "paraformer-zh-en-int8", group: "voice-paraformer", dest: "voice",
+            archive: "sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2")
+        let subject = try controller([english, vad, optional])
+        let pack = try XCTUnwrap(subject.packages.first { $0.kind == .paraformer })
+        let folder = subject.manager.installedURL(optional, modelsRoot: modelsRoot)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for file in [english, vad] {
+            try Data([1]).write(to: subject.manager.installedURL(file, modelsRoot: modelsRoot))
+        }
+        try Data([1]).write(to: folder.appendingPathComponent("tokens.txt"))
+        XCTAssertFalse(subject.manager.isInstalled(optional, modelsRoot: modelsRoot))
+        XCTAssertNotEqual(subject.status(of: pack), .installed)
+        subject.remove(pack)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertEqual(subject.status(of: try XCTUnwrap(subject.packages.first { $0.kind == .voice })), .installed)
+    }
+
+    func testOnlyTheChosenVoicePackDownloadsAndSharedFilesSurviveRemoval() async throws {
+        StubDownloadProtocol.reset()
+        let body = Data(repeating: 7, count: 1000)
+        let sha = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+        func item(_ id: String, _ group: String) -> ModelArtifact {
+            var file = artifact(id: id, group: group, dest: "voice/\(id)", sha256: sha)
+            file.url = "http://127.0.0.1:1/\(id)"
+            file.bytes = Int64(body.count)
+            StubDownloadProtocol.install(.init(url: file.url, body: body))
+            return file
+        }
+        let runtime = item("sherpa-onnx-runtime", "voice")
+        let vad = item("silero-vad-v5", "voice")
+        let english = item("parakeet", "voice")
+        let bilingual = item("paraformer", "voice-paraformer")
+        let multilingual = item("sensevoice", "voice-sensevoice")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubDownloadProtocol.self]
+        let subject = try controller(
+            [runtime, english, vad, bilingual, multilingual],
+            manager: DownloadManager(session: URLSession(configuration: configuration)))
+        XCTAssertEqual(subject.artifacts(includeVoice: true), subject.lock.voice)
+        XCTAssertEqual(subject.artifacts(includeVoice: false, engine: .paraformer), [])
+        XCTAssertEqual(subject.artifacts(includeVoice: true, engine: .appleSpeechAnalyzer), [])
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let paraformer = try XCTUnwrap(subject.packages.first { $0.kind == .paraformer })
+        let senseVoice = try XCTUnwrap(subject.packages.first { $0.kind == .senseVoice })
+        XCTAssertEqual(subject.artifacts(includeVoice: true, engine: .paraformer), paraformer.artifacts)
+        XCTAssertEqual(subject.artifacts(includeVoice: true, engine: .senseVoice), senseVoice.artifacts)
+
+        let first = await subject.runDownloads(artifacts: subject.artifacts(includeVoice: true))
+        XCTAssertTrue(first.verified)
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: bilingual.url), 0)
+        XCTAssertEqual(StubDownloadProtocol.requestCount(for: multilingual.url), 0)
+        XCTAssertEqual(subject.status(of: paraformer), .notInstalled)
+        XCTAssertEqual(subject.status(of: senseVoice), .notInstalled)
+        XCTAssertEqual(subject.downloadBytes(for: paraformer), bilingual.bytes)
+
+        let staged = subject.manager.stagedURL(for: bilingual, modelsRoot: modelsRoot)
+        try body.prefix(100).write(to: staged)
+        async let download = subject.runDownloads(artifacts: paraformer.artifacts)
+        for _ in 0..<500 where !subject.state.isDownloading { await Task.yield() }
+        XCTAssertTrue(subject.state.isDownloading)
+        XCTAssertEqual(subject.status(of: parakeet), .installed)
+        XCTAssertEqual(subject.status(of: senseVoice), .notInstalled)
+        subject.startDownload(senseVoice)
+        XCTAssertEqual(subject.status(of: senseVoice), .queued)
+        let resumed = await download
+        XCTAssertTrue(resumed.verified)
+        XCTAssertEqual(StubDownloadProtocol.recordedRangeHeaders(for: bilingual.url), ["bytes=100-"])
+        for _ in 0..<500 where subject.status(of: senseVoice) != .installed {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        for file in [runtime, vad, english, bilingual, multilingual] {
+            XCTAssertEqual(StubDownloadProtocol.requestCount(for: file.url), 1)
+        }
+        XCTAssertEqual(subject.packages.reduce(0) { $0 + subject.totalBytes(for: $1) }, 5_000)
+        XCTAssertEqual(subject.downloadBytes(for: paraformer), bilingual.bytes)
+        XCTAssertEqual(subject.remove(parakeet), english.bytes)
+        XCTAssertEqual(subject.status(of: paraformer), .installed)
+        XCTAssertEqual(subject.remove(paraformer), bilingual.bytes)
+        XCTAssertEqual(subject.status(of: senseVoice), .installed)
+        XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
+        XCTAssertEqual(subject.downloadBytes(for: senseVoice), multilingual.bytes + vad.bytes + runtime.bytes)
+        XCTAssertEqual(subject.remove(senseVoice), multilingual.bytes + vad.bytes + runtime.bytes)
+        XCTAssertEqual(subject.status(of: senseVoice), .notInstalled)
+    }
+
     func testFilesRemovedByHandAreOfferedAgain() throws {
         let subject = try controller([artifact(dest: "thing.bin")])
         subject.state.setDownloadStatus(.verified, for: "thing")

@@ -20,12 +20,14 @@ are not.
 | `libLiteRtDispatch_AppleCoreAI.dylib` | `ai-edge-litert-sdk-apple-coreai-nightly 2.6.0.dev20261218` (PyPI) | Apache-2.0 (Apple Core AI dispatch for LiteRT) |
 | `libsherpa-onnx-c-api.dylib`, `libonnxruntime.dylib` | sherpa-onnx 2.0.4 macOS arm64 shared tarball (GitHub release) | [Apache-2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE) (bundles [onnxruntime](https://github.com/microsoft/onnxruntime), MIT) |
 
-## Models (downloaded by onboarding, pinned in `config/models.lock`)
+## Models (downloaded during setup or in Settings, pinned in `config/models.lock`)
 
 | Model | License |
 |---|---|
 | [Gemma 4 E2B Skyfall](https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai) (Core AI, 4k context), a fine-tune of `google/gemma-4-E2B-it-qat-mobile-transformers` | [Apache-2.0](https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai#licence) |
 | Parakeet TDT 0.6B v3 int8 (sherpa-onnx export) | CC-BY-4.0 (weights), Apache-2.0 (packaging) |
+| Paraformer zh-en int8 (optional) | [Apache-2.0](https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-int8-2025-10-07) |
+| SenseVoice Small int8 (optional) | [FunASR Model License](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) (weights), [Apache-2.0](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE) (packaging) |
 | Silero VAD v5 | [MIT](https://github.com/snakers4/silero-vad/blob/master/LICENSE) |
 
 SHA-256 of every artifact above: `config/models.lock`, `config/runtime.lock`

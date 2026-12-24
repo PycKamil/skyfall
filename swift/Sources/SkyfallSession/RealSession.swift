@@ -540,7 +540,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     private let lock = NSLock()
     private var mic: MicSource?
-    /// The @MainActor voice session (Parakeet or Apple). Loaded lazily.
+    /// The @MainActor voice session (Sherpa or Apple). Loaded lazily.
     private var voiceSession: UnifiedVoiceSession?
     private var voiceFeeder: VoiceAudioFeeder?
     private var micEnabled: Bool
@@ -864,6 +864,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             stayAwake(forMs: 0)
         }
     }
+
+    /// Stop playback even if the request that produced the reply has finished.
+    public var stopReply: (@Sendable () -> Void)?
 
     /// The voice reads `text` aloud from now on.
     public func replyStarted(_ text: String) {
@@ -1299,7 +1302,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.voiceStarting(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.voiceStarting(voiceEngineKind == .appleSpeechAnalyzer ? "Starting Apple speech…" : "Loading voice model…"))
         do {
             try await startVoiceSession()
         } catch {
@@ -1312,12 +1315,18 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return true
     }
 
-    private func voiceLoadError(_ error: Error) -> String {
-        switch voiceEngineKind {
-        case .parakeet:
-            return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
-        case .appleSpeechAnalyzer:
+    func voiceLoadError(_ error: Error) -> String {
+        if voiceEngineKind == .appleSpeechAnalyzer {
             return "Apple speech unavailable (\(error))"
+        }
+        switch error {
+        case UnifiedVoiceSessionError.parakeetUnavailable:
+            return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
+        case UnifiedVoiceSessionError.sherpaUnavailable:
+            return "voice stack unavailable"
+        default:
+            // The files were found, but the runtime or recognizer failed to initialize.
+            return "Speech recognition failed to start (\(error))"
         }
     }
 
@@ -1756,6 +1765,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 return
             }
         }
+        // A stop can also be a negative answer. Interrupt playback in either case.
+        let stop = RequestGate.isStop(trimmed)
+        if stop { stopReply?() }
         let spoken = trimmed.lowercased().trimmingCharacters(in: .punctuationCharacters)
         if let active = withLock({ request }), active.withLock({ $0.pendingConfirm }) {
             if RequestGate.isNegative(spoken) {
@@ -1773,7 +1785,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
         }
         // Barge-in: "stop" ends whatever is running.
-        if RequestGate.isStop(trimmed) {
+        if stop {
             cancelCurrentRequest()
             // A stop word can arrive with no request in flight (barge-in
             // before any submit): seal here or the timeline never closes.

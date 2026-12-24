@@ -987,6 +987,10 @@ final class ReplySpeaker: NSObject, AVSpeechSynthesizerDelegate {
         synthesizer.speak(utterance)
     }
 
+    func stop() {
+        synthesizer.stopSpeaking(at: .immediate)
+    }
+
     var isSpeaking: Bool { synthesizer.isSpeaking }
 }
 
@@ -1312,6 +1316,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The main queue keeps the order.
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated { self?.panels.pointerTrack.point = point }
+                }
+            }
+            real.stopReply = { [weak self, weak real] in
+                Task { @MainActor in
+                    guard let self, let real, self.driver as? RealSession === real else { return }
+                    self.replySpeaker.stop()
                 }
             }
             replySpeaker.onChange = { [weak real] text in

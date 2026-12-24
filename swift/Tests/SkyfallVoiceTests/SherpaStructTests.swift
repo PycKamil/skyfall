@@ -1,7 +1,7 @@
 import CSherpaOnnx
 import Foundation
 import SherpaLayoutProbe
-import SkyfallVoice
+@testable import SkyfallVoice
 import XCTest
 
 // ---------------------------------------------------------------------------
@@ -31,6 +31,43 @@ private var repoRoot: URL {
 }
 
 final class SherpaStructLayoutTests: XCTestCase {
+    func testBundledRuntimeNeedsBothLibraries() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let api = root.appendingPathComponent("libsherpa-onnx-c-api.dylib")
+        let onnx = root.appendingPathComponent("libonnxruntime.dylib")
+        try Data([1]).write(to: api)
+        XCTAssertNil(sherpaLibrary(in: root))
+        try Data().write(to: onnx)
+        XCTAssertNil(sherpaLibrary(in: root))
+        try Data([2]).write(to: onnx)
+        XCTAssertEqual(sherpaLibrary(in: root), api)
+    }
+
+    func testOptionalRecognizersConfigureOnlyTheSelectedModel() throws {
+        for model in [SherpaModel.paraformer, .senseVoice] {
+            let directory = repoRoot.appendingPathComponent("models/voice/\(model.directoryName)")
+            let config = SherpaRecognizer.configuration(
+                model: model, paths: SherpaModelPaths(directory: directory), threads: 4
+            ).model_config
+            let weights = directory.appendingPathComponent("model.int8.onnx").path
+            XCTAssertNil(config.transducer.encoder)
+            XCTAssertNil(config.transducer.decoder)
+            XCTAssertNil(config.transducer.joiner)
+            XCTAssertEqual(String(cString: try XCTUnwrap(config.tokens)), directory.appendingPathComponent("tokens.txt").path)
+            if model == .paraformer {
+                XCTAssertEqual(String(cString: try XCTUnwrap(config.paraformer.model)), weights)
+                XCTAssertNil(config.sense_voice.model)
+            } else {
+                XCTAssertNil(config.paraformer.model)
+                XCTAssertEqual(String(cString: try XCTUnwrap(config.sense_voice.model)), weights)
+                XCTAssertEqual(String(cString: try XCTUnwrap(config.sense_voice.language)), "auto")
+                XCTAssertEqual(config.sense_voice.use_itn, 1)
+            }
+        }
+    }
+
     func testFeatureConfig() {
         let probe = SherpaProbeFeatureConfig()
         let layout = MemoryLayout<SherpaOnnxFeatureConfig>.self

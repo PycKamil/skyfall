@@ -1,7 +1,7 @@
-# The models Skyfall downloads during onboarding (config/models.lock).
+# Models for onboarding and Settings (config/models.lock).
 #
 # Parsed by swift/Sources/SkyfallOnboarding/ModelsLock.swift: section headers
-# (`[model]`, `[voice]`), then one `key: value` block per artifact. Required
+# (`[model]`, `[voice]`, optional `[voice-*]`), then one block per artifact. Required
 # keys: id, name, dest, url, sha256, bytes, license, license_url; optional:
 # archive (a tar.bz2 whose single top-level directory is extracted into
 # `dest`), gated (Hugging Face token required). `dest` is relative to the
@@ -57,3 +57,27 @@ bytes: 2313101
 license: MIT
 license_url: https://github.com/snakers4/silero-vad/blob/master/LICENSE
 gated: false
+
+[voice-paraformer]
+id: paraformer-zh-en-int8
+name: Paraformer zh-en (int8)
+dest: voice
+url: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2
+sha256: a071ee5419e14adb34d7f970ab98105a45e6608018b168f023ca2e4810744abe
+bytes: 228262632
+license: Apache-2.0
+license_url: https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-int8-2025-10-07
+gated: false
+archive: sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2
+
+[voice-sensevoice]
+id: sense-voice-small-int8
+name: SenseVoice Small (zh/en/yue/ja/ko, int8)
+dest: voice
+url: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
+sha256: 7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e
+bytes: 163002883
+license: FunASR Model License (model weights), Apache-2.0 (packaging)
+license_url: https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE
+gated: false
+archive: sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2

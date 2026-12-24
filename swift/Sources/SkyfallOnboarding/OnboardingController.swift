@@ -106,13 +106,8 @@ public final class OnboardingController {
     public var modelsRoot: URL { SkyfallCore.modelRoot() }
 
     /// The artifacts the user selected: the model always, voice optionally.
-    /// Apple SpeechAnalyzer needs no downloads; Parakeet needs the voice artifacts.
     public func artifacts(includeVoice: Bool, engine: VoiceEngineKind = .parakeet) -> [ModelArtifact] {
-        var result = lock.model
-        if includeVoice && engine == .parakeet {
-            result += lock.voice
-        }
-        return result
+        lock.model + (includeVoice ? lock.voiceArtifacts(for: engine) : [])
     }
 
     /// The step to open at launch, nil when setup is complete. A finished
@@ -224,6 +219,12 @@ public final class OnboardingController {
             // predate the extracted-directory check).
             if state.downloadStatuses[artifact.id] == .verified,
                manager.isPresent(artifact, modelsRoot: modelsRoot) { continue }
+            // A previous pack may have installed this dependency before the
+            // status was saved. Do not install an obsolete partial over it.
+            if artifact.sharedVoiceAsset, manager.isInstalled(artifact, modelsRoot: modelsRoot) {
+                state.setDownloadStatus(.verified, for: artifact.id)
+                continue
+            }
             state.setDownloadStatus(.running(progress: nil), for: artifact.id)
             do {
                 try await manager.fetch(artifact, modelsRoot: modelsRoot, token: token, l10n: l10n)
@@ -295,10 +296,10 @@ public final class OnboardingController {
     }
 
     /// Which of `artifacts` are already installed (a single-file destination
-    /// whose SHA-256 matches, or an archive whose extracted directory holds
-    /// files). The hashing runs off the main actor — a 3.2 GB file takes
+    /// whose SHA-256 matches, or an archive with its required files).
+    /// The hashing runs off the main actor — a 3.2 GB file takes
     /// seconds — and `progress` reports `(artifactID, fraction)` while it
-    /// does. Results are cached per artifact keyed by the destination's
+    /// does. Hash results are cached per artifact keyed by the destination's
     /// size+mtime.
     public func checkInstalled(
         _ artifacts: [ModelArtifact],
@@ -306,6 +307,11 @@ public final class OnboardingController {
     ) async -> [String: Bool] {
         var results: [String: Bool] = [:]
         for artifact in artifacts {
+            // Changing the contents of a file need not change its directory's mtime.
+            if artifact.archive != nil {
+                results[artifact.id] = manager.isPresent(artifact, modelsRoot: modelsRoot)
+                continue
+            }
             let dest = manager.installedURL(artifact, modelsRoot: modelsRoot)
             let attributes = try? FileManager.default.attributesOfItem(atPath: dest.path)
             let size = (attributes?[.size] as? Int64) ?? -1
@@ -315,23 +321,12 @@ public final class OnboardingController {
                 results[artifact.id] = cached.installed
                 continue
             }
-            let installed: Bool
-            if artifact.archive != nil {
-                // Archives are installed when their extracted directory holds
-                // files; no hashing needed.
-                installed = manager.isPresent(artifact, modelsRoot: modelsRoot)
-            } else {
-                let artifactCopy = artifact
-                let destCopy = dest
-                installed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-                    Task.detached(priority: .userInitiated) {
-                        let sha = DownloadManager.sha256OfFile(destCopy) { fraction in
-                            progress(artifactCopy.id, fraction)
-                        }
-                        continuation.resume(returning: sha == artifactCopy.sha256)
-                    }
+            let installed = await Task.detached(priority: .userInitiated) {
+                let sha = DownloadManager.sha256OfFile(dest) { fraction in
+                    progress(artifact.id, fraction)
                 }
-            }
+                return sha == artifact.sha256
+            }.value
             installedCache[artifact.id] = InstalledCacheEntry(size: size, mtime: mtime, installed: installed)
             results[artifact.id] = installed
         }
@@ -354,7 +349,7 @@ public final class OnboardingController {
     @discardableResult
     public func remove(_ package: ModelPackage) -> Int64 {
         guard !state.isDownloading else { return 0 }
-        let freed = removeFiles(of: package.artifacts)
+        let freed = removeFiles(of: removableArtifacts(of: package))
         modelsRemoved?()
         return freed
     }
@@ -389,14 +384,9 @@ public final class OnboardingController {
             for target in targets {
                 guard fileManager.fileExists(atPath: target.path) else { continue }
                 let isDirectory = (try? target.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                if isDirectory {
-                    freed += directorySize(at: target)
-                    try? fileManager.removeItem(at: target)
-                } else {
-                    let size = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
-                    freed += size
-                    try? fileManager.removeItem(at: target)
-                }
+                let size = isDirectory ? directorySize(at: target)
+                    : Int64((try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                if (try? fileManager.removeItem(at: target)) != nil { freed += size }
             }
         }
         // Archive `dest` folders left empty (e.g. voice/sherpa-onnx, then
@@ -417,12 +407,12 @@ public final class OnboardingController {
     private func directorySize(at url: URL) -> Int64 {
         var total: Int64 = 0
         guard let enumerator = FileManager.default.enumerator(
-            at: url, includingPropertiesForKeys: [.fileSizeKey],
+            at: url, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
             options: [], errorHandler: nil
         ) else { return 0 }
         for case let fileURL as URL in enumerator {
-            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            total += Int64(size)
+            let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            if values?.isRegularFile == true { total += Int64(values?.fileSize ?? 0) }
         }
         return total
     }
