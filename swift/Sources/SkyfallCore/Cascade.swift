@@ -292,7 +292,11 @@ func instantStep(_ command: Command, elements: [Element], keymap: Keymap?, front
             break
         }
         return [.type(text: payload, into: fieldTarget(elements, task: ""))]
-    case .closeWindow:
+    case .closeWindow(let name):
+        if let name {
+            guard let frontApp,
+                  AppIndex.joined(name) == AppIndex.joined(frontApp.name) else { return nil }
+        }
         return [.press(KeyCombo(machine: "cmd+w")!)]
     case .quitApp(let name):
         // A quit can lose unsaved work: the plan carries the confirmation.

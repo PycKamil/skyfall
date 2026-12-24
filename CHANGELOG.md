@@ -15,6 +15,8 @@
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** "Close this Activity Monitor window" now closes the window only when that app
+  is in front; requests about another app or several actions are left to the planner.
 
 ## 0.3.1 — 2026-12-24
 

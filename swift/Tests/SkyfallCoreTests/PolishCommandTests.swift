@@ -27,7 +27,7 @@ import Testing
         ("przewiń na sam dół", .scroll(.down, amount: 5)), ("przewiń do góry", .scroll(.up, amount: 1)), ("niżej", .scroll(.down, amount: 1)),
         ("przewiń na górę", .scroll(.up, amount: 5)), ("jeszcze raz", .repeatLast), ("więcej", .repeatLast),
         ("otwórz nową kartę", .newTab), ("nowa karta", .newTab), ("zamknij kartę", .closeTab), ("zamknij tę zakładkę", .closeTab),
-        ("następna karta", .nextTab), ("przejdź do poprzedniej karty", .prevTab), ("nowe okno", .newWindow), ("zamknij okno", .closeWindow),
+        ("następna karta", .nextTab), ("przejdź do poprzedniej karty", .prevTab), ("nowe okno", .newWindow), ("zamknij okno", .closeWindow(name: nil)),
         ("wstecz", .back), ("wróć", .back), ("cofnij się", .back), ("do przodu", .forward), ("odśwież stronę", .reload),
         ("cofnij", .undo), ("przywróć", .redo), ("skopiuj to", .copy), ("wklej", .paste), ("wytnij", .cut), ("zaznacz wszystko", .selectAll),
         ("zapisz", .save), ("wydrukuj", .print), ("powiększ", .zoomIn), ("pomniejsz", .zoomOut), ("rzeczywisty rozmiar", .actualSize),
