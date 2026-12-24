@@ -201,7 +201,7 @@ struct SafetyGateTests {
 
     @Test("Terminal asks first whatever macOS calls it", arguments: [
         ("Терминал", "com.apple.Terminal"), ("ターミナル", "com.apple.Terminal"), ("Pääte", "com.apple.Terminal"),
-        ("Ghostty", "com.mitchellh.ghostty"),
+        ("Renamed", "com.mitchellh.ghostty"),
     ])
     func terminalByBundleId(name: String, bundleId: String) {
         let enter = KeyCombo(machine: "return")!
