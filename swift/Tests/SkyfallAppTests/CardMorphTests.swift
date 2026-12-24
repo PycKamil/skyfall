@@ -127,8 +127,41 @@ import Testing
         #expect(panels.cardPanel.isVisible)
         #expect(abs(panels.barPanel.frame.minY - withCard.minY) < 0.5)
 
-        try await wait { !panels.cardPanel.isVisible }
+        try await wait {
+            !panels.cardPanel.isVisible && abs(panels.barPanel.frame.minY - top.minY) < 0.5
+        }
         #expect(abs(panels.barPanel.frame.minY - top.minY) < 0.5)
+    }
+
+    @Test func draggingPastTheTopWithACardOpenRemembersTheRequestedPosition() async throws {
+        _ = NSApplication.shared
+        let panels = PanelController()
+        update(panels, snapshot())
+        panels.showBar()
+        panels.showCard()
+        defer { panels.hideCard(); panels.hideBar() }
+
+        let visible = panels.targetScreen.visibleFrame
+        // Drag past the top while the card keeps the bar inside the screen.
+        panels.dragHUD(by: NSSize(width: 0, height: visible.height))
+        #expect(panels.cardFrame.maxY <= visible.maxY - 8)
+        let clamped = panels.barPanel.frame
+
+        // Reversing direction uses the visible bar origin, so it moves at once.
+        panels.dragHUD(by: NSSize(width: 0, height: -16))
+        #expect(abs(panels.barPanel.frame.minY - (clamped.minY - 16)) < 0.5)
+
+        // The last proposed origin is beyond the top again and is what the
+        // bar keeps after the card goes.
+        panels.dragHUD(by: NSSize(width: 0, height: visible.height))
+        #expect(panels.cardFrame.maxY <= visible.maxY - 8)
+
+        panels.hideCard()
+        try await wait {
+            !panels.cardPanel.isVisible
+                && abs(panels.barPanel.frame.maxY - (visible.maxY - 8)) < 0.5
+        }
+        #expect(abs(panels.barPanel.frame.maxY - (visible.maxY - 8)) < 0.5)
     }
 
     @Test func openingAgainWhileClosingKeepsThePanel() async throws {

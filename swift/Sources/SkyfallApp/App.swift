@@ -172,15 +172,24 @@ final class PanelController {
     private var newestCard: SkyfallCardView
     private var card: SkyfallCardView
     private(set) var cardShown = false
-    /// The card keeps its room while it is shown or still closing.
-    private var cardOccupiesSpace: Bool { cardShown || cardPanel.isVisible }
+    /// The card keeps its room while it is shown, still closing, or waiting
+    /// for a mouse press on the HUD to end before the bar moves.
+    private var cardSpaceHeld = false
+    private var cardOccupiesSpace: Bool { cardShown || cardPanel.isVisible || cardSpaceHeld }
     private var cardCloseTask: Task<Void, Never>?
+    /// The final move after a card closes, so its space is not released early.
+    private var cardReleaseTask: Task<Void, Never>?
+    /// A release stopped at its visible frame while a press is held on the HUD.
+    private var cardReleaseStopped = false
+    private static let cardReleaseTime: TimeInterval = 0.3
     /// The highest card since the panel last fitted: one that shrinks still
     /// needs its old room for a moment.
     private var cardRoom: CGFloat = 0
     private var cardFitTask: Task<Void, Never>?
     /// Where the card rests. Its panel is larger.
     private(set) var cardFrame = NSRect.zero
+    /// Where the folded orb rests in the bar.
+    private(set) var orbCenter = CGPoint(x: BarMorph.orbSide / 2, y: BarMorph.orbSide / 2)
     private let pointerHost: EventForwardingHostingView<PanelRoot<PointerPreviewView>>
     private let rippleHost: EventForwardingHostingView<PanelRoot<RippleOverlayView>>
     let rippleStore = RippleStore()
@@ -190,9 +199,10 @@ final class PanelController {
     private var targetPid: Int32 = 0
     /// Offset from the default bar position, in screen points. Nil = default.
     private var hudOffset: NSPoint?
-    /// Called after the HUD is laid out or dragged, so the typed-request
-    /// field can stay attached to the bar.
-    var onLayout: (() -> Void)?
+    /// Called after the HUD is laid out or dragged, with the bar's final
+    /// frame and a duration when it is moving, so the typed-request field can
+    /// stay attached.
+    var onLayout: ((NSRect, TimeInterval?) -> Void)?
     /// Local mouse monitor: a drag on the bar or card moves the pair, while
     /// clicks still reach SwiftUI controls.
     private var dragMonitor: Any?
@@ -305,6 +315,7 @@ final class PanelController {
                 self.foldTask = nil
                 self.relayout()
                 if self.hidesFolded { self.barPanel.orderOut(nil) }
+                self.releaseCardSpace()
             }
         } else if foldTask == nil {
             self.bar = bar
@@ -316,6 +327,7 @@ final class PanelController {
         if let pointer { pointerHost.rootView.content = pointer }
         self.targetPid = targetPid
         relayout(hasPointer: hasPointer)
+        if cardSpaceHeld { releaseCardSpace() }
     }
 
     /// The screen the overlay belongs to: the one with the target window, or
@@ -325,7 +337,8 @@ final class PanelController {
         return NSScreen.main ?? NSScreen.screens[0]
     }
 
-    func relayout(hasPointer: Bool? = nil) {
+    func relayout(hasPointer: Bool? = nil, animationDuration: TimeInterval? = nil) {
+        if (cardReleaseTask != nil || cardReleaseStopped), animationDuration == nil { return }
         let screen = targetScreen
         let frame = screen.frame
         let visible = screen.visibleFrame
@@ -334,6 +347,7 @@ final class PanelController {
         let barSize = barExpanded || foldTask != nil ? barSizer.fittingSize : orbSize
         cardSizer.rootView.content = card
         let cardSize = cardSizer.fittingSize
+        let reservesCardSpace = cardOccupiesSpace && cardReleaseTask == nil && !cardReleaseStopped
         func place(_ size: NSSize, cardVisible: Bool) -> NSRect {
             let origin = NSPoint(
                 x: frame.midX - size.width / 2 + (hudOffset?.x ?? 0),
@@ -344,11 +358,16 @@ final class PanelController {
                 proposedBarOrigin: origin, visible: visible
             ), size: size)
         }
-        let barFrame = place(barSize, cardVisible: cardOccupiesSpace)
+        let barFrame = place(barSize, cardVisible: reservesCardSpace)
         // Near a screen edge the orb does not rest in the middle of the bar.
-        let orbFrame = place(orbSize, cardVisible: false)
+        var orbFrame = place(orbSize, cardVisible: reservesCardSpace)
+        if reservesCardSpace {
+            // The card holds the bar down, so the orb rests at the bar's
+            // bottom instead of clamping to the top of the screen.
+            orbFrame.origin.y = barFrame.minY
+        }
         let radius = BarMorph.orbSide / 2
-        let orbCenter = CGPoint(
+        orbCenter = CGPoint(
             x: min(max(orbFrame.midX - barFrame.minX, radius), barSize.width - radius),
             y: min(max(barFrame.maxY - orbFrame.midY, radius), barSize.height - radius)
         )
@@ -358,16 +377,25 @@ final class PanelController {
         barShadow.host.rootView.content = FoldingBarShadow(
             expanded: barExpanded, barSize: barSize, orbCenter: orbCenter
         )
-        barPanel.setFrame(barFrame, display: true)
-        barShadow.surround(barFrame)
 
         // Card: centred above the bar (the arrow points down at it).
-        placeCard(cardSize)
+        placeCard(cardSize, above: barFrame)
         let stage = CardStage(open: cardShown, cardSize: cardSize, barHeight: barFrame.height)
         cardHost.rootView.content = LiveCardView(card: card, stage: stage)
         cardShadow.host.rootView.content = LiveCardShadow(stage: stage)
-        cardPanel.setFrame(cardPanelFrame, display: true)
-        cardShadow.surround(cardPanel.frame)
+        let panelFrame = cardPanelFrame(above: barFrame)
+        cardPanel.setFrame(panelFrame, display: true)
+        cardShadow.surround(panelFrame)
+
+        if let animationDuration, animationDuration > 0 {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = animationDuration
+                barPanel.animator().setFrame(barFrame, display: true)
+            }
+        } else {
+            barPanel.setFrame(barFrame, display: true)
+            barShadow.surround(barFrame)
+        }
 
         // Pointer preview: the whole target screen, click-through.
         if hasPointer ?? (pointerPanel.isVisible) {
@@ -375,12 +403,12 @@ final class PanelController {
         }
         // Ripples share the pointer preview's screen and coordinate space.
         ripplePanel.setFrame(frame, display: true)
-        onLayout?()
+        onLayout?(barFrame, animationDuration)
     }
 
-    private func placeCard(_ size: NSSize) {
+    private func placeCard(_ size: NSSize, above barFrame: NSRect) {
         cardFrame = NSRect(
-            x: barPanel.frame.midX - size.width / 2, y: barPanel.frame.maxY + CardShape.gap,
+            x: barFrame.midX - size.width / 2, y: barFrame.maxY + CardShape.gap,
             width: size.width, height: size.height
         )
         cardRoom = max(cardRoom, size.height)
@@ -396,11 +424,11 @@ final class PanelController {
     }
 
     /// Around the card, and down behind the bar, where it comes from.
-    private var cardPanelFrame: NSRect {
+    private func cardPanelFrame(above barFrame: NSRect) -> NSRect {
         NSRect(
-            x: cardFrame.minX - CardShape.slack, y: barPanel.frame.minY,
+            x: cardFrame.minX - CardShape.slack, y: barFrame.minY,
             width: cardFrame.width + CardShape.slack * 2,
-            height: cardFrame.minY - barPanel.frame.minY + cardRoom + CardShape.slack
+            height: cardFrame.minY - barFrame.minY + cardRoom + CardShape.slack
         )
     }
 
@@ -417,6 +445,10 @@ final class PanelController {
     var hasCustomHUDPosition: Bool { hudOffset != nil }
 
     func resetHUDPosition() {
+        cardReleaseTask?.cancel()
+        cardReleaseTask = nil
+        cardReleaseStopped = false
+        cardSpaceHeld = false
         hudOffset = nil
         UserDefaults.standard.removeObject(forKey: Self.offsetXKey)
         UserDefaults.standard.removeObject(forKey: Self.offsetYKey)
@@ -424,27 +456,65 @@ final class PanelController {
     }
 
     func dragHUD(by delta: NSSize) {
+        if cardReleaseTask != nil || cardReleaseStopped {
+            cardReleaseTask?.cancel()
+            cardReleaseTask = nil
+            cardReleaseStopped = false
+            cardSpaceHeld = false
+        }
         let visible = targetScreen.visibleFrame
+        let barSize = barPanel.frame.size
+        let defaultOrigin = NSPoint(
+            x: targetScreen.frame.midX - barSize.width / 2,
+            y: visible.minY + 14
+        )
+        // Move from the visible bar origin so reversing direction responds at
+        // once, but remember the proposed position rather than the clamped one.
         let proposed = NSPoint(
             x: barPanel.frame.origin.x + delta.width,
             y: barPanel.frame.origin.y + delta.height
         )
         let origin = Self.clampedBarOrigin(
-            barSize: barPanel.frame.size, cardSize: cardFrame.size,
+            barSize: barSize, cardSize: cardFrame.size,
             cardVisible: cardOccupiesSpace, proposedBarOrigin: proposed, visible: visible
         )
         barPanel.setFrameOrigin(origin)
         cardFrame.origin = NSPoint(
             x: barPanel.frame.midX - cardFrame.width / 2, y: barPanel.frame.maxY + CardShape.gap
         )
-        cardPanel.setFrameOrigin(cardPanelFrame.origin)
-        let barSize = barPanel.frame.size
-        let defaultOrigin = NSPoint(
-            x: targetScreen.frame.midX - barSize.width / 2,
-            y: visible.minY + 14
-        )
-        hudOffset = NSPoint(x: origin.x - defaultOrigin.x, y: origin.y - defaultOrigin.y)
-        onLayout?()
+        cardPanel.setFrameOrigin(cardPanelFrame(above: barPanel.frame).origin)
+        hudOffset = NSPoint(x: proposed.x - defaultOrigin.x, y: proposed.y - defaultOrigin.y)
+        onLayout?(barPanel.frame, nil)
+    }
+
+    /// Move the bar back to the room the card took, once the card is gone.
+    /// A press on the bar or card holds the move until the mouse comes up.
+    private func releaseCardSpace() {
+        guard cardSpaceHeld, !cardShown, !cardPanel.isVisible, dragStart == nil else { return }
+        guard foldTask == nil, cardReleaseTask == nil, !cardReleaseStopped else { return }
+        cardReleaseTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.cardReleaseTime))
+            guard !Task.isCancelled, let self else { return }
+            self.cardReleaseTask = nil
+            self.cardSpaceHeld = false
+            self.relayout()
+        }
+        relayout(animationDuration: Self.cardReleaseTime)
+    }
+
+    /// Stop an in-flight release where it is, then resume it on mouse-up.
+    private func stopCardRelease() {
+        guard cardReleaseTask != nil else { return }
+        cardReleaseTask?.cancel()
+        cardReleaseTask = nil
+        cardReleaseStopped = true
+        let frame = barPanel.frame
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            barPanel.animator().setFrame(frame, display: true)
+        }
+        barShadow.surround(frame)
+        onLayout?(frame, 0)
     }
 
     private func persistOffset() {
@@ -461,12 +531,20 @@ final class PanelController {
         switch event.type {
         case .leftMouseDown:
             if onHUD {
+                if cardReleaseTask != nil {
+                    // Stop the final move before the click lands; mouse-up resumes it.
+                    stopCardRelease()
+                }
                 dragStart = NSEvent.mouseLocation
                 dragLast = dragStart
                 draggingHUD = false
             } else {
+                // A missed mouse-up must not hold the card's space forever.
                 dragStart = nil
+                dragLast = nil
                 draggingHUD = false
+                cardReleaseStopped = false
+                if cardSpaceHeld { releaseCardSpace() }
             }
             return event
         case .leftMouseDragged:
@@ -487,11 +565,10 @@ final class PanelController {
             dragStart = nil
             dragLast = nil
             draggingHUD = false
-            if dragged {
-                persistOffset()
-                return nil
-            }
-            return event
+            if dragged { persistOffset() }
+            cardReleaseStopped = false
+            if cardSpaceHeld { releaseCardSpace() }
+            return dragged ? nil : event
         default:
             return event
         }
@@ -553,6 +630,9 @@ final class PanelController {
         guard !cardShown else { return }
         cardCloseTask?.cancel()
         cardCloseTask = nil
+        cardReleaseTask?.cancel()
+        cardReleaseTask = nil
+        cardReleaseStopped = false
         card = newestCard
         if !cardPanel.isVisible {
             // Laid out closed first, or there is nothing to animate from.
@@ -565,6 +645,7 @@ final class PanelController {
             cardShadow.host.layoutSubtreeIfNeeded()
         }
         cardShown = true
+        cardSpaceHeld = false
         relayout()
     }
 
@@ -577,8 +658,9 @@ final class PanelController {
             try? await Task.sleep(for: .seconds(CardShape.closeTime + 0.1))
             guard !Task.isCancelled, let self else { return }
             self.cardCloseTask = nil
+            self.cardSpaceHeld = true
             self.cardPanel.orderOut(nil)
-            self.relayout()
+            self.releaseCardSpace()
         }
     }
     func showPointer() { pointerPanel.orderFrontRegardless() }
@@ -736,7 +818,7 @@ final class RequestFieldController: NSObject, NSTextFieldDelegate {
     func show(over panels: PanelController, unfolding: Bool) {
         guard !isShown else { return }
         isShown = true
-        place(over: panels)
+        place(over: panels.barPanel.frame)
         panel.alphaValue = unfolding ? 0 : 1
         panel.orderFrontRegardless()
         guard unfolding else { return }
@@ -786,19 +868,29 @@ final class RequestFieldController: NSObject, NSTextFieldDelegate {
     }
 
     /// Keep the field on the bar while the HUD moves.
-    func follow(_ panels: PanelController) {
+    func follow(
+        _ panels: PanelController, barFrame: NSRect? = nil,
+        animationDuration: TimeInterval? = nil
+    ) {
         guard isShown else { return }
-        place(over: panels)
+        place(over: barFrame ?? panels.barPanel.frame, animationDuration: animationDuration)
     }
 
-    private func place(over panels: PanelController) {
-        let bar = panels.barPanel.frame
+    private func place(over bar: NSRect, animationDuration: TimeInterval? = nil) {
         let height = ceil(field.intrinsicContentSize.height)
         // A text field draws its text two points in.
-        panel.setFrame(NSRect(
+        let frame = NSRect(
             x: bar.minX + BarMorph.statusX - 2, y: (bar.midY - height / 2).rounded(),
             width: BarMorph.statusWidth + 2, height: height
-        ), display: true)
+        )
+        if let animationDuration {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = animationDuration
+                panel.animator().setFrame(frame, display: true)
+            }
+        } else {
+            panel.setFrame(frame, display: true)
+        }
     }
 
     /// Return and Esc as commands, not key codes: an input method gets them
@@ -1103,9 +1195,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PanelController.undoRequested = { [weak self] in self?.undoAction() }
         PanelController.resetPositionRequested = { [weak self] in self?.panels.resetHUDPosition() }
         PanelController.toggleMicRequested = { [weak self] in self?.toggleMute() }
-        panels.onLayout = { [weak self] in
+        panels.onLayout = { [weak self] barFrame, animationDuration in
             guard let self else { return }
-            self.field.follow(self.panels)
+            self.field.follow(
+                self.panels, barFrame: barFrame, animationDuration: animationDuration
+            )
             self.updateMenuState(snapshot: self.store.snapshot)
         }
 
