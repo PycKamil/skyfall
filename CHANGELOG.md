@@ -11,6 +11,9 @@
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** typing into password fields and some web fields no longer drops the text
+  while reporting it as typed, and typing into a filled web field no longer wipes what
+  was already there unless the whole field is selected.
 
 ## 0.3.1 — 2026-12-24
 

@@ -59,7 +59,8 @@ public enum AXActions {
     }
 
     /// Focus `field` and insert `text` through AXSelectedText, falling back to
-    /// AXValue only when the field is confirmed empty and non-secure.
+    /// AXValue only on a non-secure field that is confirmed empty or has its
+    /// entire value selected.
     public static func insert(_ text: String, into field: Element, pid: pid_t) -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let found = field.ref?.element ?? element(
@@ -83,15 +84,18 @@ public enum AXActions {
         if inserted, landed(text, in: hit, secure: secure, before: before, beforeSelected: beforeSelected) {
             return true
         }
-        guard canOverwriteWithAXValue(secure: secure, before: before) else { return false }
+        guard canOverwriteWithAXValue(secure: secure, before: before, beforeSelected: beforeSelected) else {
+            return false
+        }
         let set = AXUIElementSetAttributeValue(hit, kAXValueAttribute as CFString, text as CFTypeRef) == .success
-        return set && landed(text, in: hit, secure: false, before: before, beforeSelected: nil)
+        return set && landed(text, in: hit, secure: false, before: before, beforeSelected: beforeSelected)
     }
 
     /// Setting AXValue replaces the entire field, so it is only safe as an
-    /// insertion fallback on a confirmed-empty non-secure field.
-    static func canOverwriteWithAXValue(secure: Bool, before: String?) -> Bool {
-        !secure && before == ""
+    /// insertion fallback on a non-secure field that is confirmed empty or has
+    /// its entire value selected.
+    static func canOverwriteWithAXValue(secure: Bool, before: String?, beforeSelected: String?) -> Bool {
+        !secure && (before == "" || (before != nil && beforeSelected == before))
     }
 
     /// Whether an AX insertion of `text` took effect given the field's readable

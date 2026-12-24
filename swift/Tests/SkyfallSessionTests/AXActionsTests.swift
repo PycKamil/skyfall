@@ -63,11 +63,18 @@ import Testing
         #expect(AXActions.insertionLanded(text: "pw123", secure: true, before: nil, after: nil))
     }
 
-    @Test("AXValue fallback only runs on confirmed-empty non-secure fields")
+    @Test("AXValue fallback only runs on empty or fully selected non-secure fields")
     func axValueFallbackGuard() {
-        #expect(AXActions.canOverwriteWithAXValue(secure: false, before: ""))
-        #expect(!AXActions.canOverwriteWithAXValue(secure: false, before: "Batch-Runner"))
-        #expect(!AXActions.canOverwriteWithAXValue(secure: false, before: nil))
-        #expect(!AXActions.canOverwriteWithAXValue(secure: true, before: ""))
+        #expect(AXActions.canOverwriteWithAXValue(secure: false, before: "", beforeSelected: nil))
+        #expect(AXActions.canOverwriteWithAXValue(secure: false, before: "", beforeSelected: ""))
+        #expect(AXActions.canOverwriteWithAXValue(
+            secure: false, before: "Batch-Runner", beforeSelected: "Batch-Runner"
+        ))
+        #expect(!AXActions.canOverwriteWithAXValue(secure: false, before: "Batch-Runner", beforeSelected: "Runner"))
+        #expect(!AXActions.canOverwriteWithAXValue(secure: false, before: "Batch-Runner", beforeSelected: ""))
+        #expect(!AXActions.canOverwriteWithAXValue(secure: false, before: "Batch-Runner", beforeSelected: nil))
+        #expect(!AXActions.canOverwriteWithAXValue(secure: false, before: nil, beforeSelected: nil))
+        #expect(!AXActions.canOverwriteWithAXValue(secure: true, before: "", beforeSelected: ""))
+        #expect(!AXActions.canOverwriteWithAXValue(secure: true, before: "•••", beforeSelected: "•••"))
     }
 }
