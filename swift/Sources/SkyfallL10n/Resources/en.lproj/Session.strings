@@ -137,6 +137,7 @@
 
 // Spoken action summaries
 "spoken.done" = "Done — %@";
+"spoken.done.butler" = "Very good — %@.";
 "spoken.click" = "clicked %@";
 "spoken.item" = "the item";
 "spoken.type" = "typed into the field";

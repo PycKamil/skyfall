@@ -58,20 +58,58 @@ private let textReader = ImpatientRunner()
 /// Every line of text on the image; empty when it cannot be read in time. That
 /// takes some 50 ms, but macOS prepares its text model on the very first use,
 /// for as long as 25 s. The vision model answers meanwhile.
-public func readScreenText(_ path: URL, limitMs: Int = 400) -> [ScreenLine] {
+public func readScreenText(_ path: URL, area: CGRect? = nil, limitMs: Int = 400) -> [ScreenLine] {
     // Loaded here: the caller may delete the file as soon as this returns.
     guard let data = try? Data(contentsOf: path) else { return [] }
-    return textReader.run(limitMs: limitMs) { recognizeLines(data) } ?? []
+    return textReader.run(limitMs: limitMs) {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return [] }
+        return recognizeLines(image, area: area)
+    } ?? []
 }
 
-private func recognizeLines(_ data: Data) -> [ScreenLine] {
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-        let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-    else { return [] }
+/// Zero-decode OCR directly on an in-memory `CGImage`, optionally restricted
+/// to normalized top-left `area` (`0...1`) so Vision only scans the front window.
+public func readScreenText(_ image: CGImage, area: CGRect? = nil, limitMs: Int = 400) -> [ScreenLine] {
+    textReader.run(limitMs: limitMs) { recognizeLines(image, area: area) } ?? []
+}
+
+/// Convert a normalized top-left area to Vision's normalized lower-left ROI,
+/// clamped to `[0, 1]`. Nil when the intersection is empty.
+func visionRegionOfInterest(for topLeftArea: CGRect) -> CGRect? {
+    let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
+    let clamped = topLeftArea.intersection(unit)
+    guard !clamped.isNull, clamped.width > 0.001, clamped.height > 0.001 else { return nil }
+    return CGRect(
+        x: clamped.minX, y: 1 - clamped.maxY,
+        width: clamped.width, height: clamped.height
+    )
+}
+
+/// Map a Vision `boundingBox` (lower-left, relative to `roi`) back to
+/// full-image normalized top-left coordinates.
+func fullImageTopLeftFrame(_ box: CGRect, roi: CGRect) -> CGRect {
+    let fullX = roi.minX + box.minX * roi.width
+    let fullY = roi.minY + box.minY * roi.height
+    let fullW = box.width * roi.width
+    let fullH = box.height * roi.height
+    return CGRect(x: fullX, y: 1 - (fullY + fullH), width: fullW, height: fullH)
+}
+
+private func recognizeLines(_ image: CGImage, area: CGRect? = nil) -> [ScreenLine] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     // Names of controls are not sentences: a "corrected" one is another one.
     request.usesLanguageCorrection = false
+    let roi: CGRect
+    if let area {
+        guard let mapped = visionRegionOfInterest(for: area) else { return [] }
+        roi = mapped
+        request.regionOfInterest = roi
+    } else {
+        roi = CGRect(x: 0, y: 0, width: 1, height: 1)
+    }
     let supported = (try? request.supportedRecognitionLanguages()) ?? []
     let preferred = Locale.preferredLanguages.compactMap { language in
         supported.first { $0 == language } ?? supported.first { $0.prefix(2) == language.prefix(2) }
@@ -80,10 +118,7 @@ private func recognizeLines(_ data: Data) -> [ScreenLine] {
     try? VNImageRequestHandler(cgImage: image).perform([request])
     return (request.results ?? []).compactMap { line in
         guard let text = line.topCandidates(1).first?.string else { return nil }
-        let box = line.boundingBox
-        return ScreenLine(
-            text: text, frame: CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
-        )
+        return ScreenLine(text: text, frame: fullImageTopLeftFrame(line.boundingBox, roi: roi))
     }
 }
 

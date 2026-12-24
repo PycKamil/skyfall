@@ -35,7 +35,15 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
 }
 
 public enum ReplyVoiceEngine: String, CaseIterable, Sendable {
-    case system, kokoro
+    case system, kokoro, custom
+}
+
+/// Spoken reply persona and automatic voice preference.
+public enum ReplyVoiceStyle: String, CaseIterable, Sendable {
+    case standard
+    /// Refined British butler voice (e.g. macOS Daniel/Arthur/Oliver en-GB)
+    /// with concise butler confirmations.
+    case britishButler
 }
 
 public struct VoiceSettings {
@@ -47,7 +55,9 @@ public struct VoiceSettings {
     public static let inputDeviceKey = "skyfall.inputDevice"
     public static let speechLanguageKey = "skyfall.speechLanguage"
     public static let replyEngineKey = "skyfall.replyEngine"
+    public static let replyStyleKey = "skyfall.replyStyle"
     public static let kokoroSpeakerIdKey = "skyfall.kokoroSpeakerId"
+    public static let customVoiceReferencePathKey = "skyfall.customVoiceReferencePath"
     public static let englishReplyVoiceKey = "skyfall.englishReplyVoice"
     public static let chineseReplyVoiceKey = "skyfall.chineseReplyVoice"
     public static let replyVoiceKey = "skyfall.replyVoice"
@@ -134,6 +144,36 @@ public struct VoiceSettings {
     public var replyEngine: ReplyVoiceEngine {
         get { ReplyVoiceEngine(rawValue: defaults.string(forKey: Self.replyEngineKey) ?? "") ?? .system }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.replyEngineKey) }
+    }
+
+    public var replyStyle: ReplyVoiceStyle {
+        get { ReplyVoiceStyle(rawValue: defaults.string(forKey: Self.replyStyleKey) ?? "") ?? .standard }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.replyStyleKey) }
+    }
+
+    /// Path to a local 5–10 s audio clip (WAV/M4A/MP3/AIFF) used for zero-shot
+    /// custom voice cloning with Pocket TTS.
+    public var customVoiceReferencePath: String? {
+        get {
+            guard let path = defaults.string(forKey: Self.customVoiceReferencePathKey), !path.isEmpty else {
+                return nil
+            }
+            return path
+        }
+        nonmutating set {
+            if let newValue, !newValue.isEmpty {
+                defaults.set(newValue, forKey: Self.customVoiceReferencePathKey)
+            } else {
+                defaults.removeObject(forKey: Self.customVoiceReferencePathKey)
+            }
+        }
+    }
+
+    public var customVoiceReferenceURL: URL? {
+        guard let path = customVoiceReferencePath, FileManager.default.fileExists(atPath: path) else {
+            return nil
+        }
+        return URL(fileURLWithPath: path)
     }
 
     /// The pinned v1.1-zh speaker table starts with three English voices.

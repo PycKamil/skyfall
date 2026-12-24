@@ -1345,18 +1345,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Spoken replies: conversational proposals (answers, questions,
-    /// decline reasons) are spoken as they arrive, and a completed action
+    /// decline reasons) are spoken as they arrive — answers stream sentence
+    /// by sentence as soon as each sentence completes — and a completed action
     /// request gets a short spoken confirmation so enabling the setting is
     /// audible for action requests too.
     static func speakEvent(_ event: SessionEvent, snapshot: SessionSnapshot, replySpeaker: any ReplySpeaking) {
         let display = Self.spokenDisplay
+        let style = VoiceSettings().replyStyle
         switch event {
         case .requestStarted, .state(.stopping), .replyStopRequested, .responseDone(.failed):
             replySpeaker.stop()
+        case .answerProgress(_, let text):
+            replySpeaker.speakStreamed(text)
         case .proposedAction(let proposed):
             switch proposed.kind {
             case .answer:
-                if let text = proposed.text { replySpeaker.speak(text) }
+                if let text = proposed.text { replySpeaker.finishStreamed(text) }
             case .ask:
                 if let question = proposed.question { replySpeaker.speak(display.question(question)) }
             case .decline:
@@ -1371,7 +1375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   let action = snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }
-            replySpeaker.speak(display.spokenConfirmation(action))
+            replySpeaker.speak(display.spokenConfirmation(action, style: style))
         default:
             break
         }
@@ -1386,7 +1390,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func previewReplyVoice(chinese: Bool) {
         voicePreview?.cancel()
         if settings.micEnabled { session?.setMicEnabled(false) }
-        replySpeaker.speak((chinese ? L10n.chinese : L10n.english).string("voice.preview", table: .app))
+        let key = !chinese && VoiceSettings().replyStyle == .britishButler ? "voice.preview.butler" : "voice.preview"
+        replySpeaker.speak((chinese ? L10n.chinese : L10n.english).string(key, table: .app))
         voicePreview = Task { [weak self] in
             // It takes a moment to start, and the room a moment to be quiet.
             repeat {
@@ -2042,7 +2047,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.openSettings = { [weak self] in self?.openSettings() }
         controller.replyModelChanged = { [weak self] in
-            if VoiceSettings().replyEngine == .kokoro { self?.replySpeaker.resetVoice() }
+            let engine = VoiceSettings().replyEngine
+            if engine == .kokoro || engine == .custom { self?.replySpeaker.resetVoice() }
             self?.settings.refresh()
         }
         controller.modelsInstalled = { [weak self] in

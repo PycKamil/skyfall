@@ -114,12 +114,43 @@ private func screenImageFromTool(_ display: DisplayGeometry, maxWidth: UInt32, d
     return image
 }
 
-/// Capture the target display as JPEG, at most `maxWidth` pixels wide.
-/// Returns the image path and the temporary directory keeping it alive.
-/// `display` defaults to the screen that owns the front window.
-public func captureJPEG(
+/// Encode `image` to JPEG in memory so callers can hash it without reading
+/// back from disk and defer writing to disk unless an external consumer needs
+/// a file path.
+private func encodeJPEG(_ image: CGImage, quality: Double = 0.9) throws -> Data {
+    let data = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(
+        data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil
+    ) else { throw SkyfallError("could not encode the screen capture") }
+    CGImageDestinationAddImage(
+        destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary
+    )
+    guard CGImageDestinationFinalize(destination) else {
+        throw SkyfallError("could not encode the screen capture")
+    }
+    return data as Data
+}
+
+/// In-memory screen capture: keeps the `CGImage` for zero-decode Vision OCR
+/// and the encoded JPEG bytes for in-memory hashing, writing to disk lazily
+/// only when a path-based model backend (`LiteRT`) needs the file.
+struct CapturedScreen {
+    let path: URL
+    let dir: URL
+    let image: CGImage
+    let jpegData: Data
+
+    func ensureWritten() throws -> URL {
+        if !FileManager.default.fileExists(atPath: path.path) {
+            try jpegData.write(to: path, options: .atomic)
+        }
+        return path
+    }
+}
+
+func captureScreenInMemory(
     maxWidth: UInt32, tempDir: URL? = nil, display: DisplayGeometry? = nil
-) throws -> (path: URL, dir: URL) {
+) throws -> CapturedScreen {
     let directory = try tempDir ?? temporaryDirectory()
     let path = directory.appendingPathComponent("screen.jpg")
     let target = display ?? targetDisplay(
@@ -127,11 +158,19 @@ public func captureJPEG(
     )
     let image = try screenImage(target, maxWidth: maxWidth)
         ?? screenImageFromTool(target, maxWidth: maxWidth, directory: directory)
-    guard let file = CGImageDestinationCreateWithURL(path as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
-    else { throw SkyfallError("could not write the screen capture") }
-    CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
-    guard CGImageDestinationFinalize(file) else { throw SkyfallError("could not write the screen capture") }
-    return (path, directory)
+    let data = try encodeJPEG(image)
+    return CapturedScreen(path: path, dir: directory, image: image, jpegData: data)
+}
+
+/// Capture the target display as JPEG, at most `maxWidth` pixels wide.
+/// Returns the image path and the temporary directory keeping it alive.
+/// `display` defaults to the screen that owns the front window.
+public func captureJPEG(
+    maxWidth: UInt32, tempDir: URL? = nil, display: DisplayGeometry? = nil
+) throws -> (path: URL, dir: URL) {
+    let captured = try captureScreenInMemory(maxWidth: maxWidth, tempDir: tempDir, display: display)
+    let path = try captured.ensureWritten()
+    return (path, captured.dir)
 }
 
 /// The front window of `pid` as a JPEG up to `maxWidth` pixels wide, whatever

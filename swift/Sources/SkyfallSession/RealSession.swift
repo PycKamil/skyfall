@@ -1624,6 +1624,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             publish?(decision)
             return decision
         }
+        args.rulesAlreadyChecked = true
         // A command the app has in a menu, said by its name.
         if let pid, let decision = menuDecision(
             task, screen: elements, frontApp: frontApp, timings: timings, totalStarted: started,
@@ -1838,10 +1839,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let model = modelOverride ?? withLock({ warmedModel })
         else { return }
         modelWork.withLock {
-            _ = try? model.prepare(elements.map { ModelElement(role: $0.role, label: $0.label) })
+            let modelElements = elements.map { ModelElement(role: $0.role, label: $0.label) }
+            _ = try? model.prepare(modelElements)
             _ = try? model.prepareRouter(
                 appName: frontAppInfo(for: target)?.name, summary: routerSummary(elements)
             )
+            // Warm the shuffled-tree prefix while the user is still speaking so
+            // click safety re-scoring pays 0 ms prefill on the critical path.
+            _ = try? model.prepareShuffled(modelElements)
         }
     }
 

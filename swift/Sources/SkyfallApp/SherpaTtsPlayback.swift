@@ -5,7 +5,14 @@ import Synchronization
 
 protocol ReplySynthesis: Actor {
     func generate(_ text: String, speakerId: Int32, speed: Float) async throws -> (samples: [Float], sampleRate: Int32)
+    func generateCustom(_ text: String, referenceAudio: URL?, speed: Float) async throws -> (samples: [Float], sampleRate: Int32)
     nonisolated func cancelGeneration()
+}
+
+extension ReplySynthesis {
+    func generateCustom(_ text: String, referenceAudio: URL?, speed: Float) async throws -> (samples: [Float], sampleRate: Int32) {
+        try await generate(text, speakerId: 0, speed: speed)
+    }
 }
 
 extension SherpaTtsEngine: ReplySynthesis {}
@@ -87,6 +94,9 @@ final class SherpaTtsPlayback: ReplyPlayback {
     private var completion: ((String?) -> Void)?
     private var speakerId: Int32 = 0
     private var speed: Float = 1
+    private var engineKind: ReplyVoiceEngine = .kokoro
+    private var referenceAudio: URL?
+    private var streamingOpen = false
 
     init(
         engine: any ReplySynthesis, output: any ReplyAudioOutput = SpeakerOutput(),
@@ -108,6 +118,9 @@ final class SherpaTtsPlayback: ReplyPlayback {
         synthesisFailed = false
         speakerId = settings.kokoroSpeakerId
         speed = Float(settings.replySpeed)
+        engineKind = settings.replyEngine
+        referenceAudio = settings.customVoiceReferenceURL
+        streamingOpen = false
 
         let current = OutputGeneration()
         generation = current
@@ -122,20 +135,68 @@ final class SherpaTtsPlayback: ReplyPlayback {
         advance(current)
     }
 
+    /// Begin a streamed reply where sentences arrive incrementally while the
+    /// model generates. Keeps the audio graph open until `finishStream()` runs.
+    func startStream(settings: VoiceSettings, completion: @escaping (String?) -> Void) {
+        stop()
+        self.completion = completion
+        sentences = []
+        confirmedCount = 0
+        synthesisFailed = false
+        speakerId = settings.kokoroSpeakerId
+        speed = Float(settings.replySpeed)
+        engineKind = settings.replyEngine
+        referenceAudio = settings.customVoiceReferenceURL
+        streamingOpen = true
+
+        let current = OutputGeneration()
+        generation = current
+        observer = center.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: output.audio, queue: nil
+        ) { @Sendable [weak self] _ in
+            guard current.invalidate() else { return }
+            Task { @MainActor [weak self] in self?.onInterrupt(current) }
+        }
+    }
+
+    /// Append finalized sentences to an open stream and synthesize immediately.
+    func appendStreamed(_ newSentences: [String]) {
+        guard let current = generation, current.valid, streamingOpen, !newSentences.isEmpty else { return }
+        sentences.append(contentsOf: newSentences)
+        advance(current)
+    }
+
+    /// Close an open stream once the model's final text has been received.
+    func finishStream(remainingSentences: [String]) {
+        guard let current = generation, current.valid else { return }
+        if !remainingSentences.isEmpty {
+            sentences.append(contentsOf: remainingSentences)
+        }
+        streamingOpen = false
+        advance(current)
+    }
+
     private func advance(_ current: OutputGeneration) {
         guard current.valid, generating == nil, scheduled.count < 2 else { return }
         let index = confirmedCount + scheduled.count
         guard !synthesisFailed, index < sentences.count else {
             // Drain previously synthesized audio on OOV or generation failure.
-            if scheduled.isEmpty { finish(current) }
+            // While streaming is still open, wait for more sentences before finishing.
+            if scheduled.isEmpty && (!streamingOpen || synthesisFailed) { finish(current) }
             return
         }
         generating = index
         let sentence = sentences[index]
+        let kind = engineKind
+        let ref = referenceAudio
         task = Task { [weak self, engine, speakerId, speed] in
             let audio: (samples: [Float], sampleRate: Int32)
             do {
-                audio = try await engine.generate(sentence, speakerId: speakerId, speed: speed)
+                if kind == .custom {
+                    audio = try await engine.generateCustom(sentence, referenceAudio: ref, speed: speed)
+                } else {
+                    audio = try await engine.generate(sentence, speakerId: speakerId, speed: speed)
+                }
             } catch {
                 guard let self, current.valid, generating == index else { return }
                 generating = nil
@@ -207,5 +268,6 @@ final class SherpaTtsPlayback: ReplyPlayback {
         scheduled.removeAll()
         output.stop()
         sentences.removeAll()
+        streamingOpen = false
     }
 }

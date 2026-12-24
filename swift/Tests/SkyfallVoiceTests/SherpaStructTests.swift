@@ -353,6 +353,96 @@ final class SherpaStructLayoutTests: XCTestCase {
             XCTAssertEqual(swiftOffset, probeOffset)
         }
     }
+
+    func testOfflineTtsPocketModelConfig() {
+        let probe = SherpaProbeOfflineTtsPocketModelConfig()
+        let layout = MemoryLayout<SherpaOnnxOfflineTtsPocketModelConfig>.self
+        XCTAssertEqual(layout.size, Int(probe.size))
+        XCTAssertEqual(layout.stride, Int(probe.stride))
+        let pairs: [(Int?, Int)] = [
+            (layout.offset(of: \.lm_flow), Int(SherpaProbeOffset(probe, 0))),
+            (layout.offset(of: \.lm_main), Int(SherpaProbeOffset(probe, 1))),
+            (layout.offset(of: \.encoder), Int(SherpaProbeOffset(probe, 2))),
+            (layout.offset(of: \.decoder), Int(SherpaProbeOffset(probe, 3))),
+            (layout.offset(of: \.text_conditioner), Int(SherpaProbeOffset(probe, 4))),
+            (layout.offset(of: \.vocab_json), Int(SherpaProbeOffset(probe, 5))),
+            (layout.offset(of: \.token_scores_json), Int(SherpaProbeOffset(probe, 6))),
+            (layout.offset(of: \.voice_embedding_cache_capacity), Int(SherpaProbeOffset(probe, 7))),
+        ]
+        XCTAssertEqual(Int(probe.offset_count), pairs.count)
+        for (swiftOffset, probeOffset) in pairs {
+            XCTAssertEqual(swiftOffset, probeOffset)
+        }
+    }
+
+    func testOfflineTtsModelConfig() {
+        let probe = SherpaProbeOfflineTtsModelConfig()
+        let layout = MemoryLayout<SherpaOnnxOfflineTtsModelConfig>.self
+        XCTAssertEqual(layout.size, Int(probe.size))
+        XCTAssertEqual(layout.stride, Int(probe.stride))
+        let pairs: [(Int?, Int)] = [
+            (layout.offset(of: \.vits), Int(SherpaProbeOffset(probe, 0))),
+            (layout.offset(of: \.num_threads), Int(SherpaProbeOffset(probe, 1))),
+            (layout.offset(of: \.debug), Int(SherpaProbeOffset(probe, 2))),
+            (layout.offset(of: \.provider), Int(SherpaProbeOffset(probe, 3))),
+            (layout.offset(of: \.matcha), Int(SherpaProbeOffset(probe, 4))),
+            (layout.offset(of: \.kokoro), Int(SherpaProbeOffset(probe, 5))),
+            (layout.offset(of: \.kitten), Int(SherpaProbeOffset(probe, 6))),
+            (layout.offset(of: \.zipvoice), Int(SherpaProbeOffset(probe, 7))),
+            (layout.offset(of: \.pocket), Int(SherpaProbeOffset(probe, 8))),
+            (layout.offset(of: \.supertonic), Int(SherpaProbeOffset(probe, 9))),
+        ]
+        XCTAssertEqual(Int(probe.offset_count), pairs.count)
+        for (swiftOffset, probeOffset) in pairs {
+            XCTAssertEqual(swiftOffset, probeOffset)
+        }
+    }
+
+    func testOfflineTtsConfig() {
+        let probe = SherpaProbeOfflineTtsConfig()
+        let layout = MemoryLayout<SherpaOnnxOfflineTtsConfig>.self
+        XCTAssertEqual(layout.size, Int(probe.size))
+        XCTAssertEqual(layout.stride, Int(probe.stride))
+        let pairs: [(Int?, Int)] = [
+            (layout.offset(of: \.model), Int(SherpaProbeOffset(probe, 0))),
+            (layout.offset(of: \.rule_fsts), Int(SherpaProbeOffset(probe, 1))),
+            (layout.offset(of: \.max_num_sentences), Int(SherpaProbeOffset(probe, 2))),
+            (layout.offset(of: \.rule_fars), Int(SherpaProbeOffset(probe, 3))),
+            (layout.offset(of: \.silence_scale), Int(SherpaProbeOffset(probe, 4))),
+        ]
+        XCTAssertEqual(Int(probe.offset_count), pairs.count)
+        for (swiftOffset, probeOffset) in pairs {
+            XCTAssertEqual(swiftOffset, probeOffset)
+        }
+    }
+
+    func testGenerationConfig() {
+        let probe = SherpaProbeGenerationConfig()
+        let layout = MemoryLayout<SherpaOnnxGenerationConfig>.self
+        XCTAssertEqual(layout.size, Int(probe.size))
+        XCTAssertEqual(layout.stride, Int(probe.stride))
+        let pairs: [(Int?, Int)] = [
+            (layout.offset(of: \.silence_scale), Int(SherpaProbeOffset(probe, 0))),
+            (layout.offset(of: \.speed), Int(SherpaProbeOffset(probe, 1))),
+            (layout.offset(of: \.sid), Int(SherpaProbeOffset(probe, 2))),
+            (layout.offset(of: \.reference_audio), Int(SherpaProbeOffset(probe, 3))),
+            (layout.offset(of: \.reference_audio_len), Int(SherpaProbeOffset(probe, 4))),
+            (layout.offset(of: \.reference_sample_rate), Int(SherpaProbeOffset(probe, 5))),
+            (layout.offset(of: \.reference_text), Int(SherpaProbeOffset(probe, 6))),
+            (layout.offset(of: \.num_steps), Int(SherpaProbeOffset(probe, 7))),
+            (layout.offset(of: \.extra), Int(SherpaProbeOffset(probe, 8))),
+            (layout.offset(of: \.phoneme_codepoints), Int(SherpaProbeOffset(probe, 9))),
+            (layout.offset(of: \.phoneme_codepoints_lens), Int(SherpaProbeOffset(probe, 10))),
+            (layout.offset(of: \.phoneme_codepoints_num_sentences), Int(SherpaProbeOffset(probe, 11))),
+            (layout.offset(of: \.tokens), Int(SherpaProbeOffset(probe, 12))),
+            (layout.offset(of: \.tokens_lens), Int(SherpaProbeOffset(probe, 13))),
+            (layout.offset(of: \.tokens_num_sentences), Int(SherpaProbeOffset(probe, 14))),
+        ]
+        XCTAssertEqual(Int(probe.offset_count), pairs.count)
+        for (swiftOffset, probeOffset) in pairs {
+            XCTAssertEqual(swiftOffset, probeOffset)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

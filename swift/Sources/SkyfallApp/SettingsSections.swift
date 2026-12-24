@@ -498,10 +498,37 @@ enum ReplyVoices {
         return saved.flatMap(lookup) ?? automatic(code)
     }
 
+    /// Preferred refined British male voice names (order of preference) for
+    /// the British Butler reply style.
+    private static let britishButlerNames = ["daniel", "arthur", "oliver", "jamie", "malcolm", "brian"]
+
+    /// Pick the best British English voice for the British Butler style:
+    /// prefers refined British male voices (Daniel/Arthur/Oliver/etc.) at the
+    /// highest installed quality, then any non-novelty `en-GB` voice.
+    static func britishButler(in choices: [Choice]) -> Choice? {
+        let ukVoices = choices.filter { !$0.novelty && $0.language.lowercased().hasPrefix("en-gb") }
+        guard !ukVoices.isEmpty else { return nil }
+        func rank(_ choice: Choice) -> (Int, Int, String) {
+            let lowered = choice.title.lowercased() + " " + choice.id.lowercased()
+            let nameRank = britishButlerNames.firstIndex { lowered.contains($0) } ?? britishButlerNames.count
+            // Higher quality wins within preferred butler voices; preferred
+            // butler voices beat other en-GB voices.
+            let isPreferred = nameRank < britishButlerNames.count ? 0 : 1
+            return (isPreferred, -choice.quality.rawValue, "\(String(format: "%02d", nameRank)):\(choice.id)")
+        }
+        return ukVoices.min { rank($0) < rank($1) }
+    }
+
     static func systemVoice(for text: String, settings: VoiceSettings) -> AVSpeechSynthesisVoice? {
         resolve(for: text, settings: settings, lookup: AVSpeechSynthesisVoice.init(identifier:)) { code in
-            let system = AVSpeechSynthesisVoice(language: locale(for: code))
             let voices = AVSpeechSynthesisVoice.speechVoices()
+            if code == "en", settings.replyStyle == .britishButler,
+               let butler = britishButler(in: voices.map { choice($0) }),
+               let matched = voices.first(where: { $0.identifier == butler.id })
+            {
+                return matched
+            }
+            let system = AVSpeechSynthesisVoice(language: locale(for: code))
             let selected = automatic(
                 for: code, systemDefault: system.map { choice($0) },
                 choices: voices.map { choice($0) }
@@ -539,7 +566,9 @@ struct ReplyVoiceRows: View {
     let engineChanged: () -> Void
     let showModels: () -> Void
     @State private var engine = VoiceSettings().replyEngine
+    @State private var style = VoiceSettings().replyStyle
     @State private var speaker = VoiceSettings().kokoroSpeakerId
+    @State private var customSample = VoiceSettings().customVoiceReferencePath
     @State private var voice = VoiceSettings().englishReplyVoice
     @State private var chinese = VoiceSettings().chineseReplyVoice
     @State private var speed = VoiceSettings().replySpeed
@@ -547,10 +576,26 @@ struct ReplyVoiceRows: View {
 
     var body: some View {
         Group {
-            let available = engine == .system || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
+            let root = SkyfallCore.modelRoot()
+            let available: Bool = switch engine {
+            case .system: true
+            case .kokoro: kokoroDirectory(modelsRoot: root) != nil
+            case .custom: pocketTtsDirectory(modelsRoot: root) != nil
+            }
+            Picker(selection: $style) {
+                Text(l10n.string("reply.style.standard", table: .settings)).tag(ReplyVoiceStyle.standard)
+                Text(l10n.string("reply.style.britishButler", table: .settings)).tag(ReplyVoiceStyle.britishButler)
+            } label: {
+                Text(l10n.string("reply.style", table: .settings))
+                Text(l10n.string("reply.style.detail", table: .settings))
+            }
+            .pickerStyle(.menu)
+            .onChange(of: style) { VoiceSettings().replyStyle = style }
+
             Picker(l10n.string("reply.engine", table: .settings), selection: $engine) {
                 Text(l10n.string("reply.system", table: .settings)).tag(ReplyVoiceEngine.system)
                 Text(l10n.string("reply.kokoro", table: .settings)).tag(ReplyVoiceEngine.kokoro)
+                Text(l10n.string("reply.custom", table: .settings)).tag(ReplyVoiceEngine.custom)
             }
             .pickerStyle(.menu)
             .onChange(of: engine) {
@@ -567,18 +612,44 @@ struct ReplyVoiceRows: View {
                     .onChange(of: voice) { VoiceSettings().englishReplyVoice = voice }
                 voicePicker("reply.chinese", choices: menu, selection: $chinese)
                     .onChange(of: chinese) { VoiceSettings().chineseReplyVoice = chinese }
-            } else if available {
-                Picker(l10n.string("reply.speaker", table: .settings), selection: $speaker) {
-                    ForEach(VoiceSettings.kokoroSpeakers.indices, id: \.self) { id in
-                        Text(ReplyVoices.speakerTitle(id, l10n: l10n)).tag(Int32(id))
+            } else if engine == .kokoro {
+                if available {
+                    Picker(l10n.string("reply.speaker", table: .settings), selection: $speaker) {
+                        ForEach(VoiceSettings.kokoroSpeakers.indices, id: \.self) { id in
+                            Text(ReplyVoices.speakerTitle(id, l10n: l10n)).tag(Int32(id))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .onChange(of: speaker) { VoiceSettings().kokoroSpeakerId = speaker }
+                } else {
+                    LabeledContent(l10n.string("models.kokoro", table: .settings)) {
+                        Button(l10n.string("reply.get", table: .settings), action: showModels)
+                            .accessibilityLabel(l10n.string("reply.get.label", table: .settings))
                     }
                 }
-                .pickerStyle(.menu)
-                .onChange(of: speaker) { VoiceSettings().kokoroSpeakerId = speaker }
+            } else if available {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Text(customSampleName)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button(l10n.string("reply.custom.choose", table: .settings), action: chooseReferenceAudio)
+                        if customSample != nil {
+                            Button(l10n.string("reply.clear", table: .settings)) {
+                                customSample = nil
+                                VoiceSettings().customVoiceReferencePath = nil
+                            }
+                        }
+                    }
+                } label: {
+                    Text(l10n.string("reply.custom.sample", table: .settings))
+                    Text(l10n.string("reply.custom.detail", table: .settings))
+                }
             } else {
-                LabeledContent(l10n.string("models.kokoro", table: .settings)) {
+                LabeledContent(l10n.string("models.pocketTts", table: .settings)) {
                     Button(l10n.string("reply.get", table: .settings), action: showModels)
-                        .accessibilityLabel(l10n.string("reply.get.label", table: .settings))
+                        .accessibilityLabel(l10n.string("reply.custom.get.label", table: .settings))
                 }
             }
             LabeledContent(l10n.string("reply.speed", table: .settings)) {
@@ -600,7 +671,9 @@ struct ReplyVoiceRows: View {
                 LabeledContent(l10n.string("reply.try", table: .settings)) {
                     Button(l10n.string("reply.preview", table: .settings)) { preview(false) }
                         .accessibilityLabel(l10n.string("reply.preview.english.label", table: .settings))
-                    Button(l10n.string("reply.preview.chinese", table: .settings)) { preview(true) }
+                    if engine != .custom {
+                        Button(l10n.string("reply.preview.chinese", table: .settings)) { preview(true) }
+                    }
                 }
             }
         }
@@ -608,6 +681,21 @@ struct ReplyVoiceRows: View {
         .onReceive(NotificationCenter.default.publisher(
             for: AVSpeechSynthesizer.availableVoicesDidChangeNotification
         ).receive(on: DispatchQueue.main)) { _ in voices = AVSpeechSynthesisVoice.speechVoices() }
+    }
+
+    private var customSampleName: String {
+        guard let customSample else { return l10n.string("reply.custom.default", table: .settings) }
+        return URL(fileURLWithPath: customSample).lastPathComponent
+    }
+
+    private func chooseReferenceAudio() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        customSample = url.path
+        VoiceSettings().customVoiceReferencePath = url.path
     }
 
     private func voicePicker(_ key: String, choices: [ReplyVoices.Choice], selection: Binding<String?>) -> some View {

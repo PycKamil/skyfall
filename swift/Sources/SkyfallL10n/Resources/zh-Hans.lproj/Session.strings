@@ -137,6 +137,7 @@
 
 // Spoken action summaries
 "spoken.done" = "已完成，%@";
+"spoken.done.butler" = "好的，%@。";
 "spoken.click" = "已点按%@";
 "spoken.item" = "该项目";
 "spoken.type" = "已在输入栏中键入内容";

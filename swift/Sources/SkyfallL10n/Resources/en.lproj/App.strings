@@ -23,6 +23,7 @@
 
 // Voice
 "voice.preview" = "Hi, I'm Skyfall. This is how I sound.";
+"voice.preview.butler" = "Good day. Skyfall at your service. Everything is ready whenever you are.";
 "voice.runtime" = "speech runtime";
 "voice.parakeet" = "Parakeet speech model";
 "voice.detector" = "voice detector";

@@ -236,7 +236,7 @@ public final class OnboardingController {
                     try manager.install(artifact, modelsRoot: root)
                 }.value
                 state.setDownloadStatus(.verified, for: artifact.id)
-                if artifact.group == "tts" {
+                if artifact.group == "tts" || artifact.group == "custom_voice" {
                     replyModelChanged?()
                 } else {
                     installed = true
@@ -362,7 +362,7 @@ public final class OnboardingController {
     public func remove(_ package: ModelPackage) -> Int64 {
         guard !state.isDownloading else { return 0 }
         let freed = removeFiles(of: package.artifacts)
-        if package.kind == .tts { replyModelChanged?() } else { modelsRemoved?() }
+        if package.kind == .tts || package.kind == .customVoice { replyModelChanged?() } else { modelsRemoved?() }
         return freed
     }
 

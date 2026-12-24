@@ -23,6 +23,7 @@
 
 // Voice
 "voice.preview" = "你好，我是 Skyfall。这是我的声音。";
+"voice.preview.butler" = "您好，Skyfall 随时为您效劳。一切均已就绪。";
 "voice.runtime" = "语音运行库";
 "voice.parakeet" = "Parakeet 语音模型";
 "voice.detector" = "语音检测器";

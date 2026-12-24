@@ -70,3 +70,16 @@ license: Apache-2.0
 license_url: https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
 gated: false
 archive: kokoro-multi-lang-v1_1.tar.bz2
+
+# Optional zero-shot custom voice replies, installed only from Settings > Models.
+[custom_voice]
+id: sherpa-onnx-pocket-tts-int8-2026-01-26
+name: Pocket TTS (int8, custom voice cloning)
+dest: voice
+url: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2
+sha256: f4da7c7bd465f7b91e89191487fe90504396a51d6f0bcf94d0787633e2657293
+bytes: 98337865
+license: Apache-2.0
+license_url: https://huggingface.co/kyutai/pocket-tts
+gated: false
+archive: sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2

@@ -985,6 +985,7 @@ private struct ModelsSections: View {
         case .language: "models.gemma"
         case .voice: "models.parakeet"
         case .tts: "models.kokoro"
+        case .customVoice: "models.pocketTts"
         }
         return l10n.string(key, table: .settings)
     }

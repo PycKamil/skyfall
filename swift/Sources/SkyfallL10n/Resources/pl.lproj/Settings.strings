@@ -46,6 +46,8 @@
 "models.accept" = "Akceptuję licencję %@";
 "models.cancel.label" = "Anuluj pobieranie: %@";
 "models.checking" = "Sprawdzanie: %@";
+"models.customVoice" = "Własny głos";
+"models.customVoice.detail" = "Opcjonalne klonowanie głosu z dowolnego nagrania 5–10 s (język angielski).";
 "models.demo" = "Wersja demo nie używa modeli.";
 "models.discard" = "Odrzuć";
 "models.discard.label" = "Odrzuć pobrane dane: %@";
@@ -67,6 +69,7 @@
 "models.minutes" = "zostało około %ld min";
 "models.notInstalled" = "Nie pobrano · %@";
 "models.parakeet" = "Parakeet";
+"models.pocketTts" = "Pocket TTS (int8)";
 "models.pause" = "Wstrzymaj";
 "models.pause.label" = "Wstrzymaj pobieranie: %@";
 "models.paused" = "Wstrzymano · %@ z %@";
@@ -74,6 +77,7 @@
 "models.queued" = "Czeka na zakończenie innego pobierania · %@";
 "models.received" = "%@ z %@";
 "models.remove" = "Usuń…";
+"models.remove.customVoice" = "Odpowiedzi własnym głosem użyją głosu systemowego. Aby odzyskać ten model, trzeba pobrać %@.";
 "models.remove.language" = "Bez tego modelu Skyfall nie rozumie większości poleceń. Aby go odzyskać, trzeba pobrać %@.";
 "models.remove.title" = "Usunąć %@?";
 "models.remove.tts" = "Odpowiedzi będzie czytać głos systemowy. Aby odzyskać ten model, trzeba pobrać %@.";
@@ -194,6 +198,13 @@
 "permissions.title" = "Uprawnienia";
 "reply.automatic" = "Automatycznie";
 "reply.chinese" = "Głos chiński";
+"reply.clear" = "Wyczyść";
+"reply.custom" = "Własny głos (Pocket TTS)";
+"reply.custom.choose" = "Wybierz audio…";
+"reply.custom.default" = "Domyślna próbka";
+"reply.custom.detail" = "Dowolne nagranie 5–10 s (WAV, M4A, MP3) głosu, którym Skyfall ma odpowiadać.";
+"reply.custom.get.label" = "Pobierz Pocket TTS w Modelach";
+"reply.custom.sample" = "Próbka głosu";
 "reply.engine" = "Synteza mowy";
 "reply.english" = "Głos angielski";
 "reply.enhanced" = " (rozszerzony)";
@@ -213,6 +224,10 @@
 "reply.speaker.uk" = "%@ · angielski brytyjski";
 "reply.speaker.us" = "%@ · angielski amerykański";
 "reply.speed" = "Szybkość";
+"reply.style" = "Styl odpowiedzi";
+"reply.style.britishButler" = "Brytyjski lokaj";
+"reply.style.detail" = "Brytyjski lokaj wybiera brytyjski głos angielski i zwięzłe potwierdzenia.";
+"reply.style.standard" = "Standardowy";
 "reply.system" = "Systemowa";
 "reply.try" = "Wypróbuj";
 "reply.voice" = "Głos";

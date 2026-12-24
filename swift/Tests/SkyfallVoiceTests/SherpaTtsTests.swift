@@ -69,6 +69,32 @@ import Testing
         await #expect(throws: SkyfallVoiceError.self) {
             _ = try await engine.generate("Hello.", speakerId: 3, speed: 1)
         }
+        await #expect(throws: SkyfallVoiceError.self) {
+            _ = try await engine.generateCustom("Good day.", referenceAudio: nil, speed: 1)
+        }
+    }
+
+    @Test func pocketTtsRequiredFilesAndReferenceAudio() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("voice/\(pocketTtsModelID)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let files = [
+            "lm_flow.int8.onnx", "lm_main.int8.onnx", "encoder.onnx", "decoder.int8.onnx",
+            "text_conditioner.onnx", "vocab.json", "token_scores.json",
+        ]
+        for name in files {
+            #expect(pocketTtsDirectory(modelsRoot: root) == nil)
+            try Data([1]).write(to: directory.appendingPathComponent(name))
+        }
+        #expect(pocketTtsDirectory(modelsRoot: root)?.path == directory.path)
+
+        let wavURL = root.appendingPathComponent("butler.wav")
+        let samples = [Float](repeating: 0.25, count: 24_000 * 3)
+        try WavFile(sampleRate: 24_000, samples: samples).write(to: wavURL)
+        let loaded = try loadReferenceAudio(from: wavURL, maxSeconds: 1.0)
+        #expect(loaded.sampleRate == 24_000)
+        #expect(loaded.samples.count == 24_000)
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SKYFALL_TEST_KOKORO_ROOT"] != nil))

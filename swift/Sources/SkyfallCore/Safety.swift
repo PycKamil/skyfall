@@ -168,11 +168,12 @@ public func agreesToRiskyDialog(_ element: Element) -> Bool {
     return isRiskyDialog(element.dialog)
 }
 
-/// The confirmation extension: keystrokes that can do real damage. `dialog`
-/// is what an open dialog says; it is read only for the keys that answer one.
+/// The confirmation extension: keystrokes that can do real damage. `focused`
+/// and `dialog` are read lazily via autoclosures only for keystrokes that
+/// actually inspect them, avoiding live AX round trips on every other action.
 public func needsConfirmationAction(
     task: String, action: PlannedAction, frontAppName: String?, bundleId: String? = nil,
-    focused: FocusedField? = nil, displays: [DisplayGeometry]? = nil,
+    focused: @autoclosure () -> FocusedField? = nil, displays: [DisplayGeometry]? = nil,
     dialog: @autoclosure () -> String? = nil
 ) -> Bool {
     switch action {
@@ -188,7 +189,7 @@ public func needsConfirmationAction(
     case .press(let combo):
         if ["return", "enter", "space"].contains(combo.key), isRiskyDialog(dialog()) { return true }
         return needsConfirmationPress(
-            combo: combo, frontAppName: frontAppName, bundleId: bundleId, focused: focused, task: task
+            combo: combo, frontAppName: frontAppName, bundleId: bundleId, focused: focused(), task: task
         )
     case .type(let text, let into):
         if isDeniedTypedText(text) { return true }
@@ -204,7 +205,7 @@ public func needsConfirmationAction(
 /// Destructive or send-like shortcuts.
 public func needsConfirmationPress(
     combo: KeyCombo, frontAppName: String?, bundleId: String? = nil,
-    focused: FocusedField? = nil, task: String = ""
+    focused: @autoclosure () -> FocusedField? = nil, task: String = ""
 ) -> Bool {
     let key = combo.key
     let hasCommand = combo.modifiers.contains("command")
@@ -219,7 +220,7 @@ public func needsConfirmationPress(
         if key == "escape" && others.contains("option") { return true }
         if key == "return" {
             if isChatOrMailApp(frontAppName, bundleId: bundleId) || isTerminalApp(frontAppName, bundleId: bundleId) { return true }
-            return sendsFromPage(focused)
+            return sendsFromPage(focused())
         }
     }
     if key == "return" || key == "enter" {
@@ -229,9 +230,10 @@ public func needsConfirmationPress(
         {
             return false
         }
-        if focused?.isSearchOrAddress == true { return false }
+        let current = focused()
+        if current?.isSearchOrAddress == true { return false }
         if isChatOrMailApp(frontAppName, bundleId: bundleId) || isTerminalApp(frontAppName, bundleId: bundleId) { return true }
-        return sendsFromPage(focused)
+        return sendsFromPage(current)
     }
     if key == "delete" && others == ["command", "shift"] { return true }
     return false
