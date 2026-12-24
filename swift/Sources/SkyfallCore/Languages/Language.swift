@@ -30,7 +30,7 @@ public struct Language: Sendable {
     var spelledOut: [Character: [String]] = [:]
     let safety: SafetyWords
 
-    public static let all: [Language] = [.english, .korean, .chinese]
+    public static let all: [Language] = [.english, .korean, .chinese, .spanish]
     /// The codes of all but English, which the names in an app itself are in.
     static let translated = all.map(\.code).filter { $0 != "en" }
 }

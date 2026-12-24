@@ -225,7 +225,7 @@
 "voice.disconnected.detail" = "Not connected. Skyfall uses the system default until it is back.";
 "voice.language" = "Language";
 "voice.language.apple" = "Only for Apple SpeechAnalyzer.";
-"voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean and Chinese; its instant commands know English and a little Korean.";
+"voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean, Chinese and Spanish; its instant commands know English and a little Korean.";
 "voice.level" = "Input level";
 "voice.off" = "Not listening";
 "voice.ignoreMac" = "Ignore sound from this Mac";
