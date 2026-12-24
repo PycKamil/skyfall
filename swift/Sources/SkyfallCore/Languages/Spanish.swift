@@ -33,6 +33,13 @@ extension Language {
                 "correo": "mail", "navegador": "safari",
             ]
         ),
+        clicks: ClickWords(
+            before: CommandWords.each(
+                ["haz clic", "haz click", "hacer clic", "haga clic", "da clic", "dar clic", "clic", "click", "clica", "cliquea", "pincha"],
+                ["en el", "en la", "en", "sobre", ""]
+            ),
+            kinds: ["botón", "boton", "enlace", "pestaña"]
+        ),
         safety: SafetyWords(
             acts: [
                 // "Borradores" are drafts and "Eliminados" is a folder: whole

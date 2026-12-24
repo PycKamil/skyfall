@@ -11,6 +11,12 @@
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
   model file guesses the next words and the model checks them, so only the
   wording may differ slightly. Settings › Models turns it off.
+- **Clicks on text the app does not describe:** some apps leave buttons out of what they
+  tell macOS. "Click Reject all" was then turned down with the button in plain sight,
+  unless the request said "button" or "icon". Now Skyfall reads the text in the front
+  window and picks the line that fits, in all six languages. "Click the button to remove
+  this sheet" finds "Delete Sheet" too; when the words differ, it asks before it clicks.
+  Needs Screen Recording, as before.
 - **Ardia:** "new tab", "reload", "go back" and the other browser commands work at once
   in the Ardia browser, Skyfall reads the pages open in it, and "open github.com in Ardia"
   opens them there.

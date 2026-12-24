@@ -27,6 +27,12 @@ extension Language {
                 "courrier": "mail", "navigateur": "safari", "calculette": "calculator", "meteo": "weather",
             ]
         ),
+        clicks: ClickWords(
+            before: CommandWords.each(
+                ["clique", "cliquez", "cliquer", "clic", "fais un clic", "faites un clic"], ["sur le", "sur la", "sur", ""]
+            ),
+            kinds: ["bouton", "lien", "onglet"]
+        ),
         safety: SafetyWords(
             acts: [
                 // "Supprimés récemment" is a folder: whole words. Not
