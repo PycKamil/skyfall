@@ -59,6 +59,9 @@
   such as "Почта", "Nachrichten" or "Messaggi" it could send without asking.
 - **Fix (agents):** a click or scroll of an agent could land in another app's menu or menu
   bar popover that lay over the control. It is refused now, as with ordinary windows.
+- **Fix:** typing into password fields and some web fields no longer drops the text
+  while reporting it as typed, and typing into a filled web field no longer wipes what
+  was already there unless the whole field is selected.
 
 ## 0.3.1 — 2026-12-24
 
