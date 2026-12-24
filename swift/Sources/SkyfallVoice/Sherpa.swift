@@ -232,12 +232,12 @@ public final class SherpaRecognizer {
         // now and then writes English in another alphabet: give it silence on
         // both sides (with the longer lead-in, on real commands: 17.8 % ->
         // 12.7 % and 16.9 % -> 14.5 % wrong words).
-        let edge = [Float](repeating: 0, count: model == .parakeet ? Self.edgeSilenceSamples : 0)
-        return try (edge + samples + edge).withUnsafeBufferPointer { buffer in
+        let pad = model == .parakeet ? Self.edgeSilenceSamples : 0
+        func decode(_ buffer: UnsafeBufferPointer<Float>) throws -> String {
             guard let base = buffer.baseAddress else { return "" }
-            var stream: OpaquePointer?
-            stream = library.createOfflineStream(handle)
-            guard let stream else { throw SkyfallVoiceError("CreateOfflineStream failed") }
+            guard let stream = library.createOfflineStream(handle) else {
+                throw SkyfallVoiceError("CreateOfflineStream failed")
+            }
             defer { library.destroyOfflineStream(stream) }
             library.acceptWaveformOffline(stream, 16000, base, Int32(buffer.count))
             library.decodeOfflineStream(handle, stream)
@@ -248,6 +248,12 @@ public final class SherpaRecognizer {
             guard let text = result.pointee.text else { return "" }
             return String(cString: text)
         }
+        guard pad > 0 else {
+            return try samples.withUnsafeBufferPointer(decode)
+        }
+        var padded = [Float](repeating: 0, count: samples.count + pad * 2)
+        padded.replaceSubrange(pad..<(pad + samples.count), with: samples)
+        return try padded.withUnsafeBufferPointer(decode)
     }
 }
 

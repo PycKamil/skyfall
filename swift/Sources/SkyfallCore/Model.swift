@@ -600,23 +600,57 @@ private struct InferencePaths {
     var speculativeDecoding: Bool
 }
 
+/// Bounded LRU cache of prefilled KV-cache sessions kept on the inference
+/// thread. Holding two entries avoids evicting and re-prefilling when a user
+/// alternates between two apps or windows.
+private struct SessionCache {
+    private let capacity: Int
+    private var entries: [(key: String, session: Session)] = []
+
+    init(capacity: Int = 2) {
+        self.capacity = max(1, capacity)
+    }
+
+    var latest: Session? { entries.last?.session }
+
+    mutating func get(_ key: String) -> Session? {
+        guard let index = entries.firstIndex(where: { $0.key == key }) else { return nil }
+        let entry = entries.remove(at: index)
+        entries.append(entry)
+        return entry.session
+    }
+
+    mutating func put(key: String, session: Session) {
+        if let index = entries.firstIndex(where: { $0.key == key }) {
+            let old = entries.remove(at: index)
+            old.session.delete()
+        }
+        entries.append((key, session))
+        while entries.count > capacity {
+            let evicted = entries.removeFirst()
+            evicted.session.delete()
+        }
+    }
+
+    mutating func clear() {
+        for entry in entries { entry.session.delete() }
+        entries.removeAll()
+    }
+}
+
 private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest>, responses: Mailbox<ModelResponse>, done: DispatchSemaphore) {
     var engine: Engine?
-    var base: Session?
-    var baseKey: String?
-    var shuffledBase: Session?
-    var shuffledKey: String?
-    var shortcutBase: Session?
-    var shortcutKey: String?
-    var routerBase: Session?
+    var baseCache = SessionCache(capacity: 2)
+    var shuffledCache = SessionCache(capacity: 2)
+    var shortcutCache = SessionCache(capacity: 2)
+    var routerCache = SessionCache(capacity: 2)
     var judgeBase: Session?
     var judgeKey: String?
-    var routerKey: String?
     var routerAppName: String?
     var routerSummary: String = ""
     // Remember when the tokenizer splits any word route label so subsequent
     // `.prepareRouter` and `.route` calls keep using single-letter targets
-    // without evicting and double-prefilling `routerBase` on every request.
+    // without evicting and double-prefilling `routerCache` on every request.
     var routerUseLetters = !routeTargetsValid(routerTargets(useLetters: false))
     var speculativeDecoding = paths.speculativeDecoding
 
@@ -625,15 +659,11 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
     // release landing on this thread after teardown), so the delete is
     // done up front and is idempotent; the engine goes last.
     func dropEngine() {
-        base?.delete()
-        shuffledBase?.delete()
-        shortcutBase?.delete()
-        routerBase?.delete()
+        baseCache.clear()
+        shuffledCache.clear()
+        shortcutCache.clear()
+        routerCache.clear()
         judgeBase?.delete()
-        (base, baseKey) = (nil, nil)
-        (shuffledBase, shuffledKey) = (nil, nil)
-        (shortcutBase, shortcutKey) = (nil, nil)
-        (routerBase, routerKey) = (nil, nil)
         (judgeBase, judgeKey) = (nil, nil)
         engine = nil
     }
@@ -666,7 +696,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
         case .prepare(let elements):
             do {
                 guard let engine else { throw SkyfallError("engine not loaded") }
-                let prefillMs = try prepareBase(engine: engine, base: &base, baseKey: &baseKey, elements: elements)
+                let prefillMs = try prepareBase(engine: engine, cache: &baseCache, elements: elements)
                 try? responses.send(.prepared(prefillMs: prefillMs))
             } catch {
                 try? responses.send(.failed("\(error)"))
@@ -674,7 +704,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
         case .prepareShuffled(let elements):
             do {
                 guard let engine else { throw SkyfallError("engine not loaded") }
-                let prefillMs = try prepareShuffledBase(engine: engine, base: &shuffledBase, baseKey: &shuffledKey, elements: elements)
+                let prefillMs = try prepareShuffledBase(engine: engine, cache: &shuffledCache, elements: elements)
                 try? responses.send(.prepared(prefillMs: prefillMs))
             } catch {
                 try? responses.send(.failed("\(error)"))
@@ -682,7 +712,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
         case .decide(let elements, let task, let shortlist):
             do {
                 guard let engine else { throw SkyfallError("engine not loaded") }
-                let decision = try decideOn(engine: engine, base: &base, baseKey: &baseKey, elements: elements, task: task, shortlist: shortlist)
+                let decision = try decideOn(engine: engine, cache: &baseCache, elements: elements, task: task, shortlist: shortlist)
                 try? responses.send(.decided(decision))
             } catch {
                 try? responses.send(.failed("\(error)"))
@@ -690,7 +720,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
         case .decideShuffled(let elements, let task, let shortlist):
             do {
                 guard let engine else { throw SkyfallError("engine not loaded") }
-                let decision = try decideShuffledOn(engine: engine, base: &shuffledBase, baseKey: &shuffledKey, elements: elements, task: task, shortlist: shortlist)
+                let decision = try decideShuffledOn(engine: engine, cache: &shuffledCache, elements: elements, task: task, shortlist: shortlist)
                 try? responses.send(.decided(decision))
             } catch {
                 try? responses.send(.failed("\(error)"))
@@ -698,7 +728,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
         case .decideShortcuts(let elements, let task, let shortlist):
             do {
                 guard let engine else { throw SkyfallError("engine not loaded") }
-                let decision = try decideOn(engine: engine, base: &shortcutBase, baseKey: &shortcutKey, elements: elements, task: task, shortlist: shortlist)
+                let decision = try decideOn(engine: engine, cache: &shortcutCache, elements: elements, task: task, shortlist: shortlist)
                 try? responses.send(.decided(decision))
             } catch {
                 try? responses.send(.failed("\(error)"))
@@ -716,7 +746,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
                 guard let engine else { throw SkyfallError("engine not loaded") }
                 routerAppName = appName
                 routerSummary = summary
-                let prefillMs = try prepareRouterBase(engine: engine, base: &routerBase, baseKey: &routerKey, appName: appName, summary: summary, useLetters: routerUseLetters)
+                let prefillMs = try prepareRouterBase(engine: engine, cache: &routerCache, appName: appName, summary: summary, useLetters: routerUseLetters).prefillMs
                 try? responses.send(.prepared(prefillMs: prefillMs))
             } catch {
                 try? responses.send(.failed("\(error)"))
@@ -724,7 +754,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
         case .route(let task):
             do {
                 guard let engine else { throw SkyfallError("engine not loaded") }
-                let decision = try routeOn(engine: engine, base: &routerBase, baseKey: &routerKey, useLetters: &routerUseLetters, appName: routerAppName, summary: routerSummary, task: task)
+                let decision = try routeOn(engine: engine, cache: &routerCache, useLetters: &routerUseLetters, appName: routerAppName, summary: routerSummary, task: task)
                 try? responses.send(.routed(decision))
             } catch {
                 try? responses.send(.failed("\(error)"))
@@ -748,7 +778,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
         case .verify(let label, let role, let task):
             do {
                 guard let engine else { throw SkyfallError("engine not loaded") }
-                let result = try verifyOn(engine: engine, base: base, label: label, role: role, task: task)
+                let result = try verifyOn(engine: engine, base: baseCache.latest, label: label, role: role, task: task)
                 try? responses.send(.verified(result))
             } catch {
                 try? responses.send(.failed("\(error)"))
@@ -787,49 +817,45 @@ func preparedSelection(
     return (key, lines, indices, candidates)
 }
 
-/// Ensure `base` holds the KV cache for `(key, lines)`, returning 0.0 ms on hit.
+/// Ensure `cache` holds the KV cache for `(key, lines)`, returning 0.0 ms on hit.
 private func preparePrefix(
     engine: Engine,
-    base: inout Session?,
-    baseKey: inout String?,
+    cache: inout SessionCache,
     key: String,
     lines: String
-) throws -> Double {
-    if base != nil, baseKey == key {
-        return 0.0
+) throws -> (session: Session, prefillMs: Double) {
+    if let hit = cache.get(key) {
+        return (hit, 0.0)
     }
     let started = DispatchTime.now()
     let session = try engine.createSession(
         SessionConfig(applyPromptTemplate: false, maxOutputTokens: 1, topK: 1, temperature: 0.0)
     )
     try session.prefill(prefixText(lines))
-    base = session
-    baseKey = key
-    return elapsedMs(started)
+    cache.put(key: key, session: session)
+    return (session, elapsedMs(started))
 }
 
 /// Prefill the element-list prefix into the cached base session; a repeat of
 /// the same element list is free (0.0 ms).
 private func prepareBase(
     engine: Engine,
-    base: inout Session?,
-    baseKey: inout String?,
+    cache: inout SessionCache,
     elements: [ModelElement],
     task: String = "",
     shortlist: Int? = nil
 ) throws -> Double {
     let prepared = preparedSelection(elements, task: task, shortlist: shortlist)
-    return try preparePrefix(engine: engine, base: &base, baseKey: &baseKey, key: prepared.key, lines: prepared.lines)
+    return try preparePrefix(engine: engine, cache: &cache, key: prepared.key, lines: prepared.lines).prefillMs
 }
 
 /// Clone the prepared base, prefill the task suffix, and score every element
 /// id plus `none` in one call.
-private func decideOn(engine: Engine, base: inout Session?, baseKey: inout String?, elements: [ModelElement], task: String, shortlist: Int?) throws -> ModelDecision {
+private func decideOn(engine: Engine, cache: inout SessionCache, elements: [ModelElement], task: String, shortlist: Int?) throws -> ModelDecision {
     let prepared = preparedSelection(elements, task: task, shortlist: shortlist)
-    let prefillMs = try preparePrefix(engine: engine, base: &base, baseKey: &baseKey, key: prepared.key, lines: prepared.lines)
+    let (base, prefillMs) = try preparePrefix(engine: engine, cache: &cache, key: prepared.key, lines: prepared.lines)
     let suffix = suffixText(task)
     let started = DispatchTime.now()
-    guard let base else { throw SkyfallError("base session missing after prepare") }
     let session = try base.clone()
     do {
         try session.prefill(suffix)
@@ -846,26 +872,24 @@ private func decideOn(engine: Engine, base: inout Session?, baseKey: inout Strin
 /// shuffle order, so the consistency check never repeats a prefill.
 private func prepareShuffledBase(
     engine: Engine,
-    base: inout Session?,
-    baseKey: inout String?,
+    cache: inout SessionCache,
     elements: [ModelElement],
     task: String = "",
     shortlist: Int? = nil
 ) throws -> Double {
     let prepared = preparedSelection(shuffledModelElements(elements), task: task, shortlist: shortlist)
-    return try preparePrefix(engine: engine, base: &base, baseKey: &baseKey, key: prepared.key, lines: prepared.lines)
+    return try preparePrefix(engine: engine, cache: &cache, key: prepared.key, lines: prepared.lines).prefillMs
 }
 
 /// The element decision against the shuffled tree: the index maps back to
 /// the original element list through the shuffle permutation.
-private func decideShuffledOn(engine: Engine, base: inout Session?, baseKey: inout String?, elements: [ModelElement], task: String, shortlist: Int?) throws -> ModelDecision {
+private func decideShuffledOn(engine: Engine, cache: inout SessionCache, elements: [ModelElement], task: String, shortlist: Int?) throws -> ModelDecision {
     let permutation = shufflePermutation(elements)
     let shuffled = permutation.map { elements[$0] }
     let prepared = preparedSelection(shuffled, task: task, shortlist: shortlist)
-    let prefillMs = try preparePrefix(engine: engine, base: &base, baseKey: &baseKey, key: prepared.key, lines: prepared.lines)
+    let (base, prefillMs) = try preparePrefix(engine: engine, cache: &cache, key: prepared.key, lines: prepared.lines)
     let suffix = suffixText(task)
     let started = DispatchTime.now()
-    guard let base else { throw SkyfallError("base session missing after prepare") }
     let session = try base.clone()
     do {
         try session.prefill(suffix)
@@ -884,33 +908,31 @@ private func decideShuffledOn(engine: Engine, base: inout Session?, baseKey: ino
 }
 
 /// Prefill the router prefix for the frontmost app and screen summary.
-private func prepareRouterBase(engine: Engine, base: inout Session?, baseKey: inout String?, appName: String?, summary: String, useLetters: Bool) throws -> Double {
+private func prepareRouterBase(engine: Engine, cache: inout SessionCache, appName: String?, summary: String, useLetters: Bool) throws -> (session: Session, prefillMs: Double) {
     let prefix = routerPrefixText(appName: appName, summary: summary, useLetters: useLetters)
     let key = cacheKey(prefix)
-    if base != nil, baseKey == key {
-        return 0.0
+    if let hit = cache.get(key) {
+        return (hit, 0.0)
     }
     let started = DispatchTime.now()
     let session = try engine.createSession(
         SessionConfig(applyPromptTemplate: false, maxOutputTokens: 1, topK: 1, temperature: 0.0)
     )
     try session.prefill(prefix)
-    base = session
-    baseKey = key
-    return elapsedMs(started)
+    cache.put(key: key, session: session)
+    return (session, elapsedMs(started))
 }
 
 /// Clone the router base, prefill the request, and score every route label.
-private func routeOn(engine: Engine, base: inout Session?, baseKey: inout String?, useLetters: inout Bool, appName: String?, summary: String, task: String) throws -> RouteDecision {
+private func routeOn(engine: Engine, cache: inout SessionCache, useLetters: inout Bool, appName: String?, summary: String, task: String) throws -> RouteDecision {
     // Text scoring wants single-token targets: the route words usually are,
     // but a word the tokenizer splits fails the whole scoring call, so a
     // failed word round switches `useLetters` to true permanently for this
     // engine and rebuilds the base on the single-letter labels once.
     while true {
-        let prefillMs = try prepareRouterBase(
-            engine: engine, base: &base, baseKey: &baseKey, appName: appName, summary: summary, useLetters: useLetters
+        let (routerBase, prefillMs) = try prepareRouterBase(
+            engine: engine, cache: &cache, appName: appName, summary: summary, useLetters: useLetters
         )
-        guard let routerBase = base else { throw SkyfallError("router base session missing after prepare") }
         let targets = routerTargets(useLetters: useLetters)
         let session = try routerBase.clone()
         let started = DispatchTime.now()
@@ -921,8 +943,7 @@ private func routeOn(engine: Engine, base: inout Session?, baseKey: inout String
         } catch {
             if !useLetters {
                 useLetters = true
-                base = nil
-                baseKey = nil
+                cache.clear()
                 continue
             }
             throw error

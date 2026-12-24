@@ -195,6 +195,9 @@ public struct ActArgs {
     public var answerProgress: ReplyProgress?
     /// Last live scroll, so "more" / "again" can repeat it.
     public var lastScroll: (direction: Direction, amount: Int)?
+    /// True when the caller already ran `cascadeRules` on this request and
+    /// tree, so `cascadeDecide` skips running `ruleStages` a second time.
+    public var rulesAlreadyChecked: Bool = false
 
     public init(
         task: String, treeFile: URL?, image: URL?, threshold: Double, noVision: Bool,
@@ -780,12 +783,28 @@ public func needsConfirmation(task: String, label: String) -> Bool {
 // ---------------------------------------------------------------------------
 
 /// One image source for the vision stages: `--image` when given, otherwise a
-/// fresh capture; the capture directory lives and dies with the call.
+/// fresh in-memory capture whose JPEG is written to disk lazily only if the
+/// model backend actually needs a file path.
 struct VisionSource {
     var path: URL
     var display: (Double, Double)
     var origin: (Double, Double)
     var captureDir: URL?
+    var captured: CapturedScreen? = nil
+
+    func cacheKey(target: String) throws -> String {
+        if let captured {
+            return VisionCache.key(imageData: captured.jpegData, target: target)
+        }
+        return try VisionCache.key(imagePath: path, target: target)
+    }
+
+    func fileURL() throws -> URL {
+        if let captured {
+            return try captured.ensureWritten()
+        }
+        return path
+    }
 }
 
 func visionSource(args: ActArgs, timings: inout Timings) throws -> VisionSource {
@@ -798,11 +817,11 @@ func visionSource(args: ActArgs, timings: inout Timings) throws -> VisionSource 
     let screen = targetDisplay(
         pid: NSWorkspace.shared.frontmostApplication?.processIdentifier
     )
-    let (path, dir) = try captureJPEG(maxWidth: VISION_MAX_WIDTH, display: screen)
+    let captured = try captureScreenInMemory(maxWidth: VISION_MAX_WIDTH, display: screen)
     timings.captureMs = elapsedMsPublic(captureStarted)
     return VisionSource(
-        path: path, display: try displayPoints(screen),
-        origin: (screen.x, screen.y), captureDir: dir
+        path: captured.path, display: try displayPoints(screen),
+        origin: (screen.x, screen.y), captureDir: captured.dir, captured: captured
     )
 }
 
@@ -821,7 +840,12 @@ func writtenTarget(_ phrase: String, source: VisionSource, timings: inout Timing
             width: window.width / source.display.0, height: window.height / source.display.1
         )
     }
-    guard let line = lineSaying(phrase, in: readScreenText(source.path), area: area) else { return nil }
+    let lines = if let captured = source.captured {
+        readScreenText(captured.image, area: area)
+    } else {
+        readScreenText(source.path, area: area)
+    }
+    guard let line = lineSaying(phrase, in: lines, area: area) else { return nil }
     return GroundPoint(
         y: Int64((line.frame.midY * 1000).rounded()), x: Int64((line.frame.midX * 1000).rounded()),
         raw: "text: \(line.text)"
@@ -1382,6 +1406,7 @@ public func cascadeRun(_ args: ActArgs, model: inout (any Model)?) throws -> Dec
             args.task, screen: walked, frontApp: frontApp, timings: timings, totalStarted: totalStarted,
             menus: { closedMenuCommands(pid: pid) }
         ) { return decision }
+        args.rulesAlreadyChecked = true
     }
     return try cascadeDecide(
         args, elements: elements, frontApp: frontApp,
@@ -1618,17 +1643,30 @@ private func decideStages(
     model: inout (any Model)?, timings: inout Timings, totalStarted: DispatchTime
 ) throws -> Decision {
     var args = args
-    args.task = CustomWords.apply(args.task)
+    if !args.rulesAlreadyChecked {
+        args.task = CustomWords.apply(args.task)
+    }
     var note: String?
     let phrase = requestPhrase(args.task)
-    let keymap = try? Keymap.load()
+    var cachedKeymap: Keymap?
+    var loadedKeymap = false
+    func keymap() -> Keymap? {
+        if !loadedKeymap {
+            loadedKeymap = true
+            cachedKeymap = try? Keymap.load()
+        }
+        return cachedKeymap
+    }
 
     // Stages 0-1: no model, and no model preparation either - an instant
-    // command must not pay a prefill it never uses.
-    if let decision = ruleStages(
-        args, phrase: phrase, elements: elements, frontApp: frontApp, keymap: keymap,
-        note: &note, timings: &timings, totalStarted: totalStarted
-    ) {
+    // command must not pay a prefill it never uses. Skip when the caller
+    // already ran `cascadeRules` on the same request and tree.
+    if !args.rulesAlreadyChecked,
+        let decision = ruleStages(
+            args, phrase: phrase, elements: elements, frontApp: frontApp, keymap: keymap(),
+            note: &note, timings: &timings, totalStarted: totalStarted
+        )
+    {
         return decision
     }
     let modelElements = elements.map { ModelElement(role: $0.role, label: $0.label) }
@@ -1674,7 +1712,7 @@ private func decideStages(
             var keyboard: Decision?
             var click: Decision?
             if let decision = try keymapFallback(
-                activeModel, args: args, keymap: keymap, frontApp: frontApp,
+                activeModel, args: args, keymap: keymap(), frontApp: frontApp,
                 note: &note, timings: &timings
             ) {
                 keyboard = decision
@@ -1792,7 +1830,7 @@ func routeTurn(
         }
         if namesVisibleTarget(args.task), !args.noVision {
             let source = try visionSource(args: args, timings: &timings)
-            let groundKey = try VisionCache.key(imagePath: source.path, target: phrase)
+            let groundKey = try source.cacheKey(target: phrase)
             let point: GroundPoint
             if let cached = args.visionCache?.ground(groundKey) {
                 // The screen region is unchanged: reuse the grounding.
@@ -1803,7 +1841,7 @@ func routeTurn(
             } else {
                 let groundStarted = DispatchTime.now()
                 do {
-                    point = try model.ground(image: source.path, target: phrase)
+                    point = try model.ground(image: try source.fileURL(), target: phrase)
                 } catch {
                     // A ground the model refuses to answer is a miss, not a failure.
                     let failure = "vision stage: ground failed (\(error))"
@@ -2072,13 +2110,13 @@ func routeTurn(
             return blind
         }
         let source = try visionSource(args: args, timings: &timings)
-        let answerKey = try VisionCache.key(imagePath: source.path, target: args.task)
+        let answerKey = try source.cacheKey(target: args.task)
         let answer: AnswerResult
         if let cached = args.visionCache?.answer(answerKey) {
             // The screen region is unchanged: reuse the answer.
             answer = cached
         } else {
-            answer = try model.answer(image: source.path, question: args.task, progress: args.answerProgress)
+            answer = try model.answer(image: try source.fileURL(), question: args.task, progress: args.answerProgress)
             timings.answerMs = answer.totalMs
             timings.firstTextMs = elapsedMsPublic(totalStarted) - answer.totalMs + answer.firstTokenMs
             args.visionCache?.storeAnswer(answerKey, answer)
