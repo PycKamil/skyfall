@@ -75,13 +75,18 @@ extension Language {
                     parts: ["publícal", "publical", "publicarl"]
                 ),
                 // Not "ordenar" or "pedir" alone: "Ordenar por" sorts and
-                // "pedir" asks. "Compras" and "Pedidos" are lists.
+                // "pedir" asks. "Compras" and "Pedidos" are lists, and a
+                // "transferencia de archivos" moves no money.
                 .pay: WordList(
+                    exact: ["transferencia", "nueva transferencia", "transferencia bancaria"],
                     words: [
                         "pagar", "paga", "pague", "paguen", "pagá", "comprar", "compra", "compre", "compren", "comprá",
                         "realizar pedido", "realizar el pedido", "hacer pedido", "hacer el pedido", "tramitar pedido",
                         "finalizar compra", "finalizar pedido", "completar compra", "pedir ahora", "ordenar ahora",
                         "proceder al pago", "transferir", "transfiere", "transfiera",
+                        "hacer transferencia", "hacer una transferencia", "hacer la transferencia", "haz una transferencia", "haz la transferencia",
+                        "realizar transferencia", "realizar una transferencia", "realizar la transferencia",
+                        "realiza una transferencia", "realiza la transferencia",
                     ],
                     parts: ["págal", "pagal", "pagarl", "cómpral", "compral", "comprarl"]
                 ),
