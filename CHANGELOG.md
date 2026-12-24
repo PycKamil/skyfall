@@ -2,6 +2,12 @@
 
 ## 0.4.0 — 2026-12-24
 
+- **Connect a coding agent with one click:** Settings › Agents finds Claude Code, Codex and
+  Cursor on this Mac, and Connect adds Skyfall to the agent's own settings; no command to
+  copy. Other agents still get the JSON to paste.
+- **One list of agents:** Settings › Agents shows each agent once, right under the switch,
+  with its sessions and limits; Limits and Remove are in its ⋯ menu. While agents are off
+  the rest of the tab is hidden.
 - **Agents ask for each step in a code editor:** Xcode, VS Code, Cursor, Zed, the JetBrains
   apps and others can run commands, so each click, key and text of a coding agent there
   waits for your click, and the question shows the text. Your own requests work as before.
