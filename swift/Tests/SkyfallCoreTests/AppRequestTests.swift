@@ -49,6 +49,24 @@ import Testing
         #expect(index.resolveSaid(said).singleApp?.name == app)
     }
 
+    @Test("“Browser” is the browser the person uses, and Safari when macOS names none")
+    func defaultBrowser() {
+        let apps = [
+            AppRef(bundleId: "com.apple.Safari", name: "Safari", url: nil),
+            AppRef(bundleId: "com.example.other", name: "Other", url: nil),
+        ]
+        let other = AppIndex(scanDirs: [], running: apps, defaultBrowser: "com.example.other")
+        for said in ["browser", "my browser", "my default browser", "the web browser", "브라우저"] {
+            #expect(other.resolve(said).singleApp?.name == "Other", "\(said)")
+        }
+        #expect(other.resolveSaid("browser").singleApp?.name == "Other")
+        #expect(other.resolve("safari").singleApp?.name == "Safari")
+        // Not installed, or not known: as before.
+        let gone = AppIndex(scanDirs: [], running: apps, defaultBrowser: "com.example.gone")
+        #expect(gone.resolve("browser").singleApp?.name == "Safari")
+        #expect(AppIndex(scanDirs: [], running: apps).resolve("my browser").singleApp?.name == "Safari")
+    }
+
     @Test("A word before “browser” that is no app opens none", arguments: ["new browser", "other browser", "새 브라우저"])
     func noName(said: String) {
         #expect(index.resolveHeard(said) == .none)

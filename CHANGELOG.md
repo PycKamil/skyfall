@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari.
+
 ## 0.3.1 — 2026-12-24
 
 - **Simplified Chinese interface:** Settings › General › Interface Language switches
