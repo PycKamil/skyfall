@@ -36,4 +36,21 @@ import SkyfallSession
         #expect(expanded.height > short.height)
         #expect(expanded.width < 900)
     }
+
+    @MainActor
+    @Test("A long error without line breaks makes the bar as high as its wrapped text")
+    func wrappedError() {
+        func height(_ words: Int) -> CGFloat {
+            var snapshot = SessionSnapshot()
+            snapshot.apply(.requestStarted(id: "a", text: "Click"))
+            snapshot.apply(.error(Array(repeating: "failure", count: words).joined(separator: " ")))
+            let size = NSHostingView(rootView: SkyfallBarView(snapshot: snapshot)).fittingSize
+            #expect(size.width < 900)
+            return size.height
+        }
+        let short = height(1)
+        let long = height(40)
+        #expect(long > short)
+        #expect(height(80) > long)
+    }
 }
