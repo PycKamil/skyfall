@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Fix:** a long status or window title no longer stretches the bar across the screen.
+  A long error keeps its whole instruction: it wraps onto a second line instead.
+- **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
+  runs under the same name, so the name meant two apps. Such helpers are no longer listed.
 - **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari.
 
 ## 0.3.1 — 2026-12-24

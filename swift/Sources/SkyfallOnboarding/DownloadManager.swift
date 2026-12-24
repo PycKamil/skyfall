@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import SkyfallCore
 import SkyfallL10n
+import SkyfallVoice
 import Synchronization
 
 // ---------------------------------------------------------------------------
@@ -28,13 +29,13 @@ public protocol VolumeSpaceProviding: Sendable {
 }
 
 /// Real free space: the volume's important-usage capacity, falling back to
-/// statfs when the resource value is unavailable.
+/// statfs when the resource value is unavailable or a sandbox reports zero.
 public struct FilesystemVolumeSpace: VolumeSpaceProviding {
     public init() {}
 
     public func freeBytes(at url: URL) throws -> Int64 {
         let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        if let free = values.volumeAvailableCapacityForImportantUsage { return free }
+        if let free = values.volumeAvailableCapacityForImportantUsage, free > 0 { return free }
         var stats = statfs()
         guard statfs(url.path, &stats) == 0 else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: nil)
@@ -153,6 +154,9 @@ public final class DownloadManager: @unchecked Sendable {
     /// holds files, or the single file exists at its expected size. Used to
     /// notice a recorded "verified" status whose files have since gone.
     public func isPresent(_ artifact: ModelArtifact, modelsRoot: URL) -> Bool {
+        if artifact.id == kokoroModelID {
+            return kokoroDirectory(modelsRoot: modelsRoot) != nil
+        }
         let url = installedURL(artifact, modelsRoot: modelsRoot)
         if artifact.archive != nil {
             let entries = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
