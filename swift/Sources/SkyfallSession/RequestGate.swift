@@ -176,6 +176,7 @@ enum RequestGate {
     /// so "stop the music" and "don't stop" are none. The recognizer writes
     /// "Stop.", so this must not compare the text itself.
     static func isStop(_ text: String) -> Bool {
+        if Language.isStop(text) { return true }
         let toks = tokens(text)
         var index = 0
         var stops = false

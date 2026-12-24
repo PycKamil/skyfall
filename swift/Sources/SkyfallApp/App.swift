@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import Combine
 import CoreGraphics
 import SwiftUI
@@ -162,6 +161,8 @@ final class PanelController {
     private var barExpanded = false
     /// Folding: the panel keeps the bar's size until the orb is all that is left.
     private var foldTask: Task<Void, Never>?
+    /// The orb goes too, once the bar has folded.
+    private var hidesFolded = false
     static let foldTime: Duration = .milliseconds(600)
     private let cardHost: EventForwardingHostingView<PanelRoot<LiveCardView>>
     /// Never shown: measures the card as it will be.
@@ -300,6 +301,7 @@ final class PanelController {
                 guard !Task.isCancelled, let self else { return }
                 self.foldTask = nil
                 self.relayout()
+                if self.hidesFolded { self.barPanel.orderOut(nil) }
             }
         } else if foldTask == nil {
             self.bar = bar
@@ -313,11 +315,14 @@ final class PanelController {
         relayout(hasPointer: hasPointer)
     }
 
-    /// The screen the overlay belongs to: the one with the target window, or
-    /// the main screen.
-    var targetScreen: NSScreen {
-        if targetPid != 0, let screen = screenForWindow(of: targetPid) { return screen }
-        return NSScreen.main ?? NSScreen.screens[0]
+    typealias ScreenBounds = (frame: NSRect, visibleFrame: NSRect)
+
+    /// Screens can be empty between displays or in a headless test runner.
+    /// Keep measuring the panels until there is a screen to position them on.
+    var targetScreen: ScreenBounds {
+        let target = targetPid == 0 ? nil : screenForWindow(of: targetPid)
+        guard let screen = target ?? NSScreen.main ?? NSScreen.screens.first else { return (.zero, .zero) }
+        return (screen.frame, screen.visibleFrame)
     }
 
     func relayout(hasPointer: Bool? = nil) {
@@ -512,6 +517,7 @@ final class PanelController {
         )
         var cluster = cardVisible ? bar.union(card) : bar
         let bounds = visible.insetBy(dx: margin, dy: margin)
+        guard !bounds.isEmpty else { return proposedBarOrigin }
         var dx: CGFloat = 0
         var dy: CGFloat = 0
         if cluster.width <= bounds.width {
@@ -531,8 +537,17 @@ final class PanelController {
         return NSPoint(x: proposedBarOrigin.x + dx, y: proposedBarOrigin.y + dy)
     }
 
-    func showBar() { barPanel.orderFrontRegardless() }
-    func hideBar() { barPanel.orderOut(nil) }
+    /// `toFront`: also when it is on screen already.
+    func showBar(toFront: Bool = true) {
+        hidesFolded = false
+        if toFront || !barPanel.isVisible { barPanel.orderFrontRegardless() }
+    }
+
+    /// Now, or as soon as it has folded.
+    func hideBar() {
+        hidesFolded = true
+        if foldTask == nil { barPanel.orderOut(nil) }
+    }
 
     /// The card comes out of the bar.
     func showCard() {
@@ -618,6 +633,11 @@ struct TypingMode {
     /// The person asked for the field whatever else goes on: it also takes the
     /// place of a running request's status, and that request waits.
     var overRequest = false
+    /// The microphone was on when the person clicked the folded bar: it goes on
+    /// again when they are done.
+    var restoresMic = false
+    /// A request was typed since then.
+    var submitted = false
     /// Handed over; the session has not reported the request yet.
     var sent = false
 
@@ -626,6 +646,16 @@ struct TypingMode {
     mutating func requestDidNotStart() {
         sent = false
         asked = true
+        submitted = false
+    }
+
+    /// The typed request is over: the microphone goes on again, if the click on
+    /// the folded bar turned it off. A question may still get a typed answer
+    /// while it shows, and the person may be typing the next request.
+    func givesMicBack(_ snapshot: SessionSnapshot, fieldIsEmpty: Bool) -> Bool {
+        guard restoresMic, submitted, !sent, !asked, !overRequest, fieldIsEmpty, snapshot.response != nil
+        else { return false }
+        return snapshot.proposedAction?.kind != .ask || !snapshot.isActive()
     }
 
     /// The status line makes room for the field. A running request keeps it,
@@ -911,58 +941,6 @@ final class FocusTest {
     }
 }
 
-// MARK: - Spoken replies
-
-/// Speaks the agent's answers out loud with the system voice. Opt-in via
-/// Settings → Voice → "Speak replies"; the app speaks only when the setting
-/// is on, and a new answer interrupts the previous one.
-@MainActor
-final class ReplySpeaker: NSObject, AVSpeechSynthesizerDelegate {
-    private let synthesizer = AVSpeechSynthesizer()
-    /// The microphone hears the reply too: the session has to know what is
-    /// being said, and nil when it is over.
-    var onChange: ((String?, Bool) -> Void)?
-    private var current: AVSpeechUtterance?
-
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        ended(ObjectIdentifier(utterance))
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        ended(ObjectIdentifier(utterance))
-    }
-
-    private nonisolated func ended(_ id: ObjectIdentifier) {
-        Task { @MainActor in
-            // A newer reply may have cut this one off.
-            guard let current, ObjectIdentifier(current) == id else { return }
-            self.current = nil
-            onChange?(nil, false)
-        }
-    }
-
-    func speak(_ text: String, isAnswer: Bool = false) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        synthesizer.stopSpeaking(at: .immediate)
-        let settings = VoiceSettings()
-        let utterance = AVSpeechUtterance(string: trimmed)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * Float(settings.replySpeed)
-        // nil, also for a voice that was removed, is the system's.
-        utterance.voice = settings.replyVoice.flatMap(AVSpeechSynthesisVoice.init(identifier:))
-        current = utterance
-        onChange?(trimmed, isAnswer)
-        synthesizer.speak(utterance)
-    }
-
-    var isSpeaking: Bool { synthesizer.isSpeaking }
-}
-
 // MARK: - Delegate
 
 @MainActor
@@ -1068,7 +1046,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HardwareConfirmNSView.refused = { [weak self] in (self?.driver as? RealSession)?.reportRefusedClick() }
         PanelController.permissionAnswered = { [weak self] in self?.answerPermission($0) }
         PanelController.answerRequested = { [weak self] in self?.answerQuestion(yes: $0) }
-        PanelController.cancelRequested = { [weak self] in self?.session?.cancelCurrentRequest() }
+        PanelController.cancelRequested = { [weak self] in self?.cancelRequest() }
         PanelController.resumeRequested = { [weak self] in self?.resumeAction() }
         PanelController.undoRequested = { [weak self] in self?.undoAction() }
         PanelController.resetPositionRequested = { [weak self] in self?.panels.resetHUDPosition() }
@@ -1089,7 +1067,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let real = self?.driver as? RealSession { real.threshold = value }
         }
         // The keyboard stays in Settings.
-        settings.onMicToggle = { [weak self] value in self?.setMicEnabled(value, focusField: false) }
+        settings.onMicToggle = { [weak self] value in self?.setMicEnabled(value, fromBar: false) }
         settings.onConfirmationPreferencesChange = { [weak self] confirmApps, confirmRoutine in
             guard let real = self?.driver as? RealSession else { return }
             real.confirmAppLaunches = confirmApps
@@ -1121,6 +1099,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Hands-free would hear the room while a request is typed.
             if activation != .holdToTalk, self?.typing.isOn == true { self?.muteForTyping() }
         }
+        settings.onIdleBarChange = { [weak self] in
+            guard let self else { return }
+            self.showsIdleBar = nil
+            self.renderPanels(snapshot: self.store.snapshot)
+        }
         settings.onTypeShortcutChange = { [weak self] _ in self?.installTypeShortcut() }
         settings.onVoiceEngineChange = { [weak self] _ in
             guard let self, !self.demo else { return }
@@ -1133,7 +1116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { return }
             self.startSession(demo: false)
         }
-        settings.onPreviewVoice = { [weak self] in self?.previewReplyVoice() }
+        settings.onPreviewVoice = { [weak self] chinese in self?.previewReplyVoice(chinese: chinese) }
+        settings.onReplyEngineChange = { [weak self] in self?.replySpeaker.resetVoice() }
+        settings.onRepliesDisabled = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onMicrophoneAllowed = { [weak self] in
             guard let self, self.settings.micEnabled else { return }
             self.session?.setMicEnabled(true)
@@ -1198,7 +1183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] snapshot in self?.renderPanels(snapshot: snapshot) }
             .store(in: &subscriptions)
 
-        panels.showBar()
+        renderPanels(snapshot: store.snapshot)
 
         if focusTest {
             let runner = FocusTest(delegate: self)
@@ -1250,6 +1235,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startSession(demo: Bool) {
         (driver as? RealSession)?.stopAgentTask()
         eventTask?.cancel()
+        voicePreview?.cancel()
+        replySpeaker.stop()
+        replySpeaker.onChange = nil
         let newDriver: any SessionDriver
         if demo {
             let demoSession = DemoSession()
@@ -1282,8 +1270,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     MainActor.assumeIsolated { self?.panels.pointerTrack.point = point }
                 }
             }
-            replySpeaker.onChange = { [weak self, weak real] text, isAnswer in
-                self?.store.snapshot.setAnswerSpeaking(isAnswer)
+            replySpeaker.onChange = { [weak self, weak real] text in
+                self?.store.snapshot.setAnswerSpeaking(self?.replySpeaker.isSpeakingAnswer == true)
                 if let text { real?.replyStarted(text) } else { real?.replyEnded() }
             }
             settings.onEchoCancellationChange = { [weak real] in real?.echoCancellationChanged() }
@@ -1302,6 +1290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let checkVoice = !demo
         eventTask = Task { [weak self] in
             for await event in newSession.events {
+                guard !Task.isCancelled else { return }
                 self?.store.snapshot.apply(event)
                 // A microphone that was still starting when typing began.
                 if case .state(.listening) = event, let self, self.typing.isOn, !self.settings.holdToTalk {
@@ -1319,8 +1308,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.settings.policy = policy
                     self.settings.refresh()
                 }
-                if VoiceSettings().speakReplies {
-                    self?.speakEvent(event)
+                if let self, VoiceSettings().speakReplies {
+                    Self.speakEvent(event, snapshot: store.snapshot, replySpeaker: replySpeaker)
                 }
                 if checkVoice, let self {
                     // Missing voice models / a silent microphone: say so on
@@ -1328,7 +1317,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.voiceHealth.process(
                         event, snapshot: &self.store.snapshot,
                         modelsRoot: SkyfallCore.modelRoot(),
-                        engine: self.settings.voiceEngine
+                        engine: self.settings.voiceEngine,
+                        holdToTalk: self.settings.holdToTalk
                     )
                 }
                 if self?.logEvents == true {
@@ -1358,9 +1348,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// decline reasons) are spoken as they arrive, and a completed action
     /// request gets a short spoken confirmation so enabling the setting is
     /// audible for action requests too.
-    private func speakEvent(_ event: SessionEvent) {
+    static func speakEvent(_ event: SessionEvent, snapshot: SessionSnapshot, replySpeaker: any ReplySpeaking) {
         let display = Self.spokenDisplay
         switch event {
+        case .requestStarted, .state(.stopping), .replyStopRequested, .responseDone(.failed):
+            replySpeaker.stop()
         case .proposedAction(let proposed):
             switch proposed.kind {
             case .answer:
@@ -1375,8 +1367,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .permissionRequest(let app):
             replySpeaker.speak(display.permission(app))
         case .responseDone(let status):
-            guard status == .completed, !store.snapshot.shownOnly,
-                  let action = store.snapshot.proposedAction,
+            guard status == .completed, !snapshot.shownOnly,
+                  let action = snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }
             replySpeaker.speak(display.spokenConfirmation(action))
@@ -1385,17 +1377,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Skyfall speaks English in every interface language: the chosen voice may
-    /// not know another one, and ReplyEcho tells a reply from a request by its
-    /// words, which nothing separates in Chinese.
+    /// Keep generated confirmations independent of the interface language.
+    /// Answers retain their original text.
     static let spokenDisplay = SessionDisplay(.english)
 
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.
-    private func previewReplyVoice() {
+    private func previewReplyVoice(chinese: Bool) {
         voicePreview?.cancel()
         if settings.micEnabled { session?.setMicEnabled(false) }
-        replySpeaker.speak(Self.spokenDisplay.l10n.string("voice.preview", table: .app))
+        replySpeaker.speak((chinese ? L10n.chinese : L10n.english).string("voice.preview", table: .app))
         voicePreview = Task { [weak self] in
             // It takes a moment to start, and the room a moment to be quiet.
             repeat {
@@ -1416,7 +1407,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         (driver as? RealSession)?.replaceRequest(text) ?? false
     }
 
+    private func cancelRequest() {
+        replySpeaker.stop()
+        session?.cancelCurrentRequest()
+    }
+
     private func stopRequest() {
+        replySpeaker.stop()
         session?.globalStop()
     }
 
@@ -1424,6 +1421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// stopped. Whoever types their requests can go on with the next one.
     func closeCard() {
         if store.snapshot.response != nil {
+            replySpeaker.stop()
             store.snapshot.dismissed = true
             (driver as? RealSession)?.dismissQuestion()
         } else {
@@ -1485,6 +1483,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Panels
 
     private func renderPanels(snapshot: SessionSnapshot) {
+        if typing.givesMicBack(snapshot, fieldIsEmpty: field.field.stringValue.isEmpty) {
+            // Renders too.
+            endTyping()
+            return
+        }
         var bar = SkyfallBarView(
             snapshot: snapshot,
             onReveal: { [weak self] in self?.revealTarget() },
@@ -1494,14 +1497,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onToggleMic: { [weak self] in self?.toggleMute() }
         )
         bar.typing = typing.takesStatusLine(snapshot)
-        bar.onType = { [weak self] in self?.beginTyping() }
+        bar.onType = { [weak self] in self?.typeFromBar() }
+        bar.idle = settings.idleBar
+        bar.wakes = settings.activation == .wakePhrase
         let unfolding = !panels.isBarUnfolded
         var card = SkyfallCardView(
             snapshot: snapshot,
             confirm: { [weak self] in self?.confirmAction() },
             permit: { [weak self] in self?.answerPermission($0) },
             answer: { [weak self] in self?.answerQuestion(yes: $0) },
-            cancel: { [weak self] in self?.session?.cancelCurrentRequest() },
+            cancel: { [weak self] in self?.cancelRequest() },
             undo: { [weak self] in self?.undoAction() },
             onStop: { [weak self] in self?.stopRequest() },
             onClose: { [weak self] in self?.closeCard() }
@@ -1521,8 +1526,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bar: bar, card: card, pointer: pointer,
             targetPid: snapshot.target?.pid ?? 0, hasPointer: hasPointer
         )
-        if bar.isExpanded {
-            panels.showBar()
+        if bar.isBusy || (showsIdleBar ?? (settings.idleBar != .hidden)) {
+            // The orb is not brought in front of other panels again and again.
+            panels.showBar(toFront: bar.isExpanded)
+        } else {
+            panels.hideBar()
         }
         if bar.typing, !typing.sent {
             field.show(over: panels, unfolding: unfolding)
@@ -1541,12 +1549,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 panels.hidePointer()
             }
-            startTick()
         } else {
             panels.hideCard()
             panels.hidePointer()
-            stopTick()
         }
+        // Also for what the bar shows for a while only: with the microphone
+        // off no other update would fold it.
+        if snapshot.isActive() || snapshot.isAttending(wakes: bar.wakes) { startTick() } else { stopTick() }
         // Menu state follows the snapshot.
         updateMenuState(snapshot: snapshot)
 
@@ -1600,7 +1609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
     }
 
-    func panelGeometry() -> (screen: NSScreen, bar: CGRect, card: CGRect, barVisible: Bool, cardVisible: Bool) {
+    func panelGeometry() -> (screen: PanelController.ScreenBounds, bar: CGRect, card: CGRect, barVisible: Bool, cardVisible: Bool) {
         (
             panels.targetScreen, panels.barPanel.frame, panels.cardFrame,
             panels.barPanel.isVisible, panels.cardPanel.isVisible
@@ -1696,7 +1705,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         add(l10n.string("menu.toggleBar", table: .app), #selector(toggleBar))
         resetMenuItem = add(l10n.string("menu.reset", table: .app), #selector(resetHUDPosition))
-        muteMenuItem = add(l10n.string("mute", table: .common), #selector(toggleMute))
+        muteMenuItem = add(l10n.string("mute", table: .common), #selector(toggleMuteFromMenu))
         menu.addItem(.separator())
         for policy in ActingPolicy.allCases {
             let choice = policyMenu.addItem(
@@ -1751,13 +1760,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resetMenuItem?.isEnabled = panels.hasCustomHUDPosition
     }
 
+    /// The last choice of "Show/Hide bar"; nil follows the settings.
+    private var showsIdleBar: Bool?
+
     @objc private func toggleBar() {
-        if panels.barPanel.isVisible {
+        // Kept: the next update, 30 times a second while Skyfall listens,
+        // would bring it back.
+        showsIdleBar = !panels.barPanel.isVisible
+        if showsIdleBar == false {
             endTyping()
-            panels.hideBar()
+            // Last: that may turn the microphone on again.
+            store.snapshot.dismissNotices()
         } else {
-            panels.showBar()
+            store.snapshot.noticesHidden = false
         }
+        renderPanels(snapshot: store.snapshot)
     }
 
     @objc private func resetHUDPosition() {
@@ -1765,7 +1782,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateMenuState(snapshot: store.snapshot)
     }
 
-    @objc func toggleMute() {
+    @objc private func toggleMuteFromMenu() {
+        setMicEnabled(!store.snapshot.micEnabled, fromBar: false)
+    }
+
+    func toggleMute() {
         setMicEnabled(!store.snapshot.micEnabled)
     }
 
@@ -1775,7 +1796,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = updates.model
         model.beforeInstall = { [weak self] in
             // Nothing may be clicked, typed or heard while the app is replaced.
-            self?.session?.globalStop()
+            self?.voicePreview?.cancel()
+            self?.stopRequest()
             self?.session?.setMicEnabled(false)
         }
         model.installFailed = { [weak self] in
@@ -1870,11 +1892,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The person's own choice, so the next start keeps it.
-    private func setMicEnabled(_ enabled: Bool, focusField: Bool = true) {
+    /// The button on the bar offers to type instead. Elsewhere that would open a
+    /// bar that is to keep out of the way.
+    private func setMicEnabled(_ enabled: Bool, fromBar: Bool = true) {
         if !demo, !focusTest { VoiceSettings().voiceInput = enabled }
         guard enabled else {
-            beginTyping(focus: focusField)
-            // Asked for, so also when talking needs a key.
+            if fromBar || settings.idleBar == .open { beginTyping(focus: fromBar) }
+            // Asked for, so also when talking needs a key, and it stays off.
+            typing.restoresMic = false
             muteForTyping()
             return
         }
@@ -1884,7 +1909,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // setMicEnabled updates its own snapshot but events don't carry
         // micEnabled, so the store would otherwise stay stale.
         var snapshot = store.snapshot
-        snapshot.micEnabled = enabled
+        snapshot.turnMicrophoneOn()
         store.snapshot = snapshot
         updateMenuState(snapshot: snapshot)
         if let session {
@@ -1939,6 +1964,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if focus { field.focus() }
     }
 
+    /// A click on the folded bar, or beside the field. The bar folds with the
+    /// microphone on too, and a look at it must not turn that off for good.
+    private func typeFromBar() {
+        if !typing.isOn, store.snapshot.micEnabled, !settings.holdToTalk { typing.restoresMic = true }
+        beginTyping()
+    }
+
     private func muteForTyping() {
         settings.micEnabled = false
         store.snapshot.micEnabled = false
@@ -1952,6 +1984,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func submitTyped(_ text: String) {
         typing.sent = true
+        typing.submitted = true
         typing.asked = false
         typing.overRequest = false
         if submitRequest(text) {
@@ -1967,9 +2000,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Esc: the bar folds. The microphone stays off.
+    /// Esc: the bar folds. The microphone stays off, unless a click on the
+    /// folded bar turned it off.
     private func endTyping() {
+        let restoresMic = typing.restoresMic
         typing = TypingMode()
+        store.snapshot.dismissVoiceError()
+        if restoresMic { setMicEnabled(true) }
         renderPanels(snapshot: store.snapshot)
     }
 
@@ -2004,6 +2041,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             (self?.driver as? RealSession)?.submitRequest(text, previewOnly: true)
         }
         controller.openSettings = { [weak self] in self?.openSettings() }
+        controller.replyModelChanged = { [weak self] in
+            if VoiceSettings().replyEngine == .kokoro { self?.replySpeaker.resetVoice() }
+            self?.settings.refresh()
+        }
         controller.modelsInstalled = { [weak self] in
             self?.refreshVoice()
             // Setup warms the model itself, in its Prepare step.

@@ -26,8 +26,10 @@ struct AppIconView: View {
     let level: Double
     let muted: Bool
     var working: Bool = false
-    /// The bar is folded: the mark stands still, in full color.
+    /// The bar is folded: while Skyfall waits for "Hey Skyfall" the mark
+    /// stands still, in full color.
     var folded: Bool = false
+    var awaitsPhrase = false
     var side: CGFloat = BarMorph.markSide
 
     var body: some View {
@@ -49,15 +51,19 @@ struct AppIconView: View {
     }
 
     private var activity: SkyfallMarkView.Activity {
-        if folded { return .idle }
         if working { return .working }
-        return muted ? .muted : .listening
+        if muted { return .muted }
+        return folded && awaitsPhrase ? .idle : .listening
     }
 
-    private var accessibilityLabel: String {
+    var accessibilityLabel: String {
         var label = l10n.string("appName", table: .common)
         if actsEverywhere { label += l10n.string("icon.allApps", table: .session) }
-        if muted, !folded { label += l10n.string("icon.muted", table: .session) }
+        if muted {
+            label += l10n.string("icon.muted", table: .session)
+        } else if folded {
+            label += l10n.string(awaitsPhrase ? "icon.waiting" : "icon.listening", table: .session)
+        }
         return label
     }
 }
@@ -98,12 +104,23 @@ public struct SkyfallBarView: View {
         self.onToggleMic = onToggleMic
     }
 
+    /// What the person wants to see while nothing goes on.
+    var idle = IdleBar.open
+    /// Skyfall waits for "Hey Skyfall".
+    var wakes = false
+
+    /// Something goes on: a request, typing, speech.
+    var isBusy: Bool {
+        typing || snapshot.isActive() || snapshot.isAttending(wakes: wakes)
+    }
+
     /// The bar has something to show; otherwise it folds to the orb.
     var isExpanded: Bool {
+        if isBusy { return true }
+        guard idle == .open else { return false }
         // On but not listening yet: starting. Folding for that moment would
         // only flicker.
-        typing || snapshot.isActive() || snapshot.state == .listening || snapshot.micEnabled
-            || snapshot.policy.actsEverywhere
+        return snapshot.state == .listening || snapshot.micEnabled || snapshot.policy.actsEverywhere
     }
 
     public var body: some View {
@@ -125,14 +142,20 @@ public struct SkyfallBarView: View {
             muted: !snapshot.micEnabled,
             working: snapshot.state == .acting || snapshot.state == .stopping,
             folded: folded,
+            awaitsPhrase: snapshot.awaitsPhrase,
             side: side
         )
         // The folded bar opens on the first click; waiting for a second one
         // would make it feel slow.
         .onTapGesture(count: folded ? 1 : 2, perform: folded ? onType : onResetPosition)
-        .help(l10n.string(folded ? "bar.type" : "bar.drag", table: .session))
+        .help(l10n.string(folded ? foldedHelp : "bar.drag", table: .session))
         .accessibilityAddTraits(folded ? .isButton : [])
         .accessibilityAction { if folded { onType() } }
+    }
+
+    private var foldedHelp: String {
+        guard snapshot.micEnabled else { return "bar.type.muted" }
+        return snapshot.awaitsPhrase ? "bar.type.waiting" : "bar.type.listening"
     }
 
     /// The microphone is off and no request is running.
@@ -152,18 +175,20 @@ public struct SkyfallBarView: View {
                 if typing {
                     Color.clear.frame(width: BarMorph.statusWidth)
                 } else {
-                    VStack(alignment: .leading, spacing: 5) {
-                        statusLine(l10n: l10n)
-                        let isDone = snapshot.response != nil || snapshot.isActionDone
-                        if !isDone, snapshot.progress != nil {
-                            ProgressBarView(progress: snapshot.progress)
-                                .frame(width: 240, height: 3)
+                    CappedWidth(limit: 420) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            statusLine(l10n: l10n)
+                            let isDone = snapshot.response != nil || snapshot.isActionDone
+                            if !isDone, snapshot.progress != nil {
+                                ProgressBarView(progress: snapshot.progress)
+                                    .frame(width: 240, height: 3)
+                            }
                         }
                     }
                     .frame(minWidth: BarMorph.statusWidth, alignment: .leading)
                 }
             }
-            .frame(height: 32)
+            .frame(minHeight: 32)
             .contentShape(Rectangle())
             // The field is only as high as its text; around it, and on what
             // is said while the microphone is off, a click means typing too.
@@ -235,10 +260,14 @@ public struct SkyfallBarView: View {
             Text(statusWords)
                 .font(.callout)
                 .foregroundStyle(snapshot.statusIsError ? Color.red : .primary)
-                .lineLimit(1)
+                // Errors can contain recovery instructions. Keep them readable
+                // even when the microphone disables hit testing and tooltips.
+                .lineLimit(snapshot.statusIsError ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement()
         .accessibilityLabel(statusWords)
+        .help(statusWords)
     }
 
     private func statusWords(l10n: L10n) -> String {
@@ -254,6 +283,22 @@ public struct SkyfallBarView: View {
     static func timerString(_ elapsed: TimeInterval, l10n: L10n = .english) -> String {
         let seconds = Int(elapsed)
         return l10n.format("bar.timer", table: .session, Int32(seconds / 60), Int32(seconds % 60))
+    }
+}
+
+/// One view, as wide as it wants up to a limit and as high as it is at that
+/// width. A frame with a `maxWidth` in a `fixedSize` bar takes the height of
+/// the text on one line, and wrapped lines are cut off.
+private struct CappedWidth: Layout {
+    var limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = min(proposal.width ?? limit, limit)
+        return subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 
@@ -541,9 +586,13 @@ struct TargetChipView: View {
                         .frame(width: 22, height: 22)
                         .accessibilityHidden(true)
                 }
-                Text(target?.location ?? target?.appName ?? l10n.string("target.placeholder", table: .session))
+                let title = target?.location ?? target?.appName ?? l10n.string("target.placeholder", table: .session)
+                Text(title)
                     .font(.callout.weight(.medium))
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 200, alignment: .leading)
+                    .help(title)
             }
             Button(action: onReveal) {
                 Image(systemName: "arrow.up.forward")

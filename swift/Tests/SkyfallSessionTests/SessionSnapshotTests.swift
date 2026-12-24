@@ -144,4 +144,109 @@ import SkyfallSession
         #expect(snapshot.isActive())
         #expect(abs((snapshot.elapsedSeconds() ?? 0) - 28) < 1)
     }
+
+    @Test("The bar attends to speech and to a microphone that needs help, not to a quiet room")
+    func attending() {
+        var snapshot = SessionSnapshot()
+        #expect(!snapshot.isAttending(wakes: false))
+        snapshot.apply(.state(.listening))
+        #expect(!snapshot.isAttending(wakes: false))
+        snapshot.apply(.transcriptPartial("open"))
+        #expect(snapshot.isAttending(wakes: false))
+        // It came to nothing: no final transcript follows.
+        #expect(!snapshot.isAttending(wakes: false, now: Date().addingTimeInterval(4)))
+        snapshot.heardAt = nil
+
+        snapshot.apply(.voiceFailed("No sound"))
+        #expect(snapshot.isAttending(wakes: false))
+        // The error of a request goes with its card.
+        snapshot.apply(.requestStarted(id: "1", text: "Open Mail"))
+        snapshot.apply(.error("Failed"))
+        snapshot.apply(.responseDone(.failed))
+        #expect(!snapshot.isAttending(wakes: false))
+
+        snapshot.apply(.state(.micMuted))
+        snapshot.apply(.transcriptPartial("open"))
+        #expect(!snapshot.isAttending(wakes: true))
+    }
+
+    @Test("A microphone that did not start is reported although it is off, until it starts or was seen")
+    func voiceFailure() {
+        var snapshot = SessionSnapshot()
+        snapshot.micEnabled = true
+        #expect(snapshot.isAttending(wakes: true)) // starting
+        snapshot.apply(.voiceFailed("microphone failed to start"))
+        snapshot.apply(.state(.micMuted))
+        #expect(snapshot.isAttending(wakes: true))
+        var seen = snapshot
+        seen.dismissVoiceError()
+        #expect(!seen.isAttending(wakes: true))
+        snapshot.apply(.awaitsPhrase(true))
+        snapshot.apply(.state(.listening))
+        #expect(!snapshot.statusIsError)
+        #expect(!snapshot.isAttending(wakes: true))
+    }
+
+    @Test("Turning the microphone on again takes the error of the last start down")
+    func retryAfterAFailedStart() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.voiceFailed("microphone failed to start"))
+        snapshot.apply(.state(.micMuted))
+        snapshot.turnMicrophoneOn()
+        snapshot.apply(.awaitsPhrase(true))
+        snapshot.apply(.state(.listening))
+        #expect(!snapshot.statusIsError)
+        #expect(!snapshot.isAttending(wakes: true))
+    }
+
+    @Test("A message outside a request opens the bar for a moment; starting up does not")
+    func notices() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.voiceStarting("Loading voice model…"))
+        #expect(!snapshot.isAttending(wakes: true))
+        snapshot.apply(.error("Skyfall can't click or type yet"))
+        #expect(snapshot.isAttending(wakes: true))
+        #expect(!snapshot.isAttending(wakes: true, now: Date().addingTimeInterval(9)))
+        // The error of a request goes with its card.
+        snapshot.apply(.requestStarted(id: "1", text: "Open Mail"))
+        snapshot.apply(.error("Failed"))
+        snapshot.apply(.responseDone(.failed))
+        #expect(!snapshot.isAttending(wakes: true))
+        snapshot.apply(.statusText("Switch back to Notes to undo"))
+        #expect(snapshot.isAttending(wakes: true))
+    }
+
+    @Test("A bar the person hid stays hidden until something new comes")
+    func hiddenByThePerson() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.state(.listening))
+        // Awake after a request.
+        #expect(snapshot.isAttending(wakes: true))
+        snapshot.dismissNotices()
+        #expect(!snapshot.isAttending(wakes: true))
+        snapshot.apply(.inputLevel(0.1))
+        #expect(!snapshot.isAttending(wakes: true))
+        snapshot.apply(.transcriptPartial("open"))
+        #expect(snapshot.isAttending(wakes: true))
+    }
+
+    @Test("The bar stays for the talk key and, for a while, for Undo")
+    func holdingAndUndo() {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.state(.listening))
+        snapshot.apply(.holdingToTalk(true))
+        #expect(snapshot.isAttending(wakes: false, now: Date().addingTimeInterval(60)))
+        snapshot.apply(.holdingToTalk(false))
+        #expect(snapshot.isAttending(wakes: false))
+        #expect(!snapshot.isAttending(wakes: false, now: Date().addingTimeInterval(4)))
+
+        snapshot.apply(.state(.micMuted))
+        snapshot.apply(.requestStarted(id: "1", text: "Type hello"))
+        snapshot.apply(.undoOffer(UndoOffer(kind: .putBack, label: "Undo", shortcut: "⌘Z", appName: "Notes")))
+        snapshot.apply(.responseDone(.completed))
+        #expect(snapshot.isAttending(wakes: false, now: Date().addingTimeInterval(10)))
+        #expect(!snapshot.isAttending(wakes: false, now: Date().addingTimeInterval(16)))
+        snapshot.apply(.undoOffer(nil))
+        #expect(!snapshot.isAttending(wakes: false))
+    }
 }

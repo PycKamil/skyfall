@@ -302,4 +302,26 @@ import Testing
     @Test func theFieldTakesKeysWhileAnAlertIsOpen() {
         #expect(field().0.panel.worksWhenModal)
     }
+
+    @Test("A click on the folded bar gives the microphone back once the typed request is over")
+    func microphoneAfterATypedRequest() {
+        var typing = TypingMode(isOn: true, restoresMic: true, submitted: true)
+        let running: [SessionEvent] = [.requestStarted(id: "1", text: "Open Mail")]
+        let done = snapshot(running + [.responseDone(.completed)])
+        #expect(!typing.givesMicBack(snapshot(running), fieldIsEmpty: true))
+        #expect(typing.givesMicBack(done, fieldIsEmpty: true))
+        // The next request is being typed.
+        #expect(!typing.givesMicBack(done, fieldIsEmpty: false))
+        // A question waits for its answer, which may be typed.
+        let question = ProposedAction(kind: .ask, p: nil, needsConfirmation: false, stage: .rule, question: "Which one?")
+        var asking = snapshot(running + [.proposedAction(question), .responseDone(.completed)])
+        #expect(!typing.givesMicBack(asking, fieldIsEmpty: true))
+        asking.responseDoneAt = Date(timeIntervalSinceNow: -60)
+        #expect(typing.givesMicBack(asking, fieldIsEmpty: true))
+        // Handed over, and the result is still that of the request before.
+        typing.sent = true
+        #expect(!typing.givesMicBack(done, fieldIsEmpty: true))
+        // Nobody turned it off with that click.
+        #expect(!TypingMode(isOn: true, submitted: true).givesMicBack(done, fieldIsEmpty: true))
+    }
 }
