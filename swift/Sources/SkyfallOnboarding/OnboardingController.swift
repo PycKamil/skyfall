@@ -76,6 +76,9 @@ public final class OnboardingController {
     /// the model in memory).
     public var modelsRemoved: (() -> Void)?
 
+    /// Reply voices have their own playback engine. Leave the live session running.
+    public var replyModelChanged: (() -> Void)?
+
     public init(
         state: OnboardingState = OnboardingState(),
         lock: ModelsLock? = nil,
@@ -233,7 +236,11 @@ public final class OnboardingController {
                     try manager.install(artifact, modelsRoot: root)
                 }.value
                 state.setDownloadStatus(.verified, for: artifact.id)
-                installed = true
+                if artifact.group == "tts" {
+                    replyModelChanged?()
+                } else {
+                    installed = true
+                }
             } catch is CancellationError {
                 // Paused mid-stream: the partial stays on disk for resume, and
                 // the artifacts after it wait too.
@@ -355,7 +362,7 @@ public final class OnboardingController {
     public func remove(_ package: ModelPackage) -> Int64 {
         guard !state.isDownloading else { return 0 }
         let freed = removeFiles(of: package.artifacts)
-        modelsRemoved?()
+        if package.kind == .tts { replyModelChanged?() } else { modelsRemoved?() }
         return freed
     }
 

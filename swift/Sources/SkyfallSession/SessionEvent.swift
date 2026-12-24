@@ -279,6 +279,8 @@ public enum SessionEvent: Sendable {
     case confirmResolved
     /// The exact action/target/app of the pending confirmation.
     case confirmDetails(ConfirmationDetails?)
+    /// Interrupt playback independently of how a request finished.
+    case replyStopRequested
     case responseDone(ResponseStatus)
     case error(String)
     /// The voice engine is starting. No `statusText`: at launch this is no news

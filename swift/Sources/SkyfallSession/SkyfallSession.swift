@@ -112,7 +112,10 @@ public final class SkyfallSession: @unchecked Sendable {
 
     /// Cancel the in-flight request.
     public func cancelCurrentRequest() {
-        guard snapshot.request != nil else { return }
+        guard snapshot.request != nil else {
+            send(.replyStopRequested)
+            return
+        }
         driver?.cancelCurrentRequest()
     }
 
