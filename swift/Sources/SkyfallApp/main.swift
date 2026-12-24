@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SkyfallCore
+import SkyfallL10n
 import SkyfallOnboarding
 import SkyfallSession
 
@@ -11,6 +12,8 @@ import SkyfallSession
 //   SkyfallApp --mcp           relay between a coding agent (stdio) and the app
 //   SkyfallApp --demo          scripted timeline (DemoSession)
 //   SkyfallApp --snapshots     render bench/gui/*.png and exit
+//   SkyfallApp --onboarding-snapshots render each step in both appearances
+//   SkyfallApp --snapshot-language <en|zh-Hans> for either snapshot set
 //   SkyfallApp --readme-frames render the README demo's mock PNG frames
 //   SkyfallApp --focus-test    --demo + panel/focus assertions, then exit
 //   SkyfallApp --dark          force Dark Mode (design review)
@@ -29,11 +32,13 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 // no Dock icon, and nothing but the protocol on stdout.
 if arguments.first == "--mcp" { AgentRelay.run() }
 
+let l10n = L10n.resolved()
 var demoMode = false
 var focusTest = false
 var snapshotsRequested = false
 var readmeFramesRequested = false
 var onboardingSnapshotsRequested = false
+var snapshotLanguage = UILanguage.english
 var snapshotsDir: String? = nil
 var realCheckWav: String? = nil
 var requestText: String? = nil
@@ -59,24 +64,24 @@ while index < arguments.count {
         darkAppearance = true
     case "--light":
         lightAppearance = true
-    case "--snapshots":
-        snapshotsRequested = true
-        index += 1
-        if index < arguments.count, !arguments[index].hasPrefix("--") {
+    case "--snapshots", "--readme-frames", "--onboarding-snapshots":
+        let flag = arguments[index]
+        if flag == "--snapshots" { snapshotsRequested = true }
+        if flag == "--readme-frames" { readmeFramesRequested = true }
+        if flag == "--onboarding-snapshots" { onboardingSnapshotsRequested = true }
+        if index + 1 < arguments.count, !arguments[index + 1].hasPrefix("--") {
+            index += 1
             snapshotsDir = arguments[index]
         }
-    case "--readme-frames":
-        readmeFramesRequested = true
+    case "--snapshot-language":
         index += 1
-        if index < arguments.count, !arguments[index].hasPrefix("--") {
-            snapshotsDir = arguments[index]
+        guard index < arguments.count, let language = UILanguage.parse(arguments[index]) else {
+            let list = UILanguage.available.map(\.rawValue).joined(separator: ", ")
+            let message = l10n.format("snapshot.languageUsage", table: .app, list)
+            FileHandle.standardError.write(Data("\(message)\n".utf8))
+            exit(2)
         }
-    case "--onboarding-snapshots":
-        onboardingSnapshotsRequested = true
-        index += 1
-        if index < arguments.count, !arguments[index].hasPrefix("--") {
-            snapshotsDir = arguments[index]
-        }
+        snapshotLanguage = language
     case "--onboarding-autopilot":
         onboardingAutopilot = true
     case "--ax-dump":
@@ -105,12 +110,14 @@ if let realCheckWav {
         print(transcript)
         exit(0)
     } catch {
-        FileHandle.standardError.write(Data("real-check failed: \(error)\n".utf8))
+        let message = l10n.format("cli.checkFailed", table: .app, String(describing: error))
+        FileHandle.standardError.write(Data("\(message)\n".utf8))
         exit(1)
     }
 }
 
 if snapshotsRequested || readmeFramesRequested || onboardingSnapshotsRequested {
+    let l10n = L10n(language: snapshotLanguage)
     do {
         let dir: URL
         if let snapshotsDir {
@@ -120,15 +127,16 @@ if snapshotsRequested || readmeFramesRequested || onboardingSnapshotsRequested {
         }
         _ = NSApplication.shared // AppKit for ImageRenderer's font/icon path.
         if onboardingSnapshotsRequested {
-            try await Snapshots.renderOnboarding(to: dir)
+            try await Snapshots.renderOnboarding(to: dir, l10n: l10n)
         } else if readmeFramesRequested {
             try Snapshots.renderReadmeFrames(to: dir)
         } else {
-            try Snapshots.renderAll(to: dir)
+            try Snapshots.renderAll(to: dir, l10n: l10n)
         }
         exit(0)
     } catch {
-        FileHandle.standardError.write(Data("snapshots failed: \(error)\n".utf8))
+        let message = l10n.format("snapshot.failed", table: .app, String(describing: error))
+        FileHandle.standardError.write(Data("\(message)\n".utf8))
         exit(1)
     }
 }
@@ -139,9 +147,8 @@ if snapshotsRequested || readmeFramesRequested || onboardingSnapshotsRequested {
 var autopilotServer: AutopilotModelServer?
 if onboardingAutopilot {
     guard OnboardingAutopilot.allowed else {
-        FileHandle.standardError.write(Data(
-            "--onboarding-autopilot is debug-only: use a debug assembly, or set SKYFALL_DEBUG=1\n".utf8
-        ))
+        let message = l10n.string("cli.debugOnly", table: .app)
+        FileHandle.standardError.write(Data("\(message)\n".utf8))
         exit(2)
     }
     // A fresh-user run: the walk starts at Welcome with nothing completed.
@@ -149,7 +156,8 @@ if onboardingAutopilot {
     do {
         autopilotServer = try OnboardingAutopilot.installFakeModel()
     } catch {
-        FileHandle.standardError.write(Data("autopilot setup failed: \(error)\n".utf8))
+        let message = l10n.format("cli.autopilotFailed", table: .app, String(describing: error))
+        FileHandle.standardError.write(Data("\(message)\n".utf8))
         exit(1)
     }
 }
@@ -174,7 +182,8 @@ if let axDumpPath {
         )
         print("ax-dump: \(tree.elements.count) elements from \(tree.app?.name ?? "?") -> \(axDumpPath)")
     } catch {
-        FileHandle.standardError.write(Data("ax-dump failed: \(error)\n".utf8))
+        let message = l10n.format("cli.axFailed", table: .app, String(describing: error))
+        FileHandle.standardError.write(Data("\(message)\n".utf8))
         exit(1)
     }
     exit(0)
@@ -188,7 +197,7 @@ let delegate = AppDelegate(
     demo: demoMode, focusTest: focusTest,
     logEvents: logEvents, requestText: requestText,
     allowCapture: allowCapture, darkAppearance: darkAppearance, lightAppearance: lightAppearance,
-    autopilot: onboardingAutopilot
+    autopilot: onboardingAutopilot, l10n: l10n
 )
 app.delegate = delegate
 app.run()

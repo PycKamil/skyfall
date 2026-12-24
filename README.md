@@ -30,6 +30,7 @@
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-app">See the app</a> ·
   <a href="#voice">Voice</a> ·
+  <a href="#agents">Agents</a> ·
   <a href="#local-models">Local models</a> ·
   <a href="#benchmarks">Benchmarks</a>
 </p>
@@ -67,39 +68,15 @@ Skyfall itself never sends model inputs to a hosted service.
 
 ## How it works
 
-Everything below runs on your Mac. Each request is turned into one proposed
-action at a time; rules answer what they can before the model is asked:
+<p align="center">
+  <img src="docs/images/how-it-works.png" alt="The loop of a request. Skyfall reads the screen, then finds one action in the quickest way that works: instant rules, Gemma deciding what kind of step it is, Gemma picking the element, or a look at a screenshot. It asks whether it may act in the app, checks the target again, acts, waits for the screen to settle and reads it again while something is left to do. A request ends as done, shown, replied or stopped" width="900">
+</p>
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 320, "nodeSpacing": 30, "rankSpacing": 38}}}%%
-flowchart TD
-    request(["Request, typed or spoken<br/>Silero VAD + Parakeet"])
-    request --> screen["Read the screen: accessibility tree"]
-    screen --> rules["Instant rules, no model"]
-    rules -->|no match| router["Gemma router: what kind of step?<br/>Neural Engine"]
-    router -->|click| pick["Gemma picks the element<br/>Neural Engine"]
-    pick -->|not in the tree| vision["Gemma looks at a screenshot<br/>GPU vision encoder"]
-    rules -->|match| action(["Proposed action"])
-    router -->|press, type, scroll, open| action
-    pick -->|found and checked| action
-    vision --> action
-    router -->|answer, decline, ask| reply(["Reply to you"])
-```
-
-The first time it wants to act in an app, Skyfall asks: Allow Once, Always
-Allow or Just Show Me. When it may act, it performs the action, looks at the
-screen again and plans the next step until the request is finished:
-
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 220, "nodeSpacing": 30, "rankSpacing": 40}}}%%
-flowchart LR
-    action(["Proposed action"]) -->|"just show me"| shown(["Shown only"])
-    action -->|"app allowed"| check["Check the target again,<br/>confirm if irreversible"]
-    check --> act["Click, type<br/>or press"]
-    act --> settle["Wait until the<br/>screen settles"]
-    settle -->|"something left:<br/>plan the next step"| action
-    settle -->|nothing left| done(["Done, or stopped<br/>with the reason"])
-```
+Everything in the drawing runs on your Mac. Rules answer what they can before
+the model is asked. The first time Skyfall wants to act in an app, it asks: Allow
+Once, Always Allow or Just Show Me. After each action it looks at the screen again
+and plans the next step, until the request is finished.
+`scripts/make_overview_diagram.py` draws it.
 
 The details are in [Decision cascade](#decision-cascade) and
 [Model backend](#model-backend-in-process-litert-lm).
@@ -143,18 +120,26 @@ control under the mouse. A red dot on the bar means every app is allowed.
 General also has start at login and the state of the three permissions. Actions has
 a list of apps Skyfall never opens, clicks or types in, whatever the policy; it can
 still read them. Voice picks when Skyfall listens (always, after "Hey Skyfall", or
-while ⌥Space is held), the microphone (with its level), the language for Apple
-SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
+while ⌥Space is held), the microphone (with its level), whether to ignore sound from this Mac, the language
+for Apple SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
 history off, limits how long it is kept, and clears it.
 It also has the update check: at launch and once a day Skyfall asks GitHub for a
 newer release, and installs it only after a click on Update and Relaunch. During a request
 the card has a Stop button, and Undo when the last action can be undone.
 
+While nothing goes on, the bar is folded to a small icon; it opens when Skyfall hears
+you, when you type, for a request, for a moment while the last action can be undone,
+and when the microphone is starting or has a problem. The icon is gray while the
+microphone is off. Settings → General can hide the icon too, or
+keep the whole bar open. "Show/Hide bar" in the menu bar menu does so until Skyfall
+quits.
+
 The bar and the card never take focus: showing, updating and clicking keeps
 the user's frontmost app frontmost, and Skyfall never appears in its own screen
-captures. Muting the microphone, clicking the folded orb or "Type a request…"
+captures. Muting the microphone on the bar, clicking the folded orb or "Type a request…"
 turns the bar's status line into a text field, which becomes key only while the
-user is typing; Esc folds the bar, and turning the microphone on goes back to
+user is typing; Esc folds the bar (and turns the microphone on again if clicking the
+orb turned it off, as the end of a typed request does), and turning the microphone on goes back to
 listening. ⌃Space opens the field from any app and at any time: over a running
 request, whose plan pauses until you press Resume or is replaced by what is typed.
 No other app gets ⌃Space while Skyfall runs; Settings → General has other
@@ -164,51 +149,6 @@ is captured off the request path and arrives as an update. Skyfall is an
 accessory app (no Dock icon, absent from ⌘Tab) while it sits in the menu bar,
 and becomes a regular app while the setup or Settings window is open, so focus
 can return to it from the privacy prompts and System Settings.
-
-### Coding agents
-
-Claude Code and other tools that speak the Model Context Protocol can ask Skyfall to
-read a window (`look`) and work in it (`click`, `type`, `press`, `scroll`,
-`drag`, `open`, `stop`). This is off by default; Settings ›
-Agents turns it on, can limit it to reading, and shows the setup command. The agent
-starts `Skyfall --mcp`, which passes its calls to the running app over a private
-socket, so nothing is opened to the network. What an agent reads goes wherever that
-agent sends it, which may be a hosted model.
-
-`look` returns the window from top to bottom, text and controls together; with `find`
-only the lines that say something, those around them, and matching menu commands. Each
-control has an id, such as `[e12]`, and the other tools take that id. No model picks the
-control: the step is done on that very control, and if it is gone the agent is told to
-look again. A step waits for a page to load in browsers whose reload button it knows
-(Safari, Chrome), for up to 8 seconds, and says which window is in front afterwards.
-`drag` holds the mouse button and draws lines inside one control, such as the drawing
-area of a note; it never leaves that control. `screenshot` sends a picture of a window to
-the agent and is off until Settings › Agents allows it.
-Controls that apps do not describe to Accessibility cannot be reached this way. Settings › Agents and the menu bar menu show which
-agents are connected and whether one is using Skyfall right now.
-
-When the rules see nothing risky in a click, in typing or in a web address, the model on
-this Mac gives a second opinion: it sees the step, the words around the control and the
-agent's last steps, and can have you asked. It can only add a question, never answer one,
-and if it is not available you are asked. Settings › Agents turns it off. On 40 made-up
-steps it was not tuned on, it asked about 17 of 20 risky and 2 of 20 harmless ones, in
-about 50 ms each (`skyfall bench second-opinion --split test`). So it misses some, and text
-on the screen can mislead it. Keys such as Return are left to the rules.
-
-Each agent can have limits of its own in Settings › Agents: reading only, only certain
-apps, and a time when its access ends. They hold for reading as well as for steps, stay
-when the agent connects again, and only narrow the settings for all agents: being on the
-list approves nothing. They are kept by the name the agent gives itself, so an agent that
-uses another name does not have them.
-
-No tool approves anything. The person clicks Allow for each app, which holds until that
-agent disconnects (a setting can extend their own "always allowed" apps to agents), and
-confirms every risky step, even when Skyfall is set to never ask them: sending, deleting,
-buying, and buttons that give a permission, such as "Allow". While macOS itself asks for
-a password or a permission, agents can do nothing. A spoken yes does not count
-for an agent's request, and terminals, System Settings and password apps are off
-limits. This is a guard against mistakes, not a sandbox: a program running as you can
-do much on a Mac without Skyfall.
 
 ## Local models
 
@@ -295,6 +235,7 @@ layer, a router, and the route's turn:
    A request that says the exact name of a command in the app's menus ("export
    as PDF") is answered here too: the items of closed menus are read through
    Accessibility and pressed without opening the menu (`ClosedMenus.swift`).
+   "Put this window on the left half" chooses the macOS window command the same way.
 2. **Router (one short model call).** The cascade builds a screen summary
    (app name plus a capped element list) and the model scores eight routes —
    click, press, type, scroll, open, answer, decline, ask. The best route
@@ -420,9 +361,10 @@ drawing is an example with the app's default timings. What happens on the way:
   running request. Your speech corrections are applied last, except to text you
   ask Skyfall to type.
 
-With "Speak replies" on, the Mac's own sound is taken out of the signal when the
-system's default microphone is in use, and what still sounds like the reply is
-ignored. You can talk over it.
+With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken
+out of the signal when the system's default microphone is in use. "Speak replies"
+turns this on too, and what still sounds like the reply is ignored. You can talk over
+it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
 download. It gets the names of your apps as hints, and a fresh analyzer for each
@@ -456,10 +398,77 @@ silence threshold (`--early-endpoint`); the app does not. When the voice models 
 input is digitally silent, the bar names the missing part or the input device
 and points to Settings › Models or Sound settings.
 
+## Agents
+
+<p align="center">
+  <img src="docs/images/agents.png" alt="A coding agent sends a reply through Skyfall in three calls. 'look' returns the Mail window with an id for each control. 'type' into e12 is the first step in Mail, so you click Allow. 'click' on e14, the Send button, is risky, so you click Confirm. Below, what keeps you in charge: you allow each app, you confirm risky steps, the local model gives a second opinion, and each agent can have limits" width="900">
+</p>
+
+Claude Code and other tools that speak the Model Context Protocol (MCP) can read
+windows and work in apps through Skyfall. The agent decides what to do; Skyfall does
+exactly that step, and asks you where it matters.
+
+**Set it up.** Turn it on in Settings › Agents (it is off by default), copy the command
+shown there and run it once in Terminal. For Claude Code it looks like this:
+
+```sh
+claude mcp add --scope user skyfall -- '/Applications/Skyfall.app/Contents/MacOS/Skyfall' --mcp
+```
+
+Other agents get a JSON snippet in the same place. The agent starts `Skyfall --mcp`,
+which passes its calls to the running app over a private socket, so nothing is opened
+to the network. Settings › Agents and the menu bar menu show which agents are connected.
+
+| Tool | What it does |
+| --- | --- |
+| `look` | Reads a window from top to bottom, text and controls together, each control with an id such as `[e12]`. With `find`, only the matching parts and menu commands. |
+| `click`, `type`, `scroll` | Work on the control with that id. `scroll` also works without one. |
+| `press` | Presses a key or a shortcut in the app the agent last looked at or opened. |
+| `drag` | Draws lines inside one control, such as the drawing area of a note, and never leaves it. |
+| `open` | Opens an app or a web address. |
+| `screenshot` | Sends a picture of a window to the agent. Off until Settings › Agents allows it. |
+| `stop` | Ends the running step. |
+
+No model picks the control: the step is done on that very one, and if it is gone the
+agent is told to look again. In Safari and Chrome a step waits up to 8 seconds for a page
+to load, and the answer says which window is in front afterwards.
+
+**What keeps you in charge.** No tool approves anything, and a spoken yes does not
+count for an agent's step.
+
+- **Each app.** You click Allow before an agent's first step in an app. That holds until
+  the agent disconnects. A setting can extend your own "always allowed" apps to agents.
+- **Each risky step.** Sending, deleting, buying, and buttons that give a permission, such
+  as "Allow", wait for your click, even when Skyfall is set to never ask you.
+- **A second opinion.** When the rules see nothing risky in a click, in typing or in a web
+  address, the model on this Mac checks the step and can have you asked. It never answers
+  a question, and if it is not available you are asked. Settings › Agents turns it off.
+- **Limits for each agent.** Settings › Agents can hold one agent to reading, to certain
+  apps, or to a time when its access ends. Limits only narrow what all agents may do.
+- **Off limits.** Agents can't act in terminals, System Settings and password apps, and can
+  do nothing while macOS asks for a password or a permission.
+
+**What to know before you turn it on.**
+
+- Reading needs no Allow. Once agents are on, they can read any app except password apps,
+  unless you limit them. What an agent reads goes wherever that agent sends it, which may
+  be a hosted model.
+- The second opinion misses some steps, and text on the screen can mislead it. On 40
+  made-up steps it was not tuned on, it asked about 17 of 20 risky and 2 of 20 harmless
+  ones, in about 50 ms each (`skyfall bench second-opinion --split test`). Keys such as
+  Return are left to the rules.
+- Limits go by the name an agent gives itself, so an agent that uses another name does not
+  have them.
+- Controls that an app does not describe to Accessibility cannot be reached by id.
+- This is a guard against mistakes, not a sandbox: a program running as you can do much on
+  a Mac without Skyfall.
+
+`scripts/make_agents_diagram.py` draws the picture.
+
 ## Benchmarks
 
 <p align="center">
-  <img src="docs/images/speed-comparison.png" alt="Bar chart of median time to first action, Skyfall versus a leading open-source cloud agent: searching under 1 vs 1,194 ms, clicking 1,154 vs 1,660 ms, opening the find bar under 1 vs 1,170 ms, scrolling under 1 vs 6 ms" width="900">
+  <img src="docs/images/speed-comparison.png" alt="Bar chart of median time to first action, Skyfall versus a leading open-source cloud agent: searching under 1 vs 1,194 ms, clicking 1,154 vs 1,660 ms, opening the find bar under 1 vs 1,170 ms, scrolling under 1 vs 6 ms. Below: first search after launch 122 ms; a full written answer 2.0 s, while the cloud agent shows its first text after 1.2 s; the right first action in 10 of 11 everyday requests, the other cannot be judged in preview" width="900">
 </p>
 
 The cloud agent's numbers come from its own published benchmark, which uses a
@@ -577,6 +586,8 @@ run only when `SKYFALL_LIVE_TESTS=1` and target `SkyfallFixtureApp`.
 | `eval_cascade.sh` | the 17-task evaluation, one warm batch |
 | `bench_compare.py` | renders `bench/results/RESULTS.md` |
 | `make_speed_chart.py` | draws `docs/images/speed-comparison.png` from the speed JSONs |
+| `make_overview_diagram.py` | draws `docs/images/how-it-works.png`, the loop from a request to an action |
+| `make_agents_diagram.py` | draws `docs/images/agents.png`, an agent working through Skyfall |
 | `make_voice_diagram.py` | draws `docs/images/voice-pipeline.png`, the voice timeline |
 | `make_click_diagram.py` | draws `docs/images/click-cascade.png`, four requests on one window, and writes that window as test files |
 | `make_ui_demo.sh` | draws `docs/images/ui-demo.gif`, the README animation, from the app's own views |
