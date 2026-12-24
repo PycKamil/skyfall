@@ -11,6 +11,9 @@
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **Fix:** "What reminders do I have?" could get "I do not have access to your personal
+  reminders" with the reminders on the screen. Questions about your own things are now
+  answered from what the screen shows.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it

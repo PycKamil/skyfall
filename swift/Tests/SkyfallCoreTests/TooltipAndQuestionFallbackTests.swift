@@ -60,4 +60,15 @@ import Testing
         #expect(isUsableWindowFrame(CGRect(x: 0, y: 0, width: 100, height: 60)))
         #expect(isUsableWindowFrame(CGRect(x: 10, y: 20, width: 1280, height: 800)))
     }
+
+    @Test("The answer prompt says the screen is the user's own and to answer from it")
+    func answerPromptOwnsTheScreen() throws {
+        let tree = SkyfallCore.repoRoot().appendingPathComponent("bench/natural/trees/reminders_tree.txt")
+        let prompt = treeAnswerPrompt(try parseTreeFile(tree), question: "What reminders do I have?")
+        // Without these two lines the model said it had no access to the reminders.
+        #expect(prompt.contains("The screen shows the user's own data.\n"))
+        #expect(prompt.contains("Answer from the screen in at most 40 words"))
+        #expect(prompt.contains("AXStaticText \"Call the plumber\""))
+        #expect(prompt.contains("Request: What reminders do I have?\n"))
+    }
 }

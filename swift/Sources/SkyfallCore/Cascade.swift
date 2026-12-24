@@ -1294,6 +1294,20 @@ private final class FirstTextClock: @unchecked Sendable {
     func note(_ ms: Double) { lock.withLock { stored = stored ?? ms } }
 }
 
+/// The answer route's prompt. It says whose data the screen shows and to answer
+/// from the screen: without that, "What reminders do I have?" got "I do not
+/// have access to your personal reminders" with the reminders in the list.
+func treeAnswerPrompt(_ elements: [Element], question: String) -> String {
+    var prompt = "<|turn>system\n"
+    prompt += "You answer one request about a screen from its element list.\n"
+    prompt += "The screen shows the user's own data.\n"
+    prompt += "Screen: \(routerSummary(elements, maxItems: 200, maxChars: 3000))\n"
+    prompt += "Request: \(question)\n"
+    prompt += "Answer from the screen in at most 40 words of plain text. Nothing else.\n"
+    prompt += "<turn|>\n"
+    return prompt
+}
+
 /// Answer one request from the tree text: one generate call over the
 /// elements' summary, no screenshot. Throws when the tree carries too little
 /// text; the caller then falls back to a vision answer or asks.
@@ -1306,13 +1320,7 @@ func treeTextAnswer(
             "answer route: the tree carries \(totalChars) chars of labels, below the \(TREE_ANSWER_MIN_CHARS) needed to answer from text"
         )
     }
-    let summary = routerSummary(elements, maxItems: 200, maxChars: 3000)
-    var prompt = "<|turn>system\n"
-    prompt += "You answer one request about a screen from its element list.\n"
-    prompt += "Screen: \(summary)\n"
-    prompt += "Request: \(question)\n"
-    prompt += "Answer in at most 40 words of plain text. Nothing else.\n"
-    prompt += "<turn|>\n"
+    let prompt = treeAnswerPrompt(elements, question: question)
     let started = DispatchTime.now()
     let first = FirstTextClock()
     let text = try model.generate(prompt, maxTokens: TREE_ANSWER_MAX_OUTPUT_TOKENS) { text in
