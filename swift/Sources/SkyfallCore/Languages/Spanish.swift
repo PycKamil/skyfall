@@ -17,7 +17,8 @@ extension Language {
                 "sí", "si", "claro", "vale", "dale", "okey", "adelante", "correcto", "exacto", "confirmo", "confirmado",
                 "afirmativo", "hazlo",
             ],
-            no: ["nop", "nel", "negativo", "cancela", "cancelar", "cancélalo", "cancelalo"]
+            no: ["nop", "nel", "negativo", "cancela", "cancelar", "cancélalo", "cancelalo"],
+            stop: spanishStops
         ),
         // The verb comes first, as in English: Grammar.swift. macOS knows the
         // names its apps have in Spain; these are the ones that differ in
@@ -156,4 +157,22 @@ extension Language {
             terminalApps: WordList(parts: ["terminal"])
         )
     )
+
+    /// "Para", "ya para", "detente, por favor", "no, espera". A "no" before one
+    /// of these is a comma away from it: the opposite is "no pares". Before
+    /// "cancelar" it is not: "no cancelar" asks to go on.
+    private static let spanishStops: Set<String> = {
+        let orders = [
+            "para", "detente", "detén", "deten", "cancela", "espera", "espérate", "esperate", "basta", "alto",
+            "déjalo", "dejalo", "olvídalo", "olvidalo",
+        ]
+        let said = ["", "no ", "ya "].flatMap { before in
+            orders.flatMap { order in ["", " ya", " por favor", " eso"].map { before + order + $0 } }
+        }
+        let others = [
+            "parar", "detener", "cancelar", "cancélalo", "cancelalo", "alto ahí", "alto ahi", "un momento",
+            "espera un momento", "no importa",
+        ]
+        return Set((said + others).map(AppIndex.joined))
+    }()
 }

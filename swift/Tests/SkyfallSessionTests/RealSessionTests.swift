@@ -631,6 +631,14 @@ final class FakeModel: Model, @unchecked Sendable {
         for text in ["si abres el correo", "sí, abre Mail"] { #expect(!RequestGate.isAnswer(text), "\(text)") }
         #expect(RequestGate.isNegative("sí, no, cancela"))
         #expect(!RequestGate.isNegative("sí, claro"))
+        for text in ["para", "¡Para ya!", "No, detente por favor.", "Alto ahí", "cancela eso", "espera", "no importa"] {
+            #expect(RequestGate.isStop(text), "\(text)")
+            #expect(parseRequest(text) == .single(.sessionControl(verb: "stop")), "\(text)")
+        }
+        // "Para" is also "for", and "no" asks for the opposite of a verb.
+        for text in ["para mañana", "para la música", "espera el correo de Ana", "no pares", "no cancelar"] {
+            #expect(!RequestGate.isStop(text), "\(text)")
+        }
         #expect(RequestGate.isFragment("Show me"))
         #expect(RequestGate.isFragment("open the"))
         // An app name is a phrase: "the weather" alone is a request.
