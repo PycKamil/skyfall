@@ -3918,13 +3918,20 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             if SkyfallCore.isDeniedTypedText(text) {
                 return LivePostResult(ok: false, message: "refused to type that command")
             }
+            // Asked first: inserting gives the field the focus.
+            let hadSelection = liveAX && into.map { AXActions.hasSelection($0, pid: pid_t(pid)) } ?? false
             let inserted = liveAX && into.map { AXActions.insert(text, into: $0, pid: pid_t(pid)) } ?? false
             let forAgent = active.agent != nil && liveAX
             /// The Return after it goes to the field that has the focus.
             let submits = forAgent && active.withLock { $0.planIndex + 1 < $0.plan.count }
             if inserted, !submits { return LivePostResult(ok: true, message: "typed") }
-            // Selected text in the field stays selected without a click.
-            if let into, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
+            // Selected text in the field stays selected without a click, and
+            // typing replaces it.
+            let replaces = !inserted && liveAX && into.map {
+                AXActions.selectPassword(in: $0, pid: pid_t(pid))
+                    || hadSelection && AXActions.isFocused($0, pid: pid_t(pid))
+            } ?? false
+            if let into, !replaces, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
                 let c = Self.center(into)
                 let point = CGPoint(x: c.x, y: c.y)
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }

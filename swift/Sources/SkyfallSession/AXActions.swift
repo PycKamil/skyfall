@@ -70,8 +70,16 @@ public enum AXActions {
         AXUIElementSetMessagingTimeout(hit, messagingTimeout)
         let role = string(hit, kAXRoleAttribute as String) ?? ""
         let subrole = string(hit, kAXSubroleAttribute as String)
-        _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         let secure = isSecureField(role: role, subrole: subrole)
+        let wasFocused = isTrue(hit, kAXFocusedAttribute as String)
+        _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        // Safari selects all of a page's field when it gets the focus. Nobody
+        // chose that text, so it must not be replaced: go to its end instead.
+        // Native fields, such as an address bar, are meant to be replaced.
+        if !secure, !wasFocused, string(hit, kAXSelectedTextAttribute as String)?.isEmpty == false,
+            isInWebPage(hit), let value = string(hit, kAXValueAttribute as String) {
+            _ = select(CFRange(location: value.utf16.count, length: 0), in: hit)
+        }
         let before = string(hit, kAXValueAttribute as String)
         let beforeSelected = secure ? nil : string(hit, kAXSelectedTextAttribute as String)
         let inserted = AXUIElementSetAttributeValue(
@@ -120,6 +128,64 @@ public enum AXActions {
         // Replacing a selection identical to `text` leaves AXValue unchanged
         // while collapsing the selection to empty.
         return beforeSelected == text && afterSelected?.isEmpty == true
+    }
+
+    /// True when `field` has the focus and some of its text is selected.
+    static func hasSelection(_ field: Element, pid: pid_t) -> Bool {
+        guard let ref = field.ref, isFocused(field, pid: pid) else { return false }
+        return string(ref.element, kAXSelectedTextAttribute as String)?.isEmpty == false
+    }
+
+    /// Select what a password field holds, so that typing replaces it: added
+    /// to the old password, the new one would be wrong. False when `field` is
+    /// no password field, is empty or does not have the focus.
+    static func selectPassword(in field: Element, pid: pid_t) -> Bool {
+        guard let hit = field.ref?.element,
+            isSecureField(
+                role: string(hit, kAXRoleAttribute as String) ?? "",
+                subrole: string(hit, kAXSubroleAttribute as String)
+            ),
+            let length = string(hit, kAXValueAttribute as String)?.utf16.count, length > 0,
+            isFocused(field, pid: pid)
+        else { return false }
+        return select(CFRange(location: 0, length: length), in: hit)
+    }
+
+    /// Select `range`. True when the field reads it back: some take a moment.
+    private static func select(_ range: CFRange, in field: AXUIElement) -> Bool {
+        var wanted = range
+        guard let value = AXValueCreate(.cfRange, &wanted),
+            AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, value) == .success
+        else { return false }
+        for attempt in 0..<4 {
+            if attempt > 0 { usleep(40_000) }
+            var read: CFTypeRef?
+            var now = CFRange()
+            if AXUIElementCopyAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, &read) == .success,
+                let read, CFGetTypeID(read) == AXValueGetTypeID(),
+                AXValueGetValue(read as! AXValue, .cfRange, &now),
+                now.location == range.location, now.length == range.length { return true }
+        }
+        return false
+    }
+
+    private static func isTrue(_ element: AXUIElement, _ attribute: String) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
+            && (value as? Bool) == true
+    }
+
+    private static func isInWebPage(_ element: AXUIElement) -> Bool {
+        var current = element
+        for _ in 0..<60 {
+            var parent: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parent) == .success,
+                let parent, CFGetTypeID(parent) == AXUIElementGetTypeID()
+            else { return false }
+            current = parent as! AXUIElement
+            if string(current, kAXRoleAttribute as String) == "AXWebArea" { return true }
+        }
+        return false
     }
 
     /// True when typing goes to `field`.

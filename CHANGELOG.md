@@ -56,6 +56,9 @@
 - **Fix:** typing into password fields and some web fields no longer drops the text
   while reporting it as typed, and typing into a filled web field no longer wipes what
   was already there unless the whole field is selected.
+- **Fix:** typing replaces the text you selected in a web field instead of adding to it,
+  a new password replaces the one the browser filled in, and text in a web page's field
+  you had not clicked is kept.
 
 ## 0.3.1 — 2026-12-24
 
