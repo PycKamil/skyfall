@@ -172,6 +172,8 @@ final class PanelController {
     private var newestCard: SkyfallCardView
     private var card: SkyfallCardView
     private(set) var cardShown = false
+    /// The card keeps its room while it is shown or still closing.
+    private var cardOccupiesSpace: Bool { cardShown || cardPanel.isVisible }
     private var cardCloseTask: Task<Void, Never>?
     /// The highest card since the panel last fitted: one that shrinks still
     /// needs its old room for a moment.
@@ -342,7 +344,7 @@ final class PanelController {
                 proposedBarOrigin: origin, visible: visible
             ), size: size)
         }
-        let barFrame = place(barSize, cardVisible: cardShown)
+        let barFrame = place(barSize, cardVisible: cardOccupiesSpace)
         // Near a screen edge the orb does not rest in the middle of the bar.
         let orbFrame = place(orbSize, cardVisible: false)
         let radius = BarMorph.orbSide / 2
@@ -421,7 +423,7 @@ final class PanelController {
         relayout()
     }
 
-    private func dragHUD(by delta: NSSize) {
+    func dragHUD(by delta: NSSize) {
         let visible = targetScreen.visibleFrame
         let proposed = NSPoint(
             x: barPanel.frame.origin.x + delta.width,
@@ -429,7 +431,7 @@ final class PanelController {
         )
         let origin = Self.clampedBarOrigin(
             barSize: barPanel.frame.size, cardSize: cardFrame.size,
-            cardVisible: cardShown, proposedBarOrigin: proposed, visible: visible
+            cardVisible: cardOccupiesSpace, proposedBarOrigin: proposed, visible: visible
         )
         barPanel.setFrameOrigin(origin)
         cardFrame.origin = NSPoint(
@@ -510,7 +512,7 @@ final class PanelController {
         let bar = NSRect(origin: proposedBarOrigin, size: barSize)
         let card = NSRect(
             x: bar.midX - cardSize.width / 2,
-            y: bar.maxY + 16,
+            y: bar.maxY + CardShape.gap,
             width: cardSize.width, height: cardSize.height
         )
         var cluster = cardVisible ? bar.union(card) : bar
@@ -576,6 +578,7 @@ final class PanelController {
             guard !Task.isCancelled, let self else { return }
             self.cardCloseTask = nil
             self.cardPanel.orderOut(nil)
+            self.relayout()
         }
     }
     func showPointer() { pointerPanel.orderFrontRegardless() }

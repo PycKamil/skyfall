@@ -93,6 +93,44 @@ import Testing
         try await wait { !panels.cardPanel.isVisible }
     }
 
+    @Test func aClosingCardStillTakesSpaceWhenDraggedToTheTop() async throws {
+        _ = NSApplication.shared
+        let panels = PanelController()
+        update(panels, snapshot())
+        panels.showBar()
+        panels.showCard()
+        defer { panels.hideCard(); panels.hideBar() }
+
+        panels.hideCard()
+        #expect(!panels.cardShown)
+        #expect(panels.cardPanel.isVisible)
+
+        panels.dragHUD(by: NSSize(width: 0, height: panels.targetScreen.visibleFrame.height))
+        #expect(panels.cardFrame.maxY <= panels.targetScreen.visibleFrame.maxY)
+        try await wait { !panels.cardPanel.isVisible }
+    }
+
+    @Test func aClosedCardReleasesItsSpaceAfterItLeavesTheScreen() async throws {
+        _ = NSApplication.shared
+        let panels = PanelController()
+        update(panels, snapshot())
+        panels.showBar()
+        defer { panels.hideCard(); panels.hideBar() }
+
+        panels.dragHUD(by: NSSize(width: 0, height: panels.targetScreen.visibleFrame.height))
+        let top = panels.barPanel.frame
+        panels.showCard()
+        let withCard = panels.barPanel.frame
+        #expect(withCard.minY < top.minY)
+
+        panels.hideCard()
+        #expect(panels.cardPanel.isVisible)
+        #expect(abs(panels.barPanel.frame.minY - withCard.minY) < 0.5)
+
+        try await wait { !panels.cardPanel.isVisible }
+        #expect(abs(panels.barPanel.frame.minY - top.minY) < 0.5)
+    }
+
     @Test func openingAgainWhileClosingKeepsThePanel() async throws {
         _ = NSApplication.shared
         let panels = PanelController()
