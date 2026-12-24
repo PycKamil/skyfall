@@ -81,8 +81,9 @@ public final class AppleSpeechEngine: @unchecked Sendable {
     }
 
     private let locale: Locale
-    /// Names the user is likely to say.
-    private let hints: [String]
+    /// Base app names plus live foreground screen vocabulary.
+    private let baseHints: [String]
+    private var hints: [String]
     private let lock = NSLock()
     private var run: Run?
     /// Counts starts and stops: a replacement that comes too late is dropped.
@@ -106,7 +107,25 @@ public final class AppleSpeechEngine: @unchecked Sendable {
 
     public init(language: String = "en-US", hints: [String] = []) {
         locale = Locale(identifier: language)
-        self.hints = Array(hints.prefix(Self.maxHints))
+        baseHints = Array(hints.prefix(Self.maxHints))
+        self.hints = baseHints
+    }
+
+    /// Merge visible foreground screen terms ahead of installed app names for
+    /// subsequent `SpeechAnalyzer` phrases.
+    public func updateScreenHints(_ screenTerms: [String]) {
+        withLock {
+            var seen = Set<String>()
+            var merged: [String] = []
+            for term in screenTerms + baseHints {
+                let key = term.lowercased()
+                guard !key.isEmpty, !seen.contains(key) else { continue }
+                seen.insert(key)
+                merged.append(term)
+                if merged.count >= Self.maxHints { break }
+            }
+            hints = merged
+        }
     }
 
     deinit { run?.end() }
@@ -190,9 +209,10 @@ public final class AppleSpeechEngine: @unchecked Sendable {
         )
         let modules: [any SpeechModule] = [detector, transcriber]
         let analyzer = SpeechAnalyzer(modules: modules)
-        if !hints.isEmpty {
+        let currentHints = withLock { hints }
+        if !currentHints.isEmpty {
             let context = AnalysisContext()
-            context.contextualStrings[.general] = hints
+            context.contextualStrings[.general] = currentHints
             try await analyzer.setContext(context)
         }
         let (sequence, input) = AsyncStream<AnalyzerInput>.makeStream()

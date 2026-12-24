@@ -1826,7 +1826,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let target = await TargetReader.read(excludePid: self.ownPid)
             let tree = try? self.treeFreshness.liveTree(frontPid: target.pid, excludePid: self.ownPid)
             self.withLock { self.prefetchingTree = false }
-            if let elements = tree?.tree.elements { self.prefill(elements, target: target) }
+            if let elements = tree?.tree.elements {
+                let vocab = ScreenVocabulary.extract(
+                    elements: elements,
+                    appName: target.appName,
+                    windowTitle: target.location
+                )
+                if let session = self.withLock({ self.voiceSession }) {
+                    Task { @MainActor in session.updateScreenHints(vocab) }
+                }
+                self.prefill(elements, target: target)
+            }
         }
     }
 
