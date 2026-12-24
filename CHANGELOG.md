@@ -14,6 +14,8 @@
 - **Fix:** "What reminders do I have?" could get "I do not have access to your personal
   reminders" with the reminders on the screen. Questions about your own things are now
   answered from what the screen shows.
+- **Fix:** "What notes do I have?" or "Read me my reminders" got "Which app did you mean?",
+  and "What emails do I have?" could click the inbox. They are answered from the screen now.
 - **Fix:** a long status or window title no longer stretches the bar across the screen.
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
