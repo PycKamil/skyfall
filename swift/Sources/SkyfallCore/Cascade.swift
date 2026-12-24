@@ -1144,7 +1144,7 @@ public let TYPING_VERB_PREFIXES = ["type ", "write ", "enter ", "fill in ", "fil
 /// A search request ("search for an iPhone", "look up flights"): typed into
 /// the page's own search box when there is one, then submitted.
 public func isSearchRequest(_ task: String) -> Bool {
-    let lowered = task.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let lowered = Language.inEnglish(task.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
     return lowered.hasPrefix("search for ") || lowered.hasPrefix("look up ")
 }
 
@@ -1203,7 +1203,7 @@ public func isFieldMention(_ phrase: String) -> Bool {
 /// text.
 public func typingPayload(_ task: String) -> String? {
     if let quoted = quotedString(task), !quoted.isEmpty { return quoted }
-    let trimmed = task.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = Language.inEnglish(task.trimmingCharacters(in: .whitespacesAndNewlines))
     let lowered = trimmed.lowercased()
     for prefix in TYPING_VERB_PREFIXES {
         guard lowered.hasPrefix(prefix) else { continue }
