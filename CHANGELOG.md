@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Fix:** a long status or window title no longer stretches the bar across the screen.
+  A long error keeps its whole instruction: it wraps onto a second line instead.
+
 ## 0.3.1 — 2026-12-24
 
 - **Simplified Chinese interface:** Settings › General › Interface Language switches
@@ -21,8 +26,6 @@
   Settings › General hides the icon too, or keeps the whole bar open as before.
 - **Fix:** "Show/Hide bar" in the menu bar menu did not keep the bar hidden while the
   microphone was on.
-- **Fix:** a long status or window title no longer stretches the bar across the screen.
-  A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Ignore sound from this Mac (off by default):** a video or a call playing on the Mac
   is no longer taken for you. Settings › Voice turns it on. It uses the echo
   cancellation that spoken replies already had, so it needs the microphone chosen in
