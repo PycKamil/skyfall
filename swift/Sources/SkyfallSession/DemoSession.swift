@@ -203,6 +203,7 @@ public final class DemoSession: SessionDriver, @unchecked Sendable {
 
     public func cancelCurrentRequest() {
         cancelledFlag.set()
+        session?.send(.replyStopRequested)
         session?.send(.state(.stopping))
     }
 
@@ -232,6 +233,7 @@ public final class DemoSession: SessionDriver, @unchecked Sendable {
     public func undoLastAction() -> Bool { false }
 
     public func setActingPolicy(_ policy: ActingPolicy) {
+        if policy == .showOnly { session?.send(.replyStopRequested) }
         session?.send(.actingPolicy(policy))
     }
 }
