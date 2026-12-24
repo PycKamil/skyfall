@@ -178,6 +178,6 @@ extension Language {
     }
 
     /// The polite words of every language but English, for Phrasing.swift.
-    static let politeOpenings = all.flatMap(\.commands.openings)
-    static let politeEndings = all.flatMap(\.commands.endings)
+    static let politeOpenings = all.flatMap { $0.commands.openings + ($0.controlCommands?.commands.openings ?? []) }
+    static let politeEndings = all.flatMap { $0.commands.endings + ($0.controlCommands?.commands.endings ?? []) }
 }

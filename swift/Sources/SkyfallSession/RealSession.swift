@@ -438,6 +438,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var eventTapOverride: EventTapInstalling?
     /// Tests: injected screen probe instead of the live AX tree.
     public var screenProbeOverride: LiveScreenProbe?
+    /// Replaced by a recorder when testing an action on a particular AX control.
+    var performRequiredControl: @Sendable (PlannedAction, pid_t) -> Bool = AXActions.performRequiredControl
     /// Tests/app: the front app as (pid, name) for per-step verification.
     public var liveFrontAppProvider: (@Sendable () -> (pid: Int32, name: String)?)?
     /// Tests: deterministic app launching for `open` actions.
@@ -2543,7 +2545,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // The router places a request in one step; "create a note that says
         // milk" is several, and it gives up on it. When it can act the planner
         // gets to look for a first step before the person is asked.
-        if canAct, !active.previewOnly, active.choice == nil, !decision.isPointed,
+        if canAct, !active.previewOnly, active.choice == nil, !decision.isPointed, !decision.questionIsFinal,
             let step = await firstPlannedStep(active, after: decision, target: target) {
             decision = step
         }
@@ -2567,7 +2569,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             case .open, .openURL:
                 decision.needsConfirmation = confirmAppLaunches
             case .click, .clickPoint, .press, .type, .scroll, .drag:
-                decision.needsConfirmation = confirmRoutineActions
+                // A rule bound to a control asks even for routine actions.
+                // Only the safety check above requires a physical click.
+                decision.needsConfirmation = confirmRoutineActions || decision.requiredControl != nil
             case .point, .highlight, .answer, .decline, .ask:
                 break
             }
@@ -3456,10 +3460,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
 
             // Check every step against the current screen before posting.
+            let required = active.withLock { index == 0 ? $0.decision?.requiredControl : nil }
+            let control = required ?? (approved ? RequiredControl.confirmed(action) : nil)
             var treeBefore: [Element]?
             do {
                 (action, treeBefore) = try await verifyLiveAction(
-                    action, active: active, expectedName: expectedName,
+                    action, control: control, active: active, expectedName: expectedName,
                     expectedPid: expectedPid, generation: generation
                 )
             } catch let error as LiveVerifyError {
@@ -3728,7 +3734,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// was checked on. A target (or its app) that is not there yet gets
     /// `targetWaitMs` to appear; a target that merely moved is followed.
     private func verifyLiveAction(
-        _ action: PlannedAction, active: ActiveRequest,
+        _ action: PlannedAction, control: RequiredControl?, active: ActiveRequest,
         expectedName: String, expectedPid: Int32, generation: Int
     ) async throws -> (action: PlannedAction, tree: [Element]?) {
         func checkInterrupted() throws {
@@ -3764,6 +3770,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 // The walk takes time: the app must still be in front.
                 if !liveFrontAppMatches(expectedName: expectedName, expectedPid: expectedPid) {
                     failure = "the front app changed"
+                } else if let control {
+                    guard let current = control.recheck(target, in: elements) else {
+                        throw LiveVerifyError.failed("the requested control changed")
+                    }
+                    return (action.retargeted(to: current), elements)
                 } else if target.menu != nil {
                     // Not in the tree: the menus say whether it is still there.
                     let same = menuCommands(pid: pid_t(expectedPid)).filter { $0.enabled && $0.isSameCommand(as: target) }
@@ -3885,6 +3896,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         let liveAX = screenProbeOverride == nil && pid > 0
         if let refusal = protectedInputRefusal(action, pid: pid) {
             return LivePostResult(ok: false, message: refusal)
+        }
+        if active.withLock({ $0.planIndex == 0 && $0.decision?.requiredControl != nil }) {
+            guard goesOn() else { return .interrupted }
+            if case .click(_, let x, let y) = action { clickFeedback?(CGPoint(x: x, y: y)) }
+            let ok = performRequiredControl(action, pid)
+            return LivePostResult(ok: ok, message: ok ? "done" : "could not act on the requested control")
         }
         switch action {
         case .click(let command, _, _) where command.menu != nil:
@@ -4380,8 +4397,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         _ active: ActiveRequest, after decision: Decision, target: TargetInfo
     ) async -> Decision? {
         switch decision.actions.first {
-        // Which address was meant is only the user's to say.
-        case .ask?, .decline?: if addressQuestion(active.info.text) != nil { return nil }
+        case .ask?, .decline?: break
         default: return nil
         }
         active.withLock {

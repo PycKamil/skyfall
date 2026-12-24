@@ -28,6 +28,8 @@ public struct Language: Sendable {
     var sounds: (@Sendable (_ name: String) -> String?)?
     /// How a Latin letter or a digit is read out, for "티쓰리": T3.
     var spelledOut: [Character: [String]] = [:]
+    /// Commands that require an unambiguous control on this screen.
+    var controlCommands: ControlWords?
     let safety: SafetyWords
     /// Commands with the verb first, in the English the rules read
     /// (Commands.swift); empty for English itself.
