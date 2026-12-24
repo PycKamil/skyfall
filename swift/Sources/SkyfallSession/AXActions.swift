@@ -58,8 +58,8 @@ public enum AXActions {
         }
     }
 
-    /// Focus `field` and insert `text` through AXSelectedText. Password fields
-    /// accept the insert and never read the value back.
+    /// Focus `field` and insert `text` through AXSelectedText, falling back to
+    /// AXValue only when the field is confirmed empty and non-secure.
     public static func insert(_ text: String, into field: Element, pid: pid_t) -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let found = field.ref?.element ?? element(
@@ -71,17 +71,51 @@ public enum AXActions {
         let subrole = string(hit, kAXSubroleAttribute as String)
         _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         let secure = isSecureField(role: role, subrole: subrole)
+        let before = string(hit, kAXValueAttribute as String)
+        let beforeSelected = secure ? nil : string(hit, kAXSelectedTextAttribute as String)
         let inserted = AXUIElementSetAttributeValue(
             hit, kAXSelectedTextAttribute as CFString, text as CFTypeRef
         ) == .success
-        // A web page's field (Safari) reports success for both setters and
-        // keeps its old value. Trust a setter only when the field reads back
-        // with the text (or cannot be read back at all, e.g. a password);
-        // otherwise the caller clicks the field and types keystrokes.
-        if inserted, secure || landed(text, in: hit) { return true }
-        if secure { return false }
+        // Web fields (Safari) and NSSecureTextField can report .success for
+        // AXSelectedText without changing the field. Trust the write only when
+        // the readback shows a change (or the field cannot be read at all);
+        // otherwise let the caller click and post keystrokes.
+        if inserted, landed(text, in: hit, secure: secure, before: before, beforeSelected: beforeSelected) {
+            return true
+        }
+        guard canOverwriteWithAXValue(secure: secure, before: before) else { return false }
         let set = AXUIElementSetAttributeValue(hit, kAXValueAttribute as CFString, text as CFTypeRef) == .success
-        return set && landed(text, in: hit)
+        return set && landed(text, in: hit, secure: false, before: before, beforeSelected: nil)
+    }
+
+    /// Setting AXValue replaces the entire field, so it is only safe as an
+    /// insertion fallback on a confirmed-empty non-secure field.
+    static func canOverwriteWithAXValue(secure: Bool, before: String?) -> Bool {
+        !secure && before == ""
+    }
+
+    /// Whether an AX insertion of `text` took effect given the field's readable
+    /// value (and selection for non-secure fields) before and after the write.
+    static func insertionLanded(
+        text: String,
+        secure: Bool,
+        before: String?,
+        beforeSelected: String? = nil,
+        after: String?,
+        afterSelected: String? = nil
+    ) -> Bool {
+        if text.isEmpty { return true }
+        guard let after else { return true }
+        if secure {
+            guard let before else { return true }
+            return after != before
+        }
+        guard after.contains(text) else { return false }
+        guard let before else { return true }
+        if after != before { return true }
+        // Replacing a selection identical to `text` leaves AXValue unchanged
+        // while collapsing the selection to empty.
+        return beforeSelected == text && afterSelected?.isEmpty == true
     }
 
     /// True when typing goes to `field`.
@@ -105,17 +139,29 @@ public enum AXActions {
         return SkyfallCore.workingWindowFrame(pid: pid)?.contains(center) ?? true
     }
 
-    /// True when the field's value contains `text`, or the value is not
+    /// True when the field reflects the insertion, or its value is not
     /// readable as a string (nothing to check against). Polls briefly: some
     /// apps apply the change on their next run-loop turn.
-    private static func landed(_ text: String, in field: AXUIElement) -> Bool {
+    private static func landed(
+        _ text: String, in field: AXUIElement, secure: Bool, before: String?, beforeSelected: String?
+    ) -> Bool {
+        if text.isEmpty { return true }
         for attempt in 0..<4 {
             if attempt > 0 { usleep(40_000) }
-            var value: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(field, kAXValueAttribute as CFString, &value) == .success,
-                let current = value as? String
-            else { return true }
-            if current.contains(text) { return true }
+            let current = string(field, kAXValueAttribute as String)
+            let afterSelected = (!secure && beforeSelected == text && current == before)
+                ? string(field, kAXSelectedTextAttribute as String)
+                : nil
+            if insertionLanded(
+                text: text,
+                secure: secure,
+                before: before,
+                beforeSelected: beforeSelected,
+                after: current,
+                afterSelected: afterSelected
+            ) {
+                return true
+            }
         }
         return false
     }
