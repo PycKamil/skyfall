@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Skyfall 通过本地语音组件聆听你的语音指令。音频仅在这台 Mac 上处理，不会上传。";
+"NSScreenCaptureUsageDescription" = "Skyfall 会截取目标窗口的缩略图并在需要时理解屏幕内容。所有画面仅留在这台 Mac 上。";
+"NSSpeechRecognitionUsageDescription" = "Skyfall 通过本地语音组件将你的语音指令转写为文字。语音不会离开这台 Mac。";

@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 import SkyfallCore
+import SkyfallL10n
 import SkyfallOnboarding
 import SkyfallSession
 
@@ -18,55 +19,67 @@ import SkyfallSession
 
 @MainActor
 enum Snapshots {
-    @MainActor
-    static func renderAll(to dir: URL) throws {
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let demo = DemoSession.mockSnapshot(elapsed: 28)
+    // Drive the same raw events as the session, including for translated snapshots.
+    private static func sessionText(_ key: String) -> String {
+        L10n.english.string(key, table: .session)
+    }
 
-        try render(barAndCard(demo), to: dir, name: "demo-light")
-        try render(barAndCard(demo), to: dir, name: "demo-dark", dark: true)
+    static func renderAll(to dir: URL, l10n: L10n = .english) throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func sample(_ key: String) -> String { l10n.string(key, table: .app) }
+        func mock(_ elapsed: TimeInterval) -> SessionSnapshot {
+            var snapshot = DemoSession.mockSnapshot(elapsed: elapsed)
+            snapshot.request?.text = sample("sample.request")
+            snapshot.target?.appName = sample("sample.finder")
+            snapshot.target?.location = sample("sample.desktop")
+            return snapshot
+        }
+        let demo = mock(28)
+
+        try render(barAndCard(demo), l10n: l10n, to: dir, name: "demo-light")
+        try render(barAndCard(demo), l10n: l10n, to: dir, name: "demo-dark", dark: true)
 
         // Idle: the collapsed orb.
-        try render(SkyfallOrbView(state: .micMuted).frame(width: 80, height: 80), to: dir, name: "idle-orb")
+        try render(SkyfallOrbView(state: .micMuted).frame(width: 80, height: 80), l10n: l10n, to: dir, name: "idle-orb")
 
         // The live mark: the voice meter at rising levels (large and at the
         // bar's size), then the muted and idle states.
-        try render(markSheet(), to: dir, name: "mark-levels")
+        try render(markSheet(), l10n: l10n, to: dir, name: "mark-levels")
 
         // Listening: the mic is live, the bar is expanded, no request yet.
         var listening = SessionSnapshot()
         listening.state = .listening
         listening.micEnabled = true
         listening.inputLevel = 0.42
-        listening.target = DemoSession.demoTarget()
-        try render(SkyfallBarView(snapshot: listening), to: dir, name: "listening")
+        listening.target = demo.target
+        try render(SkyfallBarView(snapshot: listening), l10n: l10n, to: dir, name: "listening")
 
         // Model decision: the local model picked an element.
         let modelAction = ProposedAction(
-            kind: .click, label: "Weather forecast",
+            kind: .click, label: sample("sample.weather"),
             point: CGPoint(x: 960, y: 540), p: 0.97,
             needsConfirmation: false, stage: .model
         )
-        var modelSnapshot = DemoSession.mockSnapshot(elapsed: 12)
+        var modelSnapshot = mock(12)
         modelSnapshot.progress = 0.6
         modelSnapshot.steps = [
-            Step(title: "Understand", status: .completed),
-            Step(title: "Find target", status: .current, detail: "model"),
+            Step(title: sessionText("step.understand"), status: .completed),
+            Step(title: sessionText("step.target"), status: .current, detail: Stage.model.rawValue),
         ]
         modelSnapshot.proposedAction = modelAction
-        try render(barAndCard(modelSnapshot), to: dir, name: "model-decision")
+        try render(barAndCard(modelSnapshot), l10n: l10n, to: dir, name: "model-decision")
 
         // The pointer preview for that decision: ring + label, on the
         // click-through panel's canvas.
         try render(
             PointerPreviewView(action: modelAction, canvasPoint: CGPoint(x: 320, y: 120))
                 .frame(width: 760, height: 240),
-            to: dir, name: "model-decision-pointer"
+            l10n: l10n, to: dir, name: "model-decision-pointer"
         )
 
         // The cursor: every style over the phases of an action and at the
         // corner of the screen, then its Settings tab.
-        try render(cursorSheet(), to: dir, name: "cursor-styles")
+        try render(cursorSheet(l10n: l10n), l10n: l10n, to: dir, name: "cursor-styles")
         for dark in [false, true] {
             for style in CursorStyle.allCases {
                 var look = CursorLook()
@@ -74,7 +87,7 @@ enum Snapshots {
                 try renderInWindow(
                     Form { CursorSections(look: .constant(look)) }.formStyle(.grouped),
                     size: NSSize(width: SettingsTab.width, height: SettingsTab.cursor.height), dark: dark,
-                    to: dir, name: "settings-cursor-\(style.rawValue)-\(dark ? "dark" : "light")"
+                    l10n: l10n, to: dir, name: "settings-cursor-\(style.rawValue)-\(dark ? "dark" : "light")"
                 )
             }
         }
@@ -83,7 +96,7 @@ enum Snapshots {
             try renderInWindow(
                 Form { PointingSections(pointing: .constant(PointingSettings(answers: dark))) }.formStyle(.grouped),
                 size: NSSize(width: SettingsTab.width, height: SettingsTab.pointing.height), dark: dark,
-                to: dir, name: "settings-pointing-\(dark ? "dark" : "light")"
+                l10n: l10n, to: dir, name: "settings-pointing-example-\(dark ? "dark" : "light")"
             )
         }
 
@@ -91,18 +104,18 @@ enum Snapshots {
             for mode in ListeningSections.modes {
                 try renderInWindow(
                     Form {
-                        Section { Toggle("Voice input", isOn: .constant(true)) }
+                        Section { Toggle(l10n.string("voiceInput", table: .common), isOn: .constant(true)) }
                         ListeningSections(
                             activation: .constant(mode), nameAlone: .constant(dark), staysAwakeSeconds: .constant(0)
                         )
                     }.formStyle(.grouped),
                     size: NSSize(width: SettingsTab.width, height: 520), dark: dark,
-                    to: dir, name: "settings-listening-\(mode.rawValue)-\(dark ? "dark" : "light")"
+                    l10n: l10n, to: dir, name: "settings-listening-\(mode.rawValue)-\(dark ? "dark" : "light")"
                 )
             }
         }
 
-        let agentsModel = AgentsModel()
+        let agentsModel = AgentsModel(l10n: l10n)
         for dark in [false, true] {
             if dark {
                 agentsModel.connected = [
@@ -110,12 +123,12 @@ enum Snapshots {
                     ConnectedAgent(client: "Claude Code", folder: "website"),
                 ]
                 agentsModel.activity = [
-                    AgentActivity(client: "Claude Code", what: "Click \u{201C}New Folder\u{201D}", state: .running),
-                    AgentActivity(client: "Claude Code", what: "Read Finder", state: .done),
+                    AgentActivity(client: "Claude Code", what: sample("sample.clickFolder"), state: .running),
+                    AgentActivity(client: "Claude Code", what: sample("sample.readFinder"), state: .done),
                 ]
             }
             let limits = AgentLimits(
-                readsOnly: true, apps: ["com.apple.Notes": "Notes", "com.apple.Safari": "Safari"],
+                readsOnly: true, apps: ["com.apple.Notes": sample("sample.notes"), "com.apple.Safari": "Safari"],
                 until: Date().addingTimeInterval(8 * 3600)
             )
             var agents = AgentSettings(isOn: dark)
@@ -123,7 +136,7 @@ enum Snapshots {
             try renderInWindow(
                 AgentLimitsSheet(name: "Claude Code", limits: .constant(limits)),
                 size: NSSize(width: 440, height: 440), dark: dark,
-                to: dir, name: "agent-limits-\(dark ? "dark" : "light")"
+                l10n: l10n, to: dir, name: "agent-limits-\(dark ? "dark" : "light")"
             )
             try renderInWindow(
                 Form {
@@ -133,7 +146,7 @@ enum Snapshots {
                     )
                 }.formStyle(.grouped),
                 size: NSSize(width: SettingsTab.width, height: dark ? 1080 : SettingsTab.agents.height), dark: dark,
-                to: dir, name: "settings-agents-\(dark ? "dark" : "light")"
+                l10n: l10n, to: dir, name: "settings-agents-example-\(dark ? "dark" : "light")"
             )
         }
 
@@ -141,17 +154,17 @@ enum Snapshots {
             Form { CursorSections(look: .constant(CursorLook(tint: .orange, size: CursorLook.sizes.upperBound))) }
                 .formStyle(.grouped),
             size: NSSize(width: SettingsTab.width, height: SettingsTab.cursor.height), dark: true,
-            to: dir, name: "settings-cursor-large"
+            l10n: l10n, to: dir, name: "settings-cursor-large"
         )
 
         // The tabs with this Mac's own apps, voices and permissions.
-        let settings = SettingsController()
-        settings.models = try? OnboardingController(state: OnboardingState())
-        for tab in [SettingsTab.general, .actions, .voice, .privacy] {
+        let settings = SettingsController(l10n: l10n)
+        settings.models = try? OnboardingController(state: OnboardingState(), l10n: l10n)
+        for tab in SettingsTab.allCases {
             for dark in [false, true] {
                 try renderInWindow(
                     settings.snapshotView(tab), size: NSSize(width: SettingsTab.width, height: tab.height),
-                    dark: dark, to: dir, name: "settings-\(tab.title.lowercased())-\(dark ? "dark" : "light")"
+                    dark: dark, l10n: l10n, to: dir, name: "settings-\(tab.snapshotID)-\(dark ? "dark" : "light")"
                 )
             }
         }
@@ -160,30 +173,30 @@ enum Snapshots {
             try renderInWindow(
                 Form { SpeechCorrectionsSection(words: words) }.formStyle(.grouped),
                 size: NSSize(width: SettingsTab.width, height: 260), dark: false,
-                to: dir, name: "settings-corrections-\(name)"
+                l10n: l10n, to: dir, name: "settings-corrections-\(name)"
             )
         }
 
         // The question about a new app, and the same action only shown.
         var permissionSnapshot = modelSnapshot
         permissionSnapshot.apply(.confirmDetails(ConfirmationDetails(
-            action: "Click", target: "\"Weather forecast\"", app: "Safari")))
+            action: sessionText("verb.click"), target: sample("sample.weatherQuoted"), app: "Safari")))
         permissionSnapshot.apply(.permissionRequest(
             AppPermissionRequest(bundleId: "com.apple.Safari", name: "Safari")))
         var agentSnapshot = permissionSnapshot
         agentSnapshot.apply(.requestedBy("Claude Code"))
         try renderInWindow(
-            barAndCard(agentSnapshot), size: NSSize(width: 860, height: 400), dark: true, to: dir,
+            barAndCard(agentSnapshot), size: NSSize(width: 860, height: 400), dark: true, l10n: l10n, to: dir,
             name: "permission-agent"
         )
         var doubtSnapshot = modelSnapshot
         doubtSnapshot.apply(.requestedBy("Claude Code"))
-        var doubtful = ConfirmationDetails(action: "Click", target: "\u{201C}Proceed\u{201D}", app: "Safari")
-        doubtful.doubt = "Skyfall is not sure this step is harmless. It may spend, send, delete or change something."
+        var doubtful = ConfirmationDetails(action: sessionText("verb.click"), target: sample("sample.proceed"), app: "Safari")
+        doubtful.doubt = sessionText("reason.doubt")
         doubtSnapshot.apply(.confirmDetails(doubtful))
         doubtSnapshot.apply(.confirmRequest)
         try renderInWindow(
-            barAndCard(doubtSnapshot), size: NSSize(width: 860, height: 400), dark: true, to: dir,
+            barAndCard(doubtSnapshot), size: NSSize(width: 860, height: 400), dark: true, l10n: l10n, to: dir,
             name: "confirm-doubt"
         )
         var shownSnapshot = modelSnapshot
@@ -191,89 +204,63 @@ enum Snapshots {
         shownSnapshot.apply(.responseDone(.completed))
         for dark in [false, true] {
             let suffix = dark ? "dark" : "light"
-            try renderInWindow(barAndCard(permissionSnapshot), size: NSSize(width: 860, height: 380), dark: dark, to: dir, name: "permission-\(suffix)")
-            try renderInWindow(barAndCard(shownSnapshot), size: NSSize(width: 860, height: 340), dark: dark, to: dir, name: "shown-only-\(suffix)")
+            try renderInWindow(barAndCard(permissionSnapshot), size: NSSize(width: 860, height: 380), dark: dark, l10n: l10n, to: dir, name: "permission-\(suffix)")
+            try renderInWindow(barAndCard(shownSnapshot), size: NSSize(width: 860, height: 340), dark: dark, l10n: l10n, to: dir, name: "shown-only-\(suffix)")
         }
 
         // Vision fallback: the model missed, grounding proposed the point.
         let visionAction = ProposedAction(
-            kind: .click, label: "weather forecast",
+            kind: .click, label: sample("sample.weatherLower"),
             point: CGPoint(x: 960, y: 540), p: nil,
-            needsConfirmation: false, stage: .vision, visionTarget: "weather forecast"
+            needsConfirmation: false, stage: .vision, visionTarget: sample("sample.weatherLower")
         )
-        var visionSnapshot = DemoSession.mockSnapshot(elapsed: 9)
+        var visionSnapshot = mock(9)
         visionSnapshot.progress = 0.8
         visionSnapshot.steps = [
-            Step(title: "Understand", status: .completed),
-            Step(title: "Find target", status: .current, detail: "vision"),
+            Step(title: sessionText("step.understand"), status: .completed),
+            Step(title: sessionText("step.target"), status: .current, detail: Stage.vision.rawValue),
         ]
         visionSnapshot.proposedAction = visionAction
-        try render(barAndCard(visionSnapshot), to: dir, name: "vision-fallback")
+        try render(barAndCard(visionSnapshot), l10n: l10n, to: dir, name: "vision-fallback")
 
         // The new action vocabulary: the pointer-borne kinds (keycap, type
         // bubble, scroll arrow, open icon) and the card-borne bodies (answer,
         // decline, ask).
-        func pointerSnapshot(
-            _ action: ProposedAction, steps: [Step], name: String
-        ) throws {
+        func pointerSnapshot(_ action: ProposedAction, name: String) throws {
             try render(
                 PointerPreviewView(action: action, canvasPoint: CGPoint(x: 320, y: 120))
                     .frame(width: 760, height: 240),
-                to: dir, name: name
+                l10n: l10n, to: dir, name: name
             )
         }
         func cardSnapshot(
             _ action: ProposedAction, steps: [Step], name: String
         ) throws {
-            var snapshot = DemoSession.mockSnapshot(elapsed: 10)
+            var snapshot = mock(10)
             snapshot.progress = 0.75
             snapshot.steps = steps
             snapshot.proposedAction = action
-            try render(barAndCard(snapshot), to: dir, name: name)
+            try render(barAndCard(snapshot), l10n: l10n, to: dir, name: name)
         }
 
         let pressAction = ProposedAction(
             kind: .key, label: "⌘R", p: nil, needsConfirmation: false,
             stage: .rule, keys: "⌘R"
         )
-        try pointerSnapshot(
-            pressAction,
-            steps: [
-                Step(title: "Understand", status: .completed),
-                Step(title: "Find target", status: .completed, detail: "rule"),
-                Step(title: "⌘R", status: .current),
-            ],
-            name: "press-pointer"
-        )
+        try pointerSnapshot(pressAction, name: "press-pointer")
 
         let typeAction = ProposedAction(
-            kind: .type, label: "Address", point: CGPoint(x: 320, y: 120), p: nil,
-            needsConfirmation: false, stage: .rule, text: "pizza"
+            kind: .type, label: sample("sample.address"), point: CGPoint(x: 320, y: 120), p: nil,
+            needsConfirmation: false, stage: .rule, text: sample("sample.pizza")
         )
-        try pointerSnapshot(
-            typeAction,
-            steps: [
-                Step(title: "Understand", status: .completed),
-                Step(title: "Find target", status: .completed, detail: "rule"),
-                Step(title: "Type \"pizza\"", status: .current),
-            ],
-            name: "type-pointer"
-        )
+        try pointerSnapshot(typeAction, name: "type-pointer")
 
         let scrollAction = ProposedAction(
             kind: .scroll, point: CGPoint(x: 320, y: 120), p: nil,
             needsConfirmation: false, stage: .rule,
             direction: .down, amount: 3
         )
-        try pointerSnapshot(
-            scrollAction,
-            steps: [
-                Step(title: "Understand", status: .completed),
-                Step(title: "Find target", status: .completed, detail: "rule"),
-                Step(title: "Scroll down", status: .current),
-            ],
-            name: "scroll-pointer"
-        )
+        try pointerSnapshot(scrollAction, name: "scroll-pointer")
 
         // A plain "scroll down" carries no target element, so it has no
         // screen point and renders as the Skyfall notification banner.
@@ -281,40 +268,24 @@ enum Snapshots {
             kind: .scroll, p: nil, needsConfirmation: false, stage: .rule,
             direction: .down, amount: 1
         )
-        try pointerSnapshot(
-            scrollNoTargetAction,
-            steps: [
-                Step(title: "Understand", status: .completed),
-                Step(title: "Find target", status: .completed, detail: "rule"),
-                Step(title: "Scroll down", status: .current),
-            ],
-            name: "scroll-banner"
-        )
+        try pointerSnapshot(scrollNoTargetAction, name: "scroll-banner")
 
         let openAction = ProposedAction(
-            kind: .open, label: "Calculator", p: nil,
-            needsConfirmation: false, stage: .rule, app: "Calculator",
+            kind: .open, label: sample("sample.calculator"), p: nil,
+            needsConfirmation: false, stage: .rule, app: sample("sample.calculator"),
             appBundleId: "com.apple.calculator"
         )
-        try pointerSnapshot(
-            openAction,
-            steps: [
-                Step(title: "Understand", status: .completed),
-                Step(title: "Find target", status: .completed, detail: "rule"),
-                Step(title: "Open Calculator", status: .current),
-            ],
-            name: "open-pointer"
-        )
+        try pointerSnapshot(openAction, name: "open-pointer")
 
         try cardSnapshot(
             ProposedAction(
                 kind: .answer, p: nil, needsConfirmation: false, stage: .model,
-                text: "The page shows a search for pizza."
+                text: sample("sample.answer")
             ),
             steps: [
-                Step(title: "Understand", status: .completed),
-                Step(title: "Find target", status: .completed, detail: "model"),
-                Step(title: "Answer", status: .current),
+                Step(title: sessionText("step.understand"), status: .completed),
+                Step(title: sessionText("step.target"), status: .completed, detail: Stage.model.rawValue),
+                Step(title: sessionText("step.answer"), status: .current),
             ],
             name: "answer-card"
         )
@@ -322,12 +293,12 @@ enum Snapshots {
         try cardSnapshot(
             ProposedAction(
                 kind: .decline, p: nil, needsConfirmation: false, stage: .rule,
-                text: "TextEdit has nothing to reload."
+                text: sample("sample.decline")
             ),
             steps: [
-                Step(title: "Understand", status: .completed),
-                Step(title: "Find target", status: .completed, detail: "rule"),
-                Step(title: "Decline", status: .current),
+                Step(title: sessionText("step.understand"), status: .completed),
+                Step(title: sessionText("step.target"), status: .completed, detail: Stage.rule.rawValue),
+                Step(title: sessionText("step.decline"), status: .current),
             ],
             name: "decline-card"
         )
@@ -335,12 +306,12 @@ enum Snapshots {
         try cardSnapshot(
             ProposedAction(
                 kind: .ask, p: nil, needsConfirmation: false, stage: .model,
-                question: "Did you mean Search the web? Reply yes or no."
+                question: L10n.english.format("question.yesNo", table: .session, sample("sample.searchWeb"))
             ),
             steps: [
-                Step(title: "Understand", status: .completed),
-                Step(title: "Find target", status: .completed, detail: "model"),
-                Step(title: "Ask", status: .current),
+                Step(title: sessionText("step.understand"), status: .completed),
+                Step(title: sessionText("step.target"), status: .completed, detail: Stage.model.rawValue),
+                Step(title: sessionText("step.ask"), status: .current),
             ],
             name: "ask-card"
         )
@@ -351,40 +322,39 @@ enum Snapshots {
         confirmAction.needsConfirmation = true
         confirmSnapshot.proposedAction = confirmAction
         confirmSnapshot.confirming = true
-        try render(barAndCard(confirmSnapshot), to: dir, name: "needs-confirmation")
+        try render(barAndCard(confirmSnapshot), l10n: l10n, to: dir, name: "needs-confirmation")
 
         // Error: inline in the status line, red, never a modal alert.
-        var errorSnapshot = DemoSession.mockSnapshot(elapsed: 6)
+        var errorSnapshot = mock(6)
         errorSnapshot.steps = [
-            Step(title: "Understand", status: .completed),
-            Step(title: "Find target", status: .current, detail: "vision"),
+            Step(title: sessionText("step.understand"), status: .completed),
+            Step(title: sessionText("step.target"), status: .current, detail: Stage.vision.rawValue),
         ]
         errorSnapshot.proposedAction = nil
-        errorSnapshot.statusText = "Screen capture failed"
-        errorSnapshot.statusIsError = true
-        try render(barAndCard(errorSnapshot), to: dir, name: "error")
+        errorSnapshot.apply(.error(sessionText("status.capture")))
+        try render(barAndCard(errorSnapshot), l10n: l10n, to: dir, name: "error")
 
         // Reduce Transparency: solid window background instead of material.
         try render(
             barAndCard(demo).environment(\.skyfallReduceTransparency, true),
-            to: dir, name: "reduce-transparency"
+            l10n: l10n, to: dir, name: "reduce-transparency"
         )
 
         // The 1440-wide composite: card above bar.
         try render(
             barAndCard(demo).frame(width: 1440, alignment: .center),
-            to: dir, name: "composite-1440"
+            l10n: l10n, to: dir, name: "composite-1440"
         )
     }
 
     @MainActor
-    private static func cursorSheet() -> some View {
+    private static func cursorSheet(l10n: L10n) -> some View {
         let click = ProposedAction(
-            kind: .click, label: "New Folder", point: .zero, p: nil, needsConfirmation: false, stage: .rule)
+            kind: .click, label: l10n.string("sample.newFolder", table: .app), point: .zero, p: nil, needsConfirmation: false, stage: .rule)
         let scroll = ProposedAction(
             kind: .scroll, point: .zero, p: nil, needsConfirmation: false, stage: .rule, direction: .down)
         let point = ProposedAction(
-            kind: .point, label: "Share", point: .zero, p: nil, needsConfirmation: false, stage: .rule)
+            kind: .point, label: l10n.string("sample.share", table: .app), point: .zero, p: nil, needsConfirmation: false, stage: .rule)
         let cells: [(ProposedAction, ActionPhase, CGPoint)] = [
             (click, .proposed, CGPoint(x: 60, y: 50)), (click, .performing, CGPoint(x: 60, y: 50)),
             (scroll, .performing, CGPoint(x: 60, y: 50)), (point, .proposed, CGPoint(x: 60, y: 50)),
@@ -440,27 +410,27 @@ enum Snapshots {
 
         var understanding = DemoSession.mockSnapshot(elapsed: 2)
         understanding.steps = [
-            Step(title: "Understand", status: .current),
-            Step(title: "Find files", status: .upcoming),
-            Step(title: "Create folder", status: .upcoming),
+            Step(title: sessionText("step.understand"), status: .current),
+            Step(title: sessionText("step.findFiles"), status: .upcoming),
+            Step(title: sessionText("step.createFolder"), status: .upcoming),
         ]
         understanding.progress = 0.18
-        understanding.statusText = "Understanding the request"
+        understanding.statusText = sessionText("status.understand")
         understanding.proposedAction = nil
 
         let finding = DemoSession.mockSnapshot(elapsed: 8)
 
         var confirm = DemoSession.mockSnapshot(elapsed: 12)
         confirm.steps = [
-            Step(title: "Understand", status: .completed),
-            Step(title: "Find files", status: .completed),
-            Step(title: "Create folder", status: .current),
+            Step(title: sessionText("step.understand"), status: .completed),
+            Step(title: sessionText("step.findFiles"), status: .completed),
+            Step(title: sessionText("step.createFolder"), status: .current),
         ]
         confirm.progress = 1
-        confirm.statusText = "Ready for your review"
+        confirm.statusText = sessionText("status.review")
         confirm.proposedAction = ProposedAction(
             kind: .click,
-            label: "New Folder",
+            label: L10n.english.string("sample.newFolder", table: .app),
             point: CGPoint(x: 960, y: 540),
             p: 0.98,
             needsConfirmation: true,
@@ -488,7 +458,7 @@ enum Snapshots {
     /// done). The download step also renders mid-download and at the
     /// window's minimum size, where its button must still be visible.
     @MainActor
-    static func renderOnboarding(to dir: URL) async throws {
+    static func renderOnboarding(to dir: URL, l10n: L10n = .english) async throws {
         let onboarding = dir.appendingPathComponent("onboarding")
         try FileManager.default.createDirectory(at: onboarding, withIntermediateDirectories: true)
         // The download step's scan hashes whatever the model root holds;
@@ -512,21 +482,21 @@ enum Snapshots {
                 case .tryIt: stepName = "try-it"
                 case .done: stepName = "done"
                 }
-                try await renderOnboardingStep(step, name: stepName, size: regular, dark: dark, to: onboarding)
+                try await renderOnboardingStep(step, name: stepName, size: regular, dark: dark, l10n: l10n, to: onboarding)
             }
             try await renderOnboardingStep(
-                .download, name: "download-minimum", size: minimum, dark: dark, parakeet: true, to: onboarding)
+                .download, name: "download-minimum", size: minimum, dark: dark, parakeet: true, l10n: l10n, to: onboarding)
             try await renderOnboardingStep(
-                .permissions, name: "permissions-needed", size: minimum, dark: dark, granted: false, to: onboarding)
+                .permissions, name: "permissions-needed", size: minimum, dark: dark, granted: false, l10n: l10n, to: onboarding)
             try await renderOnboardingStep(
-                .download, name: "download-running", size: regular, dark: dark, downloading: true, to: onboarding)
+                .download, name: "download-running", size: regular, dark: dark, downloading: true, l10n: l10n, to: onboarding)
         }
     }
 
     @MainActor
     private static func renderOnboardingStep(
         _ step: OnboardingStep, name: String, size: NSSize, dark: Bool,
-        downloading: Bool = false, parakeet: Bool = false, granted: Bool = true, to dir: URL
+        downloading: Bool = false, parakeet: Bool = false, granted: Bool = true, l10n: L10n, to dir: URL
     ) async throws {
         // A path, not a name: a named suite leaves a file in ~/Library/Preferences
         // even after its domain is removed.
@@ -537,7 +507,7 @@ enum Snapshots {
         for prior in OnboardingStep.allCases where prior.rawValue < step.rawValue {
             state.markComplete(prior)
         }
-        let controller = try OnboardingController(state: state)
+        let controller = try OnboardingController(state: state, l10n: l10n)
         if parakeet {
             state.setAcceptedTerms(true)
             // Not setVoiceEngine: that also writes the app's real setting.
@@ -557,7 +527,7 @@ enum Snapshots {
             state: state, controller: controller, startingStep: step,
             initialPermissions: PermissionSnapshot(
                 accessibility: granted, screenRecording: granted, microphone: false),
-            seedProgress: seed
+            seedProgress: seed, l10n: l10n
         )
         // An offscreen window, not ImageRenderer: that one leaves scroll
         // views blank, which hid the download step from these snapshots.
@@ -568,7 +538,7 @@ enum Snapshots {
         )
         window.isReleasedWhenClosed = false
         window.appearance = appearance
-        let host = NSHostingView(rootView: view.environment(\.controlActiveState, .key))
+        let host = NSHostingView(rootView: view.skyfallLocalization(l10n).environment(\.controlActiveState, .key))
         window.contentView = host
         window.setContentSize(size)
         host.layoutSubtreeIfNeeded()
@@ -590,13 +560,13 @@ enum Snapshots {
         else { throw SnapshotsError.renderFailed(file) }
         let url = dir.appendingPathComponent("\(file).png")
         try data.write(to: url)
-        print("wrote \(url.path) (\(composited.width)×\(composited.height))")
+        print(l10n.format("snapshot.wroteSize", table: .app, url.path, String(composited.width), String(composited.height)))
     }
 
     /// For views holding AppKit controls, which ImageRenderer leaves blank.
     @MainActor
     static func renderInWindow(
-        _ view: some View, size: NSSize, dark: Bool, to dir: URL, name: String
+        _ view: some View, size: NSSize, dark: Bool, l10n: L10n = .english, to dir: URL, name: String
     ) throws {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
@@ -605,7 +575,7 @@ enum Snapshots {
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let host = NSHostingView(rootView: snapshotContent(
-            view.frame(width: size.width, height: size.height), dark: dark))
+            view.skyfallLocalization(l10n).frame(width: size.width, height: size.height), dark: dark))
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         // Two pixels a point, also when the main display has fewer.
@@ -621,7 +591,7 @@ enum Snapshots {
               let data = NSBitmapImageRep(cgImage: composited).representation(using: .png, properties: [:])
         else { throw SnapshotsError.renderFailed(name) }
         try data.write(to: dir.appendingPathComponent("\(name).png"))
-        print("wrote \(name).png")
+        print(l10n.format("snapshot.wrote", table: .app, name))
     }
 
     /// Card above bar, the live stacking (the card anchors above the bar).
@@ -658,7 +628,7 @@ enum Snapshots {
 
     @MainActor
     private static func render(
-        _ view: some View, to dir: URL, name: String,
+        _ view: some View, l10n: L10n, to dir: URL, name: String,
         dark: Bool = false, scale: CGFloat = 2,
         backdrop: SnapshotBackdrop = .desktop
     ) throws {
@@ -668,7 +638,7 @@ enum Snapshots {
         let previousAppearance = NSApplication.shared.appearance
         NSApplication.shared.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         defer { NSApplication.shared.appearance = previousAppearance }
-        let renderer = ImageRenderer(content: snapshotContent(view, dark: dark))
+        let renderer = ImageRenderer(content: snapshotContent(view.skyfallLocalization(l10n), dark: dark))
         renderer.scale = scale
         renderer.isOpaque = false
         guard let cgImage = renderer.cgImage else {
@@ -685,7 +655,7 @@ enum Snapshots {
         }
         let url = dir.appendingPathComponent("\(name).png")
         try data.write(to: url)
-        print("wrote \(url.path) (\(composited.width)×\(composited.height))")
+        print(l10n.format("snapshot.wroteSize", table: .app, url.path, String(composited.width), String(composited.height)))
     }
 
     /// A soft desktop-like gradient (grey-blue sky above, hill green below)

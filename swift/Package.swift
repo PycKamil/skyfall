@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "skyfall",
+    defaultLocalization: "en",
     platforms: [.macOS(.v27)],
     products: [
         .executable(name: "skyfall", targets: ["skyfall"]),
@@ -56,31 +57,35 @@ let package = Package(
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
+        .target(
+            name: "SkyfallL10n",
+            resources: [.process("Resources")]
+        ),
         // Round 9: first-run onboarding (model download manager,
         // permissions, prepare step).
         .target(
             name: "SkyfallOnboarding",
-            dependencies: ["SkyfallCore", "SkyfallSession"],
+            dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallL10n", "SkyfallVoice"],
             resources: [.copy("Resources/app_icon_mark.png")]
         ),
         // Round 7: the session layer and the agent app.
         .target(name: "SkyfallSession", dependencies: ["SkyfallCore", "SkyfallVoice"]),
         .executableTarget(name: "SkyfallApp", dependencies: [
-            "SkyfallSession", "SkyfallOnboarding", "SkyfallVoice",
+            "SkyfallSession", "SkyfallOnboarding", "SkyfallVoice", "SkyfallL10n",
             .product(name: "AppUpdater", package: "AppUpdater"),
         ]),
         // Round 12: the test fixture app for live control (buttons, text
         // field, list, delete needing confirmation, undo stack). Never driven
         // by the unit tests unless a gated real-input run explicitly targets it.
         .executableTarget(name: "SkyfallFixtureApp"),
-        .testTarget(name: "SkyfallCoreTests", dependencies: ["SkyfallCore"]),
+        .testTarget(name: "SkyfallCoreTests", dependencies: ["SkyfallCore", "SkyfallLiteRT"]),
         .testTarget(name: "SkyfallVoiceTests", dependencies: ["SkyfallVoice", "SherpaLayoutProbe"]),
         .testTarget(name: "SkyfallTaskBenchTests", dependencies: ["SkyfallTaskBench"]),
         .testTarget(name: "SkyfallSessionTests", dependencies: ["SkyfallSession"]),
-        .testTarget(name: "SkyfallAppTests", dependencies: ["SkyfallApp"]),
+        .testTarget(name: "SkyfallAppTests", dependencies: ["SkyfallApp", "SkyfallL10n"]),
     .testTarget(
         name: "SkyfallOnboardingTests",
-        dependencies: ["SkyfallOnboarding"]
+        dependencies: ["SkyfallOnboarding", "SkyfallL10n"]
     ),
     ]
 )

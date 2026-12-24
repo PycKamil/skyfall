@@ -4,9 +4,73 @@
 
 - **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
   Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
-  common words in German, French, Spanish, Portuguese, Italian and Dutch.
-- **Second opinion on your own requests:** when Skyfall picks a button you did not
-  name, the model on this Mac can have you asked before it is clicked.
+  common words in German, French, Italian, Portuguese and Dutch.
+- **Faster answers:** written answers take about a third less time, and finding a button
+  on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
+  model file guesses the next words and the model checks them, so only the
+  wording may differ slightly. Settings › Models turns it off.
+- **Polish:** Settings › General › Interface Language has Polish. Deleting, sending,
+  paying and the like ask for Confirm in Polish apps too, "tak" or "nie" answers a
+  question, "przestań" stops a running request, and apps are known by their Polish names.
+  "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
+  YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **Fix:** "What reminders do I have?" could get "I do not have access to your personal
+  reminders" with the reminders on the screen. Questions about your own things are now
+  answered from what the screen shows.
+- **Fix:** "What notes do I have?" or "Read me my reminders" got "Which app did you mean?",
+  and "What emails do I have?" could click the inbox. They are answered from the screen now.
+- **Fix:** a long status or window title no longer stretches the bar across the screen.
+  A long error keeps its whole instruction: it wraps onto a second line instead.
+- **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
+  runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** Terminal is recognized in every language of macOS. Under names such as
+  "Терминал" or "ターミナル", coding agents could work in it, and typing or pressing Return
+  there for you did not always ask first. Typing in Ghostty, WezTerm, Hyper and Tabby now
+  asks too.
+- **Fix:** coding agents can no longer read Proton Pass and Strongbox, and other password
+  managers are recognized by more than their name.
+
+## 0.3.1 — 2026-12-24
+
+- **Simplified Chinese interface:** Settings › General › Interface Language switches
+  between English and Simplified Chinese, or follows the system. Spoken replies stay
+  in English.
+- **Risky actions in Chinese and Korean:** deleting, sending, paying and the like now
+  ask for Confirm there too, as they did in English, and coding agents are kept out of
+  Terminal under its Chinese name. "停止" or "그만" stops a running request. Speech in
+  these languages needs Apple SpeechAnalyzer with the language chosen in Settings ›
+  Voice.
+- **Korean requests:** "슬랙 열어줘" opens Slack, app names work in Korean and as
+  nicknames, and "네" or "아니요" answers a question.
+- **Move the window:** "put this window on the left half", "snap to the top right",
+  "maximize this window", "center the window" and "put the window back" choose the
+  command macOS has for it in the Window menu, without asking the model. English only,
+  and only in apps that have those commands.
+- **The bar keeps out of the way:** it folds to its small icon while nothing goes on,
+  also with the microphone on or all apps allowed, and opens when you speak or type.
+  Settings › General hides the icon too, or keeps the whole bar open as before.
+- **Fix:** "Show/Hide bar" in the menu bar menu did not keep the bar hidden while the
+  microphone was on.
+- **Ignore sound from this Mac (off by default):** a video or a call playing on the Mac
+  is no longer taken for you. Settings › Voice turns it on. It uses the echo
+  cancellation that spoken replies already had, so it needs the microphone chosen in
+  Sound settings, and does nothing about a TV or other people in the room. Settings
+  says so when it doesn't work with your microphone.
+- **Voice input stays off when you turn it off:** done while the microphone was still
+  starting, Skyfall went on listening. A microphone chosen in that moment is no longer
+  missed either.
+- **Adding in Calculator:** "add seven and four" works with number words too, and an
+  unfinished number on the display is cleared first.
+- **Fix:** "open example.com in Safari" opened the page in the default browser. It now
+  opens in the browser you name.
+- **Fix:** with several commands in one request, a later one could type the wrong text
+  or crash Skyfall, as in "scroll down and type Hello World".
+- **Fix:** opening an app that runs without a window brings its window back.
+- **Fix (agents):** an agent held to certain apps could learn what you clicked in other
+  apps, which other app covered a click, and whether another app was running.
+- **Fix:** a click of yours on a control of the same name in another app counted as the
+  step Skyfall was waiting to do.
+- **Slightly faster:** reading a window takes fewer round trips.
 
 ## 0.3.0 — 2026-12-23
 

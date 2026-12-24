@@ -112,7 +112,7 @@ irreversible actions always confirm, except with "never ask"), what to do when S
 (ask for each app, the default; only show; allow in all apps; never ask, which
 turns every confirmation off) with the list of
 apps always allowed, the voice-input toggle, a last/recent-median response
-readout, model management (download, pause, resume and remove for each model) and the fixed
+readout, a switch for faster answers (on by default), model management (download, pause, resume and remove for each model) and the fixed
 shortcut list. The Cursor tab picks how Skyfall's cursor looks (Tag, which says what
 it is doing, Ring or Glow), its color and size, and whether it glides between
 targets. Pointing decides whether "click this" and "what does this do?" mean the
@@ -120,18 +120,26 @@ control under the mouse. A red dot on the bar means every app is allowed.
 General also has start at login and the state of the three permissions. Actions has
 a list of apps Skyfall never opens, clicks or types in, whatever the policy; it can
 still read them. Voice picks when Skyfall listens (always, after "Hey Skyfall", or
-while ⌥Space is held), the microphone (with its level), the language for Apple
-SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
+while ⌥Space is held), the microphone (with its level), whether to ignore sound from this Mac, the language
+for Apple SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
 history off, limits how long it is kept, and clears it.
 It also has the update check: at launch and once a day Skyfall asks GitHub for a
 newer release, and installs it only after a click on Update and Relaunch. During a request
 the card has a Stop button, and Undo when the last action can be undone.
 
+While nothing goes on, the bar is folded to a small icon; it opens when Skyfall hears
+you, when you type, for a request, for a moment while the last action can be undone,
+and when the microphone is starting or has a problem. The icon is gray while the
+microphone is off. Settings → General can hide the icon too, or
+keep the whole bar open. "Show/Hide bar" in the menu bar menu does so until Skyfall
+quits.
+
 The bar and the card never take focus: showing, updating and clicking keeps
 the user's frontmost app frontmost, and Skyfall never appears in its own screen
-captures. Muting the microphone, clicking the folded orb or "Type a request…"
+captures. Muting the microphone on the bar, clicking the folded orb or "Type a request…"
 turns the bar's status line into a text field, which becomes key only while the
-user is typing; Esc folds the bar, and turning the microphone on goes back to
+user is typing; Esc folds the bar (and turns the microphone on again if clicking the
+orb turned it off, as the end of a typed request does), and turning the microphone on goes back to
 listening. ⌃Space opens the field from any app and at any time: over a running
 request, whose plan pauses until you press Resume or is replaced by what is typed.
 No other app gets ⌃Space while Skyfall runs; Settings → General has other
@@ -227,6 +235,7 @@ layer, a router, and the route's turn:
    A request that says the exact name of a command in the app's menus ("export
    as PDF") is answered here too: the items of closed menus are read through
    Accessibility and pressed without opening the menu (`ClosedMenus.swift`).
+   "Put this window on the left half" chooses the macOS window command the same way.
 2. **Router (one short model call).** The cascade builds a screen summary
    (app name plus a capped element list) and the model scores eight routes —
    click, press, type, scroll, open, answer, decline, ask. The best route
@@ -277,11 +286,6 @@ set `needs_confirmation`; the cascade reports it and never auto-acts,
 regardless of confidence. So do a button or Return that agrees to a dialog whose
 message has such a word, and Return in a text field of a web page. While macOS
 shows a password or permission prompt no step is performed (`SystemPrompts`).
-Names that are risky only on a control ("Merge pull request", "Shut Down", "Cancel
-subscription", and the common words of six other languages) are in
-`RiskyControls.swift`. When Skyfall picked a button, menu command or link that the
-request does not name, the local model gives a second opinion first and can have you
-asked; a spoken yes is enough for that question.
 
 **Live loop.** When Skyfall acts, every step is checked against the current screen
 right before it is posted: a target that moved is followed when its match is
@@ -357,9 +361,10 @@ drawing is an example with the app's default timings. What happens on the way:
   running request. Your speech corrections are applied last, except to text you
   ask Skyfall to type.
 
-With "Speak replies" on, the Mac's own sound is taken out of the signal when the
-system's default microphone is in use, and what still sounds like the reply is
-ignored. You can talk over it.
+With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken
+out of the signal when the system's default microphone is in use. "Speak replies"
+turns this on too, and what still sounds like the reply is ignored. You can talk over
+it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
 download. It gets the names of your apps as hints, and a fresh analyzer for each

@@ -53,6 +53,7 @@ import Testing
         #expect(isRiskyTarget("the green Deploy button"))
         #expect(isRiskyTarget("Merge pull request"))
         #expect(!isRiskyTarget("the picture of the truck"))
+        #expect(!isRiskyTarget("the red book"))
     }
 
     @Test("Return on such a button asks an agent's person")
@@ -63,12 +64,11 @@ import Testing
         ))
     }
 
-    @Test("Only the whole name of a control counts as naming it")
-    func spelledOut() {
-        #expect(requestSpellsOut(task: "Click Share, please.", element: control("Share")))
-        #expect(requestSpellsOut(task: "click reply all", element: control("Reply All")))
-        #expect(!requestSpellsOut(task: "click reply", element: control("Reply All")))
-        #expect(!requestSpellsOut(task: "show it to Anna", element: control("Share")))
-        #expect(!requestSpellsOut(task: "click it", element: control("")))
+    @Test("The words are written the way names are compared, and no language is listed twice")
+    func lists() {
+        for list in Language.all.map(\.safety.controls) + otherControls.values {
+            for entry in list.entries { #expect(NormalizedText(entry).value == entry, "\(entry)") }
+        }
+        #expect(Set(otherControls.keys).isDisjoint(with: Language.all.map(\.code)))
     }
 }

@@ -1,6 +1,7 @@
 import AppKit
 import AppUpdater
 import Combine
+import SkyfallL10n
 import SwiftUI
 
 // ---------------------------------------------------------------------------
@@ -34,7 +35,7 @@ final class UpdateModel: ObservableObject {
     static let checksKey = "skyfall.checksForUpdates"
 
     @Published private(set) var state: State = .idle
-    /// The version on offer, also after "Later".
+    /// The version on offer, also after l10n.string("update.later", table: .settings).
     @Published private(set) var available: String?
 
     /// Stop everything the app is doing; the old copy is about to go.
@@ -116,6 +117,7 @@ final class UpdateModel: ObservableObject {
 }
 
 struct UpdateView: View {
+    @Environment(\.l10n) private var l10n
     @ObservedObject var model: UpdateModel
     let close: () -> Void
 
@@ -146,22 +148,22 @@ struct UpdateView: View {
 
     private var title: String {
         switch model.state {
-        case .idle, .checking: return "Checking for updates…"
-        case .upToDate: return "Skyfall is up to date"
-        case .available(let version): return "Skyfall \(version) is available"
-        case .installing(let version): return "Updating to Skyfall \(version)…"
-        case .failed: return "The update didn't work"
+        case .idle, .checking: return l10n.string("update.checking", table: .settings)
+        case .upToDate: return l10n.string("update.current", table: .settings)
+        case .available(let version): return l10n.format("update.available", table: .settings, version)
+        case .installing(let version): return l10n.format("update.installing", table: .settings, version)
+        case .failed: return l10n.string("update.failed", table: .settings)
         }
     }
 
     private var detail: String {
-        let installed = UpdateModel.installedVersion.map { "You have \($0)." } ?? ""
+        let installed = UpdateModel.installedVersion.map { l10n.format("update.version", table: .settings, $0) } ?? ""
         switch model.state {
-        case .idle, .checking: return "Asking GitHub for the latest version."
+        case .idle, .checking: return l10n.string("update.checking.detail", table: .settings)
         case .upToDate: return installed
-        case .available: return "\(installed) Your settings and models stay as they are."
-        case .installing: return "Skyfall restarts by itself when it is done."
-        case .failed(let reason): return "\(reason) You can also download the new version yourself."
+        case .available: return l10n.format("update.keep", table: .settings, installed)
+        case .installing: return l10n.string("update.restart", table: .settings)
+        case .failed(let reason): return l10n.format("update.download", table: .settings, reason)
         }
     }
 
@@ -171,18 +173,18 @@ struct UpdateView: View {
             ProgressView().controlSize(.small)
         case .upToDate:
             Spacer()
-            Button("OK", action: close).keyboardShortcut(.defaultAction)
+            Button(l10n.string("update.ok", table: .settings), action: close).keyboardShortcut(.defaultAction)
         case .available:
-            Link("What's New", destination: Self.releases)
+            Link(l10n.string("update.whatsNew", table: .settings), destination: Self.releases)
             Spacer()
-            Button("Later", action: close)
-            Button("Update and Relaunch") { Task { await model.install() } }
+            Button(l10n.string("update.later", table: .settings), action: close)
+            Button(l10n.string("update.install", table: .settings)) { Task { await model.install() } }
                 .buttonStyle(.borderedProminent)
         case .failed:
-            Link("Open Download Page", destination: Self.releases)
+            Link(l10n.string("update.page", table: .settings), destination: Self.releases)
             Spacer()
-            Button("Close", action: close)
-            Button("Try Again") { Task { await model.check() } }
+            Button(l10n.string("update.close", table: .settings), action: close)
+            Button(l10n.string("retry", table: .settings)) { Task { await model.check() } }
         }
     }
 }
@@ -197,8 +199,11 @@ final class UpdateController {
     /// The version the window already came up for since launch.
     private var offered: String?
 
-    init(model: UpdateModel) {
+    var l10n: L10n
+
+    init(model: UpdateModel, l10n: L10n = .english) {
         self.model = model
+        self.l10n = l10n
     }
 
     /// Soon after launch, then once a day.
@@ -255,11 +260,12 @@ final class UpdateController {
     private func makePanel() -> NSPanel {
         let host = NSHostingController(
             rootView: UpdateView(model: model, close: { [weak self] in self?.panel?.close() })
+                .skyfallLocalization(l10n)
         )
         host.sizingOptions = .preferredContentSize
         let panel = NSPanel(contentViewController: host)
         panel.styleMask = [.titled, .closable, .nonactivatingPanel, .fullSizeContentView]
-        panel.title = "Skyfall Update"
+        panel.title = l10n.string("update.window", table: .settings)
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         for button in [NSWindow.ButtonType.miniaturizeButton, .zoomButton] {
