@@ -13,7 +13,7 @@ import SkyfallSession
 //   SkyfallApp --demo          scripted timeline (DemoSession)
 //   SkyfallApp --snapshots     render bench/gui/*.png and exit
 //   SkyfallApp --onboarding-snapshots render each step in both appearances
-//   SkyfallApp --snapshot-language <en|zh-Hans> for either snapshot set
+//   SkyfallApp --snapshot-language <en|pl|zh-Hans> for either snapshot set
 //   SkyfallApp --readme-frames render the README demo's mock PNG frames
 //   SkyfallApp --focus-test    --demo + panel/focus assertions, then exit
 //   SkyfallApp --dark          force Dark Mode (design review)

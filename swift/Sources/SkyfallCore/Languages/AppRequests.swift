@@ -17,6 +17,9 @@ struct AppRequestWords: Sendable {
     /// an app: "블루투스 켜줘" is not about Bluetooth File Exchange.
     var turnOn: [String] = []
     var turnOff: [String] = []
+    /// The same where the verb comes first: "włącz Spotify". The verbs that
+    /// only open and quit are in Commands.swift there.
+    var turnOnFirst: [String] = []
     /// After the verb: "please", "could you".
     var endings: [String] = []
     /// Words between the name and the verb that say nothing about it.
@@ -45,6 +48,10 @@ extension Language {
     private func appRequest(in task: String) -> AppRequest? {
         let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?~"))
         var rest = task.precomposedStringWithCanonicalMapping.trimmingCharacters(in: edges)
+        if let verb = apps.turnOnFirst.first(where: { rest.lowercased().hasPrefix($0 + " ") }) {
+            let name = withoutPoliteEnding(String(rest.dropFirst(verb.count)))
+            return name.isEmpty ? nil : AppRequest(verb: .turnOn, name: name.lowercased())
+        }
         /// Take one of the words off the end.
         func cut(_ words: [String]) -> Bool {
             guard let word = words.filter({ rest.hasSuffix($0) }).max(by: { $0.count < $1.count }) else { return false }
