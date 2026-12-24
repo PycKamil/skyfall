@@ -41,12 +41,15 @@ SKYFALL_REAL_MODEL=1 swift test   # + the three real-model tests
 ## Adding a language
 
 The words that depend on a language are data in `SkyfallCore/Languages/`, one file per
-language. Copy `Korean.swift` (endings attached to words) or `English.swift` (words
-stand apart), translate it and add it to `Language.all`. `LanguageTests` then checks that
+language. Copy `Korean.swift` (endings attached to words), `English.swift` (words
+stand apart) or `Spanish.swift` (words stand apart, verbs change their ending),
+translate it and add it to `Language.all`. `LanguageTests` then checks that
 nothing is missing; add the language's own risky and ordinary labels next to
 `KoreanSafetyTests`. `apps` holds how to ask for an app: verbs that come last,
-and nicknames; macOS itself says what its apps are called. The rest of the rules
-(`Grammar.swift`, `NextStep.swift`, …) still knows English only.
+and nicknames; macOS itself says what its apps are called. `commands` holds
+commands with the verb first, each under the English it stands for: "abre Notas"
+is read as "open Notas". The rest of the rules (`Grammar.swift`, `NextStep.swift`,
+…) still knows English only.
 
 ## Layout
 

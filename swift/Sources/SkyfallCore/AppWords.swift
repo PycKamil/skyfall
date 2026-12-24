@@ -230,6 +230,20 @@ func asksForWords(_ task: String) -> Bool {
     return QUESTION_WORDS.contains(first) || EXPLAIN_VERBS.contains(first)
 }
 
+/// `asksForWords`, plus the wordings that ask to be told about one's own things:
+/// "do I have any messages", "read me my notes", "list my reminders". "Do that
+/// one", "read more" and "list view" name something to click instead.
+func asksToBeTold(_ task: String) -> Bool {
+    if asksForWords(task) || listQuestion(task) != nil { return true }
+    let tokens = Array(appTokens(task).drop { LEAD_IN_WORDS.contains($0) })
+    guard tokens.count >= 3 else { return false }
+    switch tokens[0] {
+    case "do", "am": return ["i", "we"].contains(tokens[1])
+    case "read", "list": return ["me", "us", "my", "our"].contains(tokens[1])
+    default: return false
+    }
+}
+
 /// True when the request points back at something already decided. "That" in
 /// "the note that says milk" and "this" in "the total on this invoice" do not.
 public func isFollowUpReference(_ task: String) -> Bool {

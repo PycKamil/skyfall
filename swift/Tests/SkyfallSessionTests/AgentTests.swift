@@ -682,6 +682,52 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(!setup.harness.postedAnything())
     }
 
+    /// The fixture window, as if it were an editor known only by its identifier.
+    private static func editor() throws -> Setup {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false), policy: .neverAsk)
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { _ in "com.microsoft.VSCode" }
+        return setup
+    }
+
+    @Test("In a code editor a harmless step waits for a click, and is done after it")
+    func editorAsks() async throws {
+        let setup = try Self.editor()
+        try await setup.click(1, "Search")
+        try await setup.wait(for: Self.isConfirm)
+        setup.harness.driver.processDecodedFinal("Yes, do it.", decodeMs: 0, started: 0)
+        #expect(!setup.harness.driver.confirmPendingRequest())
+        #expect(!setup.harness.postedAnything())
+        setup.click()
+        #expect(setup.harness.driver.confirmPendingRequest())
+        let answer = try await setup.lines.answer(1)
+        #expect(!answer.isError, "\(answer.text)")
+        #expect(setup.harness.postedAnything())
+    }
+
+    @Test("In a code editor the person sees the text before it is typed")
+    func editorShowsText() async throws {
+        let setup = try Self.editor()
+        setup.harness.driver.focusedFieldProvider = { FocusedField(role: "AXTextField", label: "Name Field") }
+        let id = try await setup.id("Name Field")
+        setup.relay.receive(call(1, "type", "{\"id\":\"\(id)\",\"text\":\"make install\"}"))
+        try await setup.wait(for: Self.isConfirm)
+        #expect(setup.harness.collector.all.contains {
+            if case .confirmDetails(let details) = $0 { details?.target == "\"make install\" \u{2192} \"Name Field\"" } else { false }
+        })
+        #expect(!setup.harness.postedAnything())
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(1).isError)
+    }
+
+    @Test("The person's own request in a code editor is not made stricter")
+    func editorOwnRequest() async throws {
+        let setup = try Self.editor()
+        setup.harness.driver.submitRequest("click Search")
+        try await setup.harness.collector.waitUntil { $0.lastResponse() == .completed }
+        #expect(setup.harness.postedAnything())
+    }
+
     @Test("A yes for an app holds until the agent disconnects, for that agent only")
     func allowedWhileConnected() async throws {
         let setup = try Setup()

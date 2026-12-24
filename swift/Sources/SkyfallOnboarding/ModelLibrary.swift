@@ -3,7 +3,7 @@ import SkyfallCore
 
 // ---------------------------------------------------------------------------
 // ModelLibrary — what Settings › Models shows and does: one package per
-// section of models.lock (the language model; everything Parakeet needs),
+// section of models.lock (language, recognition, optional spoken replies),
 // its status read from the disk, and download, pause and remove. Downloads
 // go through the controller's own loop, so setup and Settings share one
 // state and never run two at once.
@@ -11,7 +11,7 @@ import SkyfallCore
 
 /// Files that are downloaded and removed together.
 public struct ModelPackage: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case language, voice }
+    public enum Kind: String, Sendable { case language, voice, tts }
 
     public var kind: Kind
     public var artifacts: [ModelArtifact]
@@ -38,6 +38,7 @@ extension OnboardingController {
         [
             ModelPackage(kind: .language, artifacts: lock.model),
             ModelPackage(kind: .voice, artifacts: lock.voice),
+            ModelPackage(kind: .tts, artifacts: lock.tts),
         ].filter { !$0.artifacts.isEmpty }
     }
 

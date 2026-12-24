@@ -4,17 +4,17 @@ import SkyfallL10n
 
 // ---------------------------------------------------------------------------
 // models.lock — the committed download manifest: every artifact Skyfall
-// fetches at first run, with its Hugging Face URL, SHA-256, byte count,
+// can fetch, with its URL, SHA-256, byte count,
 // destination and license. The bundle carries a copy (Contents/Resources);
 // development falls back to <repo>/config/models.lock.
 //
-// Format: section headers (`[model]`, `[voice]`) followed by `key: value`
+// Format: section headers (`[model]`, `[voice]`, optional `[tts]`) followed by `key: value`
 // lines. Unknown keys are ignored; every listed key must be present.
 // ---------------------------------------------------------------------------
 
 public struct ModelArtifact: Equatable, Identifiable, Sendable {
     public var id: String
-    /// "model" or "voice" — the section it came from.
+    /// "model", "voice" or "tts" — the section it came from.
     public var group: String
     /// Display name (the Hugging Face repo name).
     public var name: String
@@ -62,6 +62,7 @@ public struct ModelsLock: Equatable, Sendable {
 
     public var model: [ModelArtifact] { artifacts.filter { $0.group == "model" } }
     public var voice: [ModelArtifact] { artifacts.filter { $0.group == "voice" } }
+    public var tts: [ModelArtifact] { artifacts.filter { $0.group == "tts" } }
 
     // MARK: Parsing
 

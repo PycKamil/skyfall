@@ -112,7 +112,7 @@ irreversible actions always confirm, except with "never ask"), what to do when S
 (ask for each app, the default; only show; allow in all apps; never ask, which
 turns every confirmation off) with the list of
 apps always allowed, the voice-input toggle, a last/recent-median response
-readout, model management (download, pause, resume and remove for each model) and the fixed
+readout, a switch for faster answers (on by default), model management (download, pause, resume and remove for each model) and the fixed
 shortcut list. The Cursor tab picks how Skyfall's cursor looks (Tag, which says what
 it is doing, Ring or Glow), its color and size, and whether it glides between
 targets. Pointing decides whether "click this" and "what does this do?" mean the
@@ -445,6 +445,8 @@ count for an agent's step.
   a question, and if it is not available you are asked. Settings › Agents turns it off.
 - **Limits for each agent.** Settings › Agents can hold one agent to reading, to certain
   apps, or to a time when its access ends. Limits only narrow what all agents may do.
+- **Every step in a code editor.** Xcode, VS Code, Cursor and others can run commands, so
+  each click, key and text of an agent there waits for your click. You see the text first.
 - **Off limits.** Agents can't act in terminals, System Settings and password apps, and can
   do nothing while macOS asks for a password or a permission.
 

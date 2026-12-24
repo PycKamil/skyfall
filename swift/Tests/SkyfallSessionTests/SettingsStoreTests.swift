@@ -1,4 +1,5 @@
 import Foundation
+import SkyfallCore
 import Testing
 @testable import SkyfallSession
 
@@ -45,6 +46,14 @@ import Testing
 
         settings.inputDevice = nil
         #expect(read.inputDevice == nil)
+    }
+
+    @Test("Faster answers are on until turned off")
+    func fasterAnswers() {
+        let defaults = makeDefaults()
+        #expect(ModelSettings(defaults: defaults).fasterAnswers)
+        ModelSettings(defaults: defaults).fasterAnswers = false
+        #expect(!ModelSettings(defaults: defaults).fasterAnswers)
     }
 
     @Test("The Mac's own sound is taken out when asked for, and always for spoken replies")

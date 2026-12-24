@@ -29,8 +29,11 @@ public struct Language: Sendable {
     /// How a Latin letter or a digit is read out, for "티쓰리": T3.
     var spelledOut: [Character: [String]] = [:]
     let safety: SafetyWords
+    /// Commands with the verb first, in the English the rules read
+    /// (Commands.swift); empty for English itself.
+    var commands = CommandWords()
 
-    public static let all: [Language] = [.english, .korean, .chinese]
+    public static let all: [Language] = [.english, .korean, .chinese, .spanish, .polish, .french]
     /// The codes of all but English, which the names in an app itself are in.
     static let translated = all.map(\.code).filter { $0 != "en" }
 }
@@ -75,6 +78,10 @@ struct UseApp: Sendable {
 struct SafetyWords: Sendable {
     /// On a control or in a request: the action waits for a click on Confirm.
     var acts: [RiskyAct: WordList]
+    /// The same, but on a control alone: "merge" can be a word of any request.
+    /// On a link only `exact` and `words` count: "Deploy to Kubernetes" is an
+    /// article there.
+    var controls = WordList()
     /// The Trash itself.
     var trash: WordList
     /// On a button: it makes this change.

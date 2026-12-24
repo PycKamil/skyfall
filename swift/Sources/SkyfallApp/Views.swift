@@ -175,18 +175,20 @@ public struct SkyfallBarView: View {
                 if typing {
                     Color.clear.frame(width: BarMorph.statusWidth)
                 } else {
-                    VStack(alignment: .leading, spacing: 5) {
-                        statusLine(l10n: l10n)
-                        let isDone = snapshot.response != nil || snapshot.isActionDone
-                        if !isDone, snapshot.progress != nil {
-                            ProgressBarView(progress: snapshot.progress)
-                                .frame(width: 240, height: 3)
+                    CappedWidth(limit: 420) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            statusLine(l10n: l10n)
+                            let isDone = snapshot.response != nil || snapshot.isActionDone
+                            if !isDone, snapshot.progress != nil {
+                                ProgressBarView(progress: snapshot.progress)
+                                    .frame(width: 240, height: 3)
+                            }
                         }
                     }
                     .frame(minWidth: BarMorph.statusWidth, alignment: .leading)
                 }
             }
-            .frame(height: 32)
+            .frame(minHeight: 32)
             .contentShape(Rectangle())
             // The field is only as high as its text; around it, and on what
             // is said while the microphone is off, a click means typing too.
@@ -258,10 +260,14 @@ public struct SkyfallBarView: View {
             Text(statusWords)
                 .font(.callout)
                 .foregroundStyle(snapshot.statusIsError ? Color.red : .primary)
-                .lineLimit(1)
+                // Errors can contain recovery instructions. Keep them readable
+                // even when the microphone disables hit testing and tooltips.
+                .lineLimit(snapshot.statusIsError ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement()
         .accessibilityLabel(statusWords)
+        .help(statusWords)
     }
 
     private func statusWords(l10n: L10n) -> String {
@@ -277,6 +283,22 @@ public struct SkyfallBarView: View {
     static func timerString(_ elapsed: TimeInterval, l10n: L10n = .english) -> String {
         let seconds = Int(elapsed)
         return l10n.format("bar.timer", table: .session, Int32(seconds / 60), Int32(seconds % 60))
+    }
+}
+
+/// One view, as wide as it wants up to a limit and as high as it is at that
+/// width. A frame with a `maxWidth` in a `fixedSize` bar takes the height of
+/// the text on one line, and wrapped lines are cut off.
+private struct CappedWidth: Layout {
+    var limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = min(proposal.width ?? limit, limit)
+        return subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 
@@ -564,9 +586,13 @@ struct TargetChipView: View {
                         .frame(width: 22, height: 22)
                         .accessibilityHidden(true)
                 }
-                Text(target?.location ?? target?.appName ?? l10n.string("target.placeholder", table: .session))
+                let title = target?.location ?? target?.appName ?? l10n.string("target.placeholder", table: .session)
+                Text(title)
                     .font(.callout.weight(.medium))
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 200, alignment: .leading)
+                    .help(title)
             }
             Button(action: onReveal) {
                 Image(systemName: "arrow.up.forward")
