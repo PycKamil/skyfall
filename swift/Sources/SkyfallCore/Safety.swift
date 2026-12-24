@@ -25,7 +25,7 @@ private func isInDock(y: Double, on display: DisplayGeometry) -> Bool {
     y >= display.y + display.height - dockHeight
 }
 
-func isInMenuExtras(x: Double, on display: DisplayGeometry) -> Bool {
+private func isInMenuExtras(x: Double, on display: DisplayGeometry) -> Bool {
     x >= display.x + display.width - menuExtrasWidth
 }
 

@@ -1280,52 +1280,10 @@ public func shortcutCandidates(keymap: Keymap, frontApp: FrontAppInfo?) -> [Shor
 /// The tree-text answer route accepts tree text below this many characters of
 /// labels, and the route fails rather than falling back to a live capture.
 public let TREE_ANSWER_MIN_CHARS = 120
-/// Answer conversations cap here: about 40 words of plain text.
+/// Answer conversations cap here: about 40 words of plain text. The model was
+/// tuned with "at most 60 words"; asking for 40 gave shorter answers, and no
+/// new mistakes, on the screens compared for #29.
 public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 72
-
-/// True for left-side app menu-bar headings (`Apple`, `File`, `Edit`, …) that
-/// should trail window content in `answerSummary`. Open menus (`AXMenu`,
-/// `AXMenuItem`), right-side status items (Battery, Wi-Fi, Clock), and any
-/// menu-bar item named by the question stay in place.
-private func isDemotedMenuBarItem(
-    _ element: Element, questionWords: Set<String>, questionPhrase: String
-) -> Bool {
-    guard element.role == "AXMenuBarItem" else { return false }
-    if isInMenuExtras(x: element.x, on: REFERENCE_DISPLAY) { return false }
-    if !questionWords.isEmpty {
-        let labelWords = words(element.label)
-        if labelWords.contains(where: { $0.count >= 3 && questionWords.contains($0) }) {
-            return false
-        }
-        let label = labelWords.joined(separator: " ")
-        if !label.isEmpty, questionPhrase.contains(" \(label) ") {
-            return false
-        }
-    }
-    return true
-}
-
-/// Screen summary for `treeTextAnswer`: places window content ahead of
-/// app menu-bar headings while preserving open menus, menu-bar status items,
-/// and repeated labels (such as table status cells) in order.
-func answerSummary(
-    _ elements: [Element], question: String = "", maxItems: Int = 200, maxChars: Int = 3000
-) -> String {
-    let parsedQuestion = question.isEmpty ? [] : words(question)
-    let questionWords = Set(parsedQuestion)
-    let questionPhrase = parsedQuestion.isEmpty ? "" : " \(parsedQuestion.joined(separator: " ")) "
-    var content: [Element] = []
-    var menus: [Element] = []
-    content.reserveCapacity(elements.count)
-    for element in elements {
-        if isDemotedMenuBarItem(element, questionWords: questionWords, questionPhrase: questionPhrase) {
-            menus.append(element)
-        } else {
-            content.append(element)
-        }
-    }
-    return routerSummary(content + menus, maxItems: maxItems, maxChars: maxChars)
-}
 
 /// When the first text of a reply arrived; it does so on the model's thread.
 private final class FirstTextClock: @unchecked Sendable {
@@ -1348,7 +1306,7 @@ func treeTextAnswer(
             "answer route: the tree carries \(totalChars) chars of labels, below the \(TREE_ANSWER_MIN_CHARS) needed to answer from text"
         )
     }
-    let summary = answerSummary(elements, question: question)
+    let summary = routerSummary(elements, maxItems: 200, maxChars: 3000)
     var prompt = "<|turn>system\n"
     prompt += "You answer one request about a screen from its element list.\n"
     prompt += "Screen: \(summary)\n"
