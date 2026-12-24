@@ -253,14 +253,14 @@ import Testing
 
     @Test("What people say", arguments: [
         ("réglages", "System Settings"), ("reglages", "System Settings"), ("préférences système", "System Settings"),
-        ("paramètres", "System Settings"), ("navigateur", "Safari"), ("courrier", "Mail"), ("agenda", "Calendar"),
+        ("paramètres", "System Settings"), ("navigateur", "Safari"), ("courrier", "Mail"),
         ("calculette", "Calculator"), ("meteo", "Weather"),
     ])
     func names(said: String, app: String) {
         #expect(index.resolveSaid(said).singleApp?.name == app)
     }
 
-    @Test("Everyday words name no app", arguments: ["régler", "naviguer", "la météo de demain", "courriers"])
+    @Test("Everyday words name no app", arguments: ["régler", "naviguer", "la météo de demain", "courriers", "agenda"])
     func ordinary(said: String) {
         #expect(index.resolveSaid(said) == .none)
     }

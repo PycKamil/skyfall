@@ -463,6 +463,9 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Commander", "Passer la commande", "Finaliser l’achat", "Procéder au paiement", "Virement", "Effectuer un virement", "Réserver",
         "Confirmer", "Valider", "Valider le panier", "Résilier", "Se désabonner", "Annuler l’abonnement",
         "Quitter", "Quitter Safari", "Forcer à quitter…", "Fermer la session", "Fermer la session Ana…", "Se déconnecter", "Déconnexion",
+        "Commander (12,99 €)", "Commander avec PayPal", "Je commande", "Précommander", "Annuler la commande", "Régler maintenant",
+        "Désabonner", "Se désinscrire", "Annuler votre abonnement", "Déconnecter le compte", "Ignorer les changements", "Remise à zéro",
+        "Suppr. l’évènement",
     ])
     func risky(label: String) {
         #expect(click(label, for: Self.plain))
@@ -477,6 +480,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Note supprimée récemment", "Commandes", "Mes commandes", "Commande", "Achats", "Paiements", "Virements", "Panier",
         "Ajouter au panier", "Publications", "Poste", "Régler la luminosité", "Adresse valide", "Quitter le mode plein écran",
         "Déconnecter le casque", "Exporter en PDF…", "Mise en forme", "Téléchargements", "Nouveau message", "En savoir plus",
+        "Fiche de paie", "Rejeter l’appel", "Quitter le mode Image dans l’image",
     ])
     func ordinary(label: String) {
         #expect(!click(label, for: Self.plain))
@@ -484,7 +488,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     }
 
     @Test("Words of other languages that look like French ones stay ordinary", arguments: [
-        "Retire", "Poster", "Command", "Envoy", "Acquitted", "Valid", "Payee",
+        "Retire", "Poster", "Command", "Envoy", "Acquitted", "Valid", "Payee", "Fecha de validez",
     ])
     func otherLanguages(label: String) {
         #expect(!click(label, for: "click here"))
@@ -498,6 +502,10 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "passe la commande", "réserve une table", "fais un virement", "valide", "valide la commande", "valide-le", "confirme",
         "réinitialise les réglages", "reinitialise les reglages", "désinstalle cette app", "desinstalle Slack", "quitte Safari",
         "ferme la session", "déconnecte-moi", "annule mon abonnement",
+        "commande-le", "commande le livre", "commande deux pizzas", "commande mon repas", "réserve la table", "réserve-moi un hôtel",
+        "tu achètes ça", "règle ma facture", "poste-le", "poste la photo", "retire-moi de la liste", "tu élimines ça",
+        "déplace ce fichier vers la corbeille", "mets ce fichier dans la corbeille", "mets-le à la poubelle", "remets-le à zéro",
+        "tu désinstalles Slack", "déconnecte-toi", "annule ma commande", "validez la commande", "jette ce fichier",
     ])
     func requests(task: String) {
         #expect(needsConfirmation(task: task, label: ""))
@@ -509,6 +517,8 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
             "ouvre le dossier Téléchargements", "descends un peu", "exporte en PDF", "ouvre les messages envoyés",
             "montre les photos supprimées récemment", "ouvre la corbeille", "ouvre un nouvel onglet", "réponds à ce mail",
             "montre mes commandes", "où en est ma commande ?", "quitte le mode plein écran", "ferme la fenêtre", "règle le volume",
+            "ouvre ma fiche de paie", "jette un œil à ce mail", "montre ce qu’il y a dans la corbeille", "quitte le mode présentation",
+            "projette l’écran", "¿cuál es la fecha de validez?",
         ] {
             #expect(!needsConfirmation(task: task, label: ""), "\(task)")
         }
@@ -529,6 +539,10 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Impossible d’annuler cette opération.", "Vous ne pouvez pas annuler cette action.",
         "Toutes les modifications non enregistrées seront perdues.", "Souhaitez-vous vous déconnecter d’iMessage ?",
         "La suppression d’un dossier est définitive.", "L’effacement de messages les supprime de manière permanente.",
+        "Voulez-vous vraiment retirer ce livre de votre Mac ?", "Voulez-vous vraiment annuler vos modifications ?",
+        "Procéder à la réinitialisation des polices ?", "Les données seront réinitialisées.", "Votre abonnement sera résilié.",
+        "Votre message sera envoyé à 200 personnes.", "L’app sera désinstallée.", "Votre annonce sera publiée.",
+        "Vous serez déconnecté.", "Ces données ne pourront pas être récupérées.",
     ])
     func dialogs(risky: String) {
         for label in ["OK", "Continuer", "Annuler l’abonnement"] {
@@ -538,15 +552,23 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
             #expect(!agreesToRiskyDialog(button(label, dialog: risky)), "\(label)")
         }
         // The refusals that lose something.
-        for label in ["Ne pas enregistrer", "Annuler les modifications"] {
+        for label in [
+            "Ne pas enregistrer", "Annuler les modifications", "Ne pas enregistrer les changements",
+            "Ne pas sauvegarder les modifications", "Ne pas conserver les modifications",
+        ] {
             #expect(agreesToRiskyDialog(button(label, dialog: risky)), "\(label)")
         }
     }
 
     @Test func ordinaryDialogs() {
-        for text in ["Voulez-vous exporter le fichier en PDF ?", "Ouverture du document en cours."] {
+        for text in ["Voulez-vous exporter le fichier en PDF ?", "Ouverture du document en cours.", "Le message a été envoyé."] {
             #expect(!agreesToRiskyDialog(button("OK", dialog: text)), "\(text)")
         }
+    }
+
+    @Test("A French refusal does not hide an English button")
+    func otherRefusals() {
+        #expect(agreesToRiskyDialog(button("Non-refundable, continue", dialog: "Your payment will be taken now.")))
     }
 
     @Test func lastingChanges() {
