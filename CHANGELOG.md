@@ -26,6 +26,8 @@
   French apps too, "oui" or "non" answers a question, "arrête" or "attends" stops a
   running request, and apps are known by their French names. A control on the screen goes
   before a translated name: "open plans" clicks a "Plans" link, and opens Maps without one.
+- **Fix:** "click Threads" in Slack only highlighted the row and said it was done. Rows in
+  web pages and in apps built on them now get a real mouse click.
 - **Fix:** "What reminders do I have?" could get "I do not have access to your personal
   reminders" with the reminders on the screen. Questions about your own things are now
   answered from what the screen shows.
