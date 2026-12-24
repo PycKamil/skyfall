@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
-  Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
-  common words in German, French, Italian, Portuguese and Dutch.
 - **Faster answers:** written answers take about a third less time, and finding a button
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
   model file guesses the next words and the model checks them, so only the
@@ -14,6 +11,9 @@
   question, "przestań" stops a running request, and apps are known by their Polish names.
   "Otwórz Safari", "przewiń w dół", "nowa karta", "wstecz", "kopiuj" or "wyszukaj koty na
   YouTube" work at once, as they do in English. Spoken replies stay in English.
+- **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
+  Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
+  common words in German, French, Italian, Portuguese and Dutch.
 - **Fix:** "What reminders do I have?" could get "I do not have access to your personal
   reminders" with the reminders on the screen. Questions about your own things are now
   answered from what the screen shows.
@@ -29,6 +29,10 @@
   asks too.
 - **Fix:** coding agents can no longer read Proton Pass and Strongbox, and other password
   managers are recognized by more than their name.
+- **Fix:** Return in Mail and Messages asks first in every language of macOS. Under names
+  such as "Почта", "Nachrichten" or "Messaggi" it could send without asking.
+- **Fix (agents):** a click or scroll of an agent could land in another app's menu or menu
+  bar popover that lay over the control. It is refused now, as with ordinary windows.
 
 ## 0.3.1 — 2026-12-24
 
