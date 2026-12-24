@@ -2667,7 +2667,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 }
                 scheduleConfirmationTimeout(active)
                 send(.confirmDetails(liveConfirmationDetails(
-                    first, appName: target.appName
+                    first, appName: target.appName, showsText: showsTypedText(active, app: target.appName, pid: target.pid)
                 )))
                 send(.confirmRequest)
                 return
@@ -3257,8 +3257,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
+    /// What an agent types in an editor can be a command.
+    private func showsTypedText(_ active: ActiveRequest, app: String?, pid: Int32) -> Bool {
+        active.agent != nil && runsCode(name: app, bundleId: bundleIdentifier(pid: pid))
+    }
+
+    /// `showsText` for a person who has to judge what is typed, not only where.
     private func liveConfirmationDetails(
-        _ action: PlannedAction, appName: String?
+        _ action: PlannedAction, appName: String?, showsText: Bool = false
     ) -> ConfirmationDetails {
         let app = appName ?? "the front app"
         switch action {
@@ -3271,7 +3277,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .press(let combo):
             return ConfirmationDetails(action: "Press", target: combo.display, app: app)
         case .type(let text, let into):
-            let target = into.map { "\"\($0.label)\"" } ?? "\"\(text)\""
+            let field = into.map { "\"\($0.label)\"" }
+            let target = showsText || field == nil
+                ? "\"\(text)\"" + (field.map { " \u{2192} \($0)" } ?? "") : field ?? ""
             return ConfirmationDetails(action: "Type", target: target, app: app)
         case .scroll(let direction, let amount, _):
             return ConfirmationDetails(action: "Scroll \(direction.rawValue) \(amount)", target: "the page", app: app)
@@ -3404,7 +3412,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 }
             }
             if confirms(active), !approved, irreversible || prefConfirm || doubt != nil {
-                var details = liveConfirmationDetails(action, appName: expectedName)
+                var details = liveConfirmationDetails(
+                    action, appName: expectedName,
+                    showsText: showsTypedText(active, app: expectedName, pid: expectedPid)
+                )
                 details.doubt = doubt
                 active.withLock {
                     $0.pendingConfirm = true
@@ -3822,7 +3833,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     ) -> LivePostResult? {
         let live = screenProbeOverride == nil && pid > 0
         guard let app = coveringAppProvider?(point)
-            ?? (live ? AXActions.appCovering(point, pid: pid_t(pid), element: element, ownPid: ownPid) : nil)
+            ?? (live ? AXActions.appCovering(
+                point, pid: pid_t(pid), element: element, ownPid: ownPid, includingMenus: agent != nil
+            ) : nil)
         else { return nil }
         let isNamed = agent.map { mayName(app.name, pid: app.pid, to: $0.limits) } ?? true
         return LivePostResult(

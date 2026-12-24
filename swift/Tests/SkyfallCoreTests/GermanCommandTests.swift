@@ -30,7 +30,7 @@ import Testing
         ("öffne einen neuen Tab", .newTab), ("neuer Tab", .newTab), ("mach einen neuen Tab auf", .newTab),
         ("kannst du bitte einen neuen Tab öffnen?", .newTab), ("schließe den Tab", .closeTab), ("mach den Tab zu", .closeTab),
         ("diesen Tab schließen", .closeTab), ("nächster Tab", .nextTab), ("wechsle zum vorherigen Tab", .prevTab),
-        ("neues Fenster", .newWindow), ("Fenster schließen", .closeWindow), ("mach das Fenster zu", .closeWindow),
+        ("neues Fenster", .newWindow), ("Fenster schließen", .closeWindow(name: nil)), ("mach das Fenster zu", .closeWindow(name: nil)),
         ("zurück", .back), ("geh zurück", .back), ("vorwärts", .forward), ("lade die Seite neu", .reload), ("neu laden", .reload),
         ("widerrufen", .undo), ("mach das rückgängig", .undo), ("wiederholen", .redo), ("kopier das", .copy), ("einfügen", .paste),
         ("füge das ein", .paste), ("einsetzen", .paste), ("ausschneiden", .cut), ("wähle alles aus", .selectAll), ("alles markieren", .selectAll),

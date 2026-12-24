@@ -247,6 +247,13 @@ struct KeymapTests {
         #expect(keymap.combo(bundleId: "com.apple.TextEdit", command: "reload") == nil)
         #expect(keymap.combo(bundleId: nil, command: "undo")?.keys == "cmd+z")
     }
+
+    @Test func everyBrowserHasTheSameCommands() throws {
+        let keymap = try repoKeymap()
+        let safari = keymap.table(bundleId: "com.apple.Safari")
+        #expect(keymap.browsers.contains("com.ardia.browser"))
+        for browser in keymap.browsers { #expect(keymap.table(bundleId: browser) == safari, "\(browser)") }
+    }
 }
 
 struct AppIndexTests {

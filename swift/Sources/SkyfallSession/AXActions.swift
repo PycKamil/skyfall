@@ -172,8 +172,10 @@ public enum AXActions {
     /// `pid` (or for `element`, which can belong to a helper of that app); nil
     /// when nothing is in the way. The window list alone would report overlays
     /// that let clicks through, so both it and Accessibility must agree.
+    /// `includingMenus` also looks at menus, menu bar popovers and whatever
+    /// else lies above ordinary windows.
     static func appCovering(
-        _ point: CGPoint, pid: pid_t, element: Element? = nil, ownPid: pid_t
+        _ point: CGPoint, pid: pid_t, element: Element? = nil, ownPid: pid_t, includingMenus: Bool = false
     ) -> (name: String, pid: pid_t)? {
         var allowed: Set<pid_t> = [pid, ownPid]
         var elementPid: pid_t = 0
@@ -181,22 +183,57 @@ public enum AXActions {
         let windows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
         ) as? [[String: Any]] ?? []
-        let top = windows.first { window in
-            // Above these are the Dock, the menu bar and menus.
-            guard let layer = window[kCGWindowLayer as String] as? Int, (0..<20).contains(layer),
-                window[kCGWindowOwnerPID as String] as? pid_t != ownPid,
+        let there = windows.compactMap { window -> WindowOverPoint? in
+            guard let layer = window[kCGWindowLayer as String] as? Int,
+                let owner = window[kCGWindowOwnerPID as String] as? pid_t, owner != ownPid,
                 window[kCGWindowAlpha as String] as? Double ?? 1 > 0,
                 let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
-            else { return false }
-            return frame.contains(point)
+                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.contains(point)
+            else { return nil }
+            return WindowOverPoint(
+                layer: layer, owner: owner, name: window[kCGWindowOwnerName as String] as? String ?? "Another app"
+            )
         }
-        guard let top, let owner = top[kCGWindowOwnerPID as String] as? pid_t, !allowed.contains(owner),
-            let hit = elementOnScreen(at: point)
-        else { return nil }
-        var hitPid: pid_t = 0
-        guard AXUIElementGetPid(hit, &hitPid) == .success, !allowed.contains(hitPid) else { return nil }
-        return (top[kCGWindowOwnerName as String] as? String ?? "Another app", owner)
+        let top = coveringWindow(there, allowed: allowed, includingMenus: includingMenus) {
+            elementOnScreen(at: point).map(owners(of:)) ?? []
+        }
+        return top.map { ($0.name, $0.owner) }
+    }
+
+    struct WindowOverPoint: Equatable {
+        var layer: Int, owner: pid_t, name: String
+    }
+
+    /// The window in the way among those over a point, front to back. `hit`
+    /// gives the processes of what Accessibility finds there: first the
+    /// element's own, then that of the window it is in.
+    static func coveringWindow(
+        _ windows: [WindowOverPoint], allowed: Set<pid_t>, includingMenus: Bool, hit: () -> [pid_t]
+    ) -> WindowOverPoint? {
+        // From layer 20 on are the Dock, the menu bar and menus.
+        let ordinary = windows.first { (0..<20).contains($0.layer) }.flatMap { allowed.contains($0.owner) ? nil : $0 }
+        let above = includingMenus ? windows.filter { $0.layer >= 20 && !allowed.contains($0.owner) } : []
+        guard ordinary != nil || !above.isEmpty else { return nil }
+        let owners = hit()
+        guard let element = owners.first, !allowed.contains(element) else { return nil }
+        // The Dock has a clear window over the whole screen, and the mouse
+        // pointer is one too: up there only the window that would get the
+        // click counts.
+        return above.first { owners.contains($0.owner) } ?? ordinary
+    }
+
+    /// The process of an element, and of its window: a web page belongs to a
+    /// helper of the app that shows it.
+    private static func owners(of element: AXUIElement) -> [pid_t] {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return [] }
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
+        var window: CFTypeRef?, windowPid: pid_t = 0
+        guard AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &window) == .success,
+            let window, CFGetTypeID(window) == AXUIElementGetTypeID(),
+            AXUIElementGetPid(window as! AXUIElement, &windowPid) == .success
+        else { return [pid] }
+        return [pid, windowPid]
     }
 
     /// The control the user clicked at `point`, and the process it belongs to;
