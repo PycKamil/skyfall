@@ -205,8 +205,9 @@ public struct AppIndex: Sendable {
         var seen: Set<String> = []
         for application in NSWorkspace.shared.runningApplications {
             guard let bundleId = application.bundleIdentifier, !seen.contains(bundleId) else { continue }
-            seen.insert(bundleId)
+            // Before the id counts as seen: a helper can share it with its app.
             if isHelper(application.bundleURL, inDock: application.activationPolicy == .regular) { continue }
+            seen.insert(bundleId)
             let name = application.localizedName ?? URL(fileURLWithPath: application.bundleURL?.path ?? "")
                 .deletingPathExtension().lastPathComponent
             result.append(AppRef(bundleId: bundleId, name: name, url: application.bundleURL?.path))
