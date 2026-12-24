@@ -1,7 +1,7 @@
 import Foundation
 
 /// How the language model runs, persisted in UserDefaults. Read when a model
-/// is created: a change needs a new one.
+/// is created; `setSpeculativeDecoding` brings a change to one that exists.
 public struct ModelSettings {
     static let fasterAnswersKey = "skyfall.fasterAnswers"
 

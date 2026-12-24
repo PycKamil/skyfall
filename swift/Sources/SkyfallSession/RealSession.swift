@@ -4525,36 +4525,30 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
-    /// Replace the model after a change in `ModelSettings`. A request that is
-    /// running keeps the model it has.
-    public func reloadModel() {
+    /// Apply a change in `ModelSettings`. The session keeps its model, which
+    /// loads again in place: a step that is running finishes first, and the
+    /// next one waits for the load. A model made later reads the setting itself.
+    @discardableResult
+    public func reloadModel() -> Task<Void, Never> {
         Task.detached(priority: .userInitiated) { [weak self] in
-            guard let self, await dropWarmedModel() else { return }
-            warmModel()
+            guard let self else { return }
+            var model = modelOverride
+            if model == nil { model = await warmedModelOrWaiting() }
+            // A failed load is tried again, and reported, by the next request.
+            modelWork.withLock { try? model?.setSpeculativeDecoding(ModelSettings().fasterAnswers) }
         }
-    }
-
-    /// Free the model before the next one loads. Outside the lock, because it
-    /// waits for the inference thread. False when there was none.
-    private func dropWarmedModel() async -> Bool {
-        _ = await warmedModelOrWaiting()
-        let old = withLock { () -> (any Model)? in
-            defer { warmedModel = nil }
-            return warmedModel
-        }
-        return old != nil
     }
 
     /// The warm-loaded model, waiting while the load is still in flight.
     /// `nil` when no warm load was started or it failed: the cascade then
     /// spawns its own and reports the error as it always did.
     private func warmedModelOrWaiting() async -> (any Model)? {
-        if let model = withLock({ warmedModel }) { return model }
-        guard withLock({ warmingModel }) else { return nil }
-        while withLock({ warmingModel }) {
+        while true {
+            // Both at once: a load that ends between two looks is not missed.
+            let (model, isWarming) = withLock { (warmedModel, warmingModel) }
+            if model != nil || !isWarming { return model }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
-        return withLock({ warmedModel })
     }
 
     /// Round 11b item 6: settle the warm load and drop the model. The bench

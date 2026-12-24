@@ -138,6 +138,10 @@ public protocol Model: AnyObject {
     /// question of its own. `instructions` are kept prepared between calls.
     func judge(instructions: String, question: String, answers: [String]) throws -> [Double]
 
+    /// Use the drafter or not from now on. A loaded model loads again, and the
+    /// old one is gone before that.
+    func setSpeculativeDecoding(_ on: Bool) throws
+
     /// Number of real engine inference calls made since creation or reset.
     var recordedCallCount: Int { get }
     /// Reset `recordedCallCount` to zero.
@@ -183,6 +187,9 @@ extension Model {
     public func judge(instructions: String, question: String, answers: [String]) throws -> [Double] {
         throw SkyfallError("judge is unsupported by \(name)")
     }
+
+    // A backend without a drafter has nothing to change.
+    public func setSpeculativeDecoding(_ on: Bool) throws {}
 
     public var recordedCallCount: Int { 0 }
     public func resetRecordedCallCount() {}
@@ -451,6 +458,8 @@ public func spawnModel(model: URL, litertLib: URL?, dispatchDir: URL?) throws ->
 
 public enum ModelRequest {
     case load
+    /// Free the engine; the next `load` uses this setting.
+    case unload(speculativeDecoding: Bool)
     case prepare([ModelElement])
     case prepareShuffled([ModelElement])
     case decide([ModelElement], task: String, shortlist: Int?)
@@ -470,6 +479,7 @@ public enum ModelRequest {
 
 public enum ModelResponse {
     case loaded(loadMs: Double)
+    case unloaded
     case prepared(prefillMs: Double)
     case decided(ModelDecision)
     case grounded(GroundPoint)
@@ -608,6 +618,25 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
     // `.prepareRouter` and `.route` calls keep using single-letter targets
     // without evicting and double-prefilling `routerBase` on every request.
     var routerUseLetters = !routeTargetsValid(routerTargets(useLetters: false))
+    var speculativeDecoding = paths.speculativeDecoding
+
+    // Tear down in dependency order: the sessions delete against a live
+    // environment. A session's last reference can outlive the loop (a
+    // release landing on this thread after teardown), so the delete is
+    // done up front and is idempotent; the engine goes last.
+    func dropEngine() {
+        base?.delete()
+        shuffledBase?.delete()
+        shortcutBase?.delete()
+        routerBase?.delete()
+        judgeBase?.delete()
+        (base, baseKey) = (nil, nil)
+        (shuffledBase, shuffledKey) = (nil, nil)
+        (shortcutBase, shortcutKey) = (nil, nil)
+        (routerBase, routerKey) = (nil, nil)
+        (judgeBase, judgeKey) = (nil, nil)
+        engine = nil
+    }
 
     while let request = requests.recv() {
         switch request {
@@ -621,7 +650,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
                         model: paths.model.path,
                         dispatchDir: paths.dispatchDir.path,
                         libPath: paths.libPath.path,
-                        speculativeDecoding: paths.speculativeDecoding
+                        speculativeDecoding: speculativeDecoding
                     )
                     let loadMs = elapsedMs(started)
                     engine = loaded
@@ -630,6 +659,10 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
                     try? responses.send(.failed("\(error)"))
                 }
             }
+        case .unload(let next):
+            dropEngine()
+            speculativeDecoding = next
+            try? responses.send(.unloaded)
         case .prepare(let elements):
             do {
                 guard let engine else { throw SkyfallError("engine not loaded") }
@@ -731,21 +764,7 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
         }
         if case .shutdown = request { break }
     }
-    // Tear down in dependency order: the sessions delete against a live
-    // environment. A session's last reference can outlive the loop (a
-    // release landing on this thread after teardown), so the delete is
-    // done up front and is idempotent; the engine goes last.
-    base?.delete()
-    shuffledBase?.delete()
-    shortcutBase?.delete()
-    routerBase?.delete()
-    judgeBase?.delete()
-    base = nil
-    shuffledBase = nil
-    shortcutBase = nil
-    routerBase = nil
-    judgeBase = nil
-    engine = nil
+    dropEngine()
     requests.close()
     responses.close()
     done.signal()
@@ -1072,6 +1091,7 @@ public final class FfiModel: Model {
     private var callCountValue: Int = 0
     private var loaded = false
     private var loadMsValue: Double = 0.0
+    private var speculativeDecoding: Bool
 
     public var name: String { "ffi" }
     public var loadMs: Double { loadMsValue }
@@ -1110,6 +1130,7 @@ public final class FfiModel: Model {
         self.requests = requests
         self.responses = responses
         self.done = done
+        self.speculativeDecoding = speculativeDecoding
 
         let paths = InferencePaths(
             model: model, libPath: libPath, dispatchDir: dispatchDir, speculativeDecoding: speculativeDecoding
@@ -1160,6 +1181,21 @@ public final class FfiModel: Model {
             }
         }
         return loadMsValue
+    }
+
+    /// The thread that owns the engine frees it and then loads the next, so
+    /// there are never two. A model that was not loaded yet stays that way.
+    public func setSpeculativeDecoding(_ on: Bool) throws {
+        exchange.lock()
+        defer { exchange.unlock() }
+        guard on != speculativeDecoding else { return }
+        guard case .unloaded = try request(.unload(speculativeDecoding: on)) else {
+            throw SkyfallError("unexpected FFI response")
+        }
+        speculativeDecoding = on
+        guard loaded else { return }
+        loaded = false
+        _ = try ensureReady()
     }
 
     public func prepare(_ elements: [ModelElement]) throws -> Double {
