@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3 — 2026-12-24
+
+- **Fix:** checking for updates failed with "The data couldn't be read because it isn't in
+  the correct format". The speech models were in the same place as the app's versions, and
+  Skyfall took them for one. They have a place of their own now.
+
 ## 0.3.2 — 2026-12-24
 
 - **Fix:** the Parakeet voice model could not be downloaded: "The downloaded file didn't
