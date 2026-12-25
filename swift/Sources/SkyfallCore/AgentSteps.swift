@@ -67,6 +67,48 @@ public func agentStepNeedsConfirmation(
     }
 }
 
+/// Interactive control roles whose accessibility name identifies what a
+/// `click_point` will activate. Containers (windows, groups, scroll areas,
+/// web areas) and unnamed icons cannot be verified by name alone and ask first.
+public let clickPointNamedControlRoles: Set<String> = [
+    "AXButton", "AXLink", "AXMenuItem", "AXCheckBox", "AXRadioButton",
+    "AXPopUpButton", "AXMenuButton", "AXDisclosureTriangle", "AXCell",
+    "AXRow", "AXTab", "AXMenuBarItem", "AXSwitch",
+    "AXTextField", "AXTextArea", "AXSearchField", "AXComboBox",
+    "AXSlider", "AXIncrementor",
+]
+
+/// True when `element` is an identified interactive control under a
+/// `click_point` (not nil, not unnamed, and not a container such as a window).
+public func isNamedClickPointControl(_ element: Element?) -> Bool {
+    guard let element else { return false }
+    guard clickPointNamedControlRoles.contains(element.role) else { return false }
+    return !element.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+}
+
+/// True when an agent's `click_point` needs the person's confirmation given
+/// the live control found under `(x, y)`. Always asks when nothing is found,
+/// the control has no name, or only a container was hit, or when either the
+/// agent's label or the real control is risky.
+public func clickPointNeedsConfirmation(
+    _ action: PlannedAction, hit: Element?, frontAppName: String?, bundleId: String? = nil,
+    focused: FocusedField?, dialog: @autoclosure () -> String? = nil
+) -> Bool {
+    let dialogText = dialog()
+    if agentStepNeedsConfirmation(
+        action, frontAppName: frontAppName, bundleId: bundleId, focused: focused, dialog: dialogText
+    ) {
+        return true
+    }
+    guard case .clickPoint(let x, let y, _) = action else { return false }
+    if isRiskyDialog(dialogText) { return true }
+    guard let hit, isNamedClickPointControl(hit) else { return true }
+    return agentStepNeedsConfirmation(
+        .click(element: hit, x: x, y: y), frontAppName: frontAppName, bundleId: bundleId,
+        focused: nil, dialog: dialogText
+    )
+}
+
 /// Why an agent may not press this; nil when it may. These leave the app it
 /// was allowed to use, for the search of the whole Mac or another app.
 public func agentKeyRefusal(_ combo: KeyCombo) -> String? {

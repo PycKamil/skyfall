@@ -140,17 +140,54 @@ public func captureJPEG(
 /// The front window of `pid` as a JPEG up to `maxWidth` pixels wide, whatever
 /// lies over it. nil without the Screen Recording permission or a window.
 public func windowPicture(pid: pid_t, maxWidth: Double = 1400) async -> Data? {
+    await windowPictureWithFrame(pid: pid, maxWidth: maxWidth)?.data
+}
+
+/// True when two window frames describe the same window position and size
+/// (allowing a few points of rounding between Accessibility and ScreenCaptureKit).
+public func windowFramesMatch(_ a: CGRect, _ b: CGRect, tolerance: CGFloat = 4) -> Bool {
+    abs(a.minX - b.minX) <= tolerance
+        && abs(a.minY - b.minY) <= tolerance
+        && abs(a.width - b.width) <= tolerance
+        && abs(a.height - b.height) <= tolerance
+}
+
+/// Choose which on-screen layer-0 window to capture: prefer the one matching
+/// `preferredFrame` (from `workingWindowFrame`) so `screenshot` and `click_point`
+/// measure from the same window, falling back to the frontmost window.
+public func selectWindowForPicture(
+    candidates: [(id: CGWindowID, frame: CGRect)], preferredFrame: CGRect?
+) -> (id: CGWindowID, frame: CGRect)? {
+    if let preferredFrame,
+        let matched = candidates.first(where: { windowFramesMatch($0.frame, preferredFrame) })
+    {
+        return matched
+    }
+    return candidates.first
+}
+
+/// The front window of `pid` as a JPEG along with the exact `SCWindow.frame`
+/// captured, so annotation overlays always match the captured pixels.
+public func windowPictureWithFrame(pid: pid_t, maxWidth: Double = 1400) async -> (data: Data, frame: CGRect)? {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         as? [[String: Any]] ?? []
     // Front to back.
-    let front = list.first { window in
-        let bounds = window[kCGWindowBounds as String] as? [String: Double] ?? [:]
-        return window[kCGWindowOwnerPID as String] as? pid_t == pid && window[kCGWindowLayer as String] as? Int == 0
-            && bounds["Width"] ?? 0 >= 100 && bounds["Height"] ?? 0 >= 60
+    let candidates: [(id: CGWindowID, frame: CGRect)] = list.compactMap { window in
+        guard window[kCGWindowOwnerPID as String] as? pid_t == pid,
+            window[kCGWindowLayer as String] as? Int == 0,
+            let id = window[kCGWindowNumber as String] as? CGWindowID,
+            let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+            let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+            frame.width >= 100, frame.height >= 60
+        else { return nil }
+        return (id, frame)
     }
-    guard let number = front?[kCGWindowNumber as String] as? CGWindowID,
+    guard let number = selectWindowForPicture(
+        candidates: candidates, preferredFrame: workingWindowFrame(pid: pid)
+    )?.id,
         let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
-        let window = content.windows.first(where: { $0.windowID == number })
+        let window = content.windows.first(where: { $0.windowID == number }),
+        window.frame.width > 0, window.frame.height > 0
     else { return nil }
     let filter = SCContentFilter(desktopIndependentWindow: window)
     let configuration = SCStreamConfiguration()
@@ -158,7 +195,8 @@ public func windowPicture(pid: pid_t, maxWidth: Double = 1400) async -> Data? {
     configuration.width = Int(width)
     configuration.height = Int((width * window.frame.height / window.frame.width).rounded())
     configuration.showsCursor = false
-    guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+    guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration),
+        let data = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
     else { return nil }
-    return NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    return (data, window.frame)
 }
