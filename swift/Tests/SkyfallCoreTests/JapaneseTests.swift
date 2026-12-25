@@ -92,6 +92,37 @@ private func click(_ label: String, for task: String = "これを押して") -> 
         #expect(!isUnaskedChange(task: "Safariを使って", element: button("“Safari”を使用")))
     }
 
+    @Test("Wishes ask first, what was done before does not")
+    func wishes() {
+        for task in ["このメールを削除したい", "これを購入したいです", "ピザを注文したい", "記事を公開したい", "コメントを投稿したいんだけど", "このメールを送信したい", "ログアウトしたい", "Slackを終了したい"] {
+            #expect(needsConfirmation(task: task, label: ""), "\(task)")
+        }
+        for task in ["削除した項目を見せて", "昨日購入したものを見せて", "注文した商品を見せて", "投稿した写真を開いて", "公開した記事を開いて"] {
+            #expect(!needsConfirmation(task: task, label: ""), "\(task)")
+        }
+    }
+
+    @Test("しない and 後で refuse only where they are what the button does")
+    func refusals() {
+        for label in ["今後確認しないで許可", "インストールして後で再起動", "確認しないでインストール"] {
+            #expect(isUnaskedChange(task: "GitHubを開いて", element: button(label)), "\(label)")
+        }
+        for label in ["許可しない", "インストールしない", "後でインストール", "あとで"] {
+            #expect(!isUnaskedChange(task: "GitHubを開いて", element: button(label)), "\(label)")
+        }
+        let unsaved = "保存しないと、変更内容は失われます。"
+        for label in ["保存しない", "保存しないで閉じる", "保存せずに終了", "変更を保存しない"] {
+            #expect(agreesToRiskyDialog(button(label, dialog: unsaved)), "\(label)")
+        }
+        let deletes = "“報告書”を削除してもよろしいですか？ この操作は取り消せません。"
+        for label in ["確認しないで削除", "バックアップしないで続ける"] {
+            #expect(agreesToRiskyDialog(button(label, dialog: deletes)), "\(label)")
+        }
+        for label in ["削除しない", "後で", "今はしない"] {
+            #expect(!agreesToRiskyDialog(button(label, dialog: deletes)), "\(label)")
+        }
+    }
+
     @Test func appsAndFields() {
         for name in ["メール", "メッセージ", "LINE", "Slack"] { #expect(isChatOrMailApp(name), "\(name)") }
         for name in ["メモ", "計算機", "Finder"] { #expect(!isChatOrMailApp(name), "\(name)") }
