@@ -78,7 +78,10 @@ extension OnboardingController {
     /// The files decide, not the recorded status: they can be removed by hand.
     public func status(of package: ModelPackage) -> ModelPackageStatus {
         let missing = package.artifacts.filter { !manager.isPresent($0, modelsRoot: modelsRoot) }
-        if package.artifacts.contains(where: { state.downloading.contains($0.id) }) {
+        // A file shared with another package says nothing about this one: it
+        // may be downloading, or have failed, for the other package.
+        let own = ownArtifacts(of: package)
+        if own.contains(where: { state.downloading.contains($0.id) }) {
             switch state.downloadPhase {
             case .verifying, .installing: return .finishing
             default: return .downloading(received: received(package))
@@ -86,10 +89,14 @@ extension OnboardingController {
         }
         if missing.isEmpty { return .installed }
         if state.queued.contains(package) { return .queued }
+        let ownFailed = own.contains {
+            if case .failed = state.downloadStatuses[$0.id] { return true }
+            return false
+        }
+        guard ownFailed || hasOwnFiles(package) else { return .notInstalled }
         for artifact in missing {
             if case .failed(let message) = state.downloadStatuses[artifact.id] { return .failed(message) }
         }
-        guard hasOwnFiles(package) else { return .notInstalled }
         let received = received(package)
         return received > 0 ? .partial(received: received) : .notInstalled
     }

@@ -266,8 +266,17 @@ public final class SherpaRecognizer {
             }
             defer { library.destroyOfflineRecognizerResult(result) }
             guard let text = result.pointee.text else { return "" }
-            return String(cString: text)
+            let transcript = String(cString: text)
+            return model == .qwen3ASR ? Self.withoutQwenMarkup(transcript) : transcript
         }
+    }
+
+    /// Qwen3-ASR answers "language English<asr_text>Cancel." and now and then
+    /// that head reaches the transcript, where it hides a spoken stop. Only
+    /// what follows the last marker was said.
+    static func withoutQwenMarkup(_ text: String) -> String {
+        guard let marker = text.range(of: "<asr_text>", options: .backwards) else { return text }
+        return String(text[marker.upperBound...])
     }
 }
 

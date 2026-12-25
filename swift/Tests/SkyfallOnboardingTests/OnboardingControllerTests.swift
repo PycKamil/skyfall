@@ -525,6 +525,61 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(subject.status(of: parakeetPkg), .notInstalled)
     }
 
+    /// The shared files are part of both packages, but only the one that was
+    /// started may say that it downloads.
+    func testDownloadingOnePackageLeavesItsSiblingAlone() async throws {
+        let body = Data(repeating: 7, count: 1000)
+        let sha = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+        StubDownloadProtocol.reset()
+        func item(_ id: String, _ group: String) -> ModelArtifact {
+            let url = "http://127.0.0.1:1/\(id).bin"
+            StubDownloadProtocol.install(.init(url: url, body: body))
+            return ModelArtifact(
+                id: id, group: group, name: id, dest: "\(id).bin", archive: nil, url: url,
+                sha256: sha, bytes: 1000, license: "MIT", licenseURL: "https://example.com", gated: false
+            )
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubDownloadProtocol.self]
+        let subject = try controller(
+            [
+                item("sherpa-onnx-runtime", "voice"), item("parakeet", "voice"),
+                item("silero-vad-v5", "voice"), item("qwen", "qwen3asr"),
+            ],
+            manager: DownloadManager(session: URLSession(configuration: configuration)))
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwen = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+
+        async let first = subject.runDownloads(artifacts: qwen.artifacts)
+        while !subject.state.isDownloading { await Task.yield() }
+        XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
+        switch subject.status(of: qwen) {
+        case .downloading, .finishing: break
+        default: XCTFail("got \(subject.status(of: qwen))")
+        }
+        _ = await first
+        XCTAssertEqual(subject.status(of: qwen), .installed)
+
+        // The other way round, with the sibling installed.
+        async let second = subject.runDownloads(artifacts: parakeet.artifacts)
+        while !subject.state.isDownloading { await Task.yield() }
+        XCTAssertEqual(subject.status(of: qwen), .installed)
+        _ = await second
+        XCTAssertEqual(subject.status(of: parakeet), .installed)
+    }
+
+    func testFailedDownloadOfOnePackageLeavesItsSiblingAlone() async throws {
+        // Nothing listens at these addresses, so every file fails.
+        let subject = try controller(sharedVoiceArtifacts())
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwen = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+        _ = await subject.runDownloads(artifacts: qwen.artifacts)
+        guard case .failed = subject.status(of: qwen) else {
+            return XCTFail("got \(subject.status(of: qwen))")
+        }
+        XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
+    }
+
     func testRemovingOneVoicePackageKeepsSharedFilesForInstalledSibling() throws {
         let artifacts = sharedVoiceArtifacts()
         let subject = try controller(artifacts)

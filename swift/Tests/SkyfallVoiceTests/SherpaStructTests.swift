@@ -1,7 +1,7 @@
 import CSherpaOnnx
 import Foundation
 import SherpaLayoutProbe
-import SkyfallVoice
+@testable import SkyfallVoice
 import XCTest
 
 // ---------------------------------------------------------------------------
@@ -422,6 +422,14 @@ final class SherpaVadResetTests: XCTestCase {
                 )
             }
         }
+    }
+
+    func testQwenMarkupStaysOutOfTheTranscript() {
+        XCTAssertEqual(SherpaRecognizer.withoutQwenMarkup("utterance<asr_text>Cancel."), "Cancel.")
+        XCTAssertEqual(
+            SherpaRecognizer.withoutQwenMarkup("提问题\nlanguage English<asr_text>Open Safari."), "Open Safari.")
+        XCTAssertEqual(SherpaRecognizer.withoutQwenMarkup("打开 Safari。"), "打开 Safari。")
+        XCTAssertEqual(SherpaRecognizer.withoutQwenMarkup("language None<asr_text>"), "")
     }
 
     func testQwen3ASRTranscribesWhenInstalled() throws {
