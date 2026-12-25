@@ -81,10 +81,11 @@ public final class AppleSpeechEngine: @unchecked Sendable {
     }
 
     private let locale: Locale
-    /// Base app names plus live foreground screen vocabulary.
+    /// Names of apps the user is likely to say.
     private let baseHints: [String]
+    /// Words on the screen, then `baseHints`.
     private var hints: [String]
-    /// Monotonic counter so stale async `setContext` tasks never overwrite newer hints.
+    /// Counts changes of `hints`, for an analyzer that is just starting.
     private var hintsGeneration = 0
     private let lock = NSLock()
     private var run: Run?
@@ -116,43 +117,28 @@ public final class AppleSpeechEngine: @unchecked Sendable {
     /// Current merged hint list (visible to unit tests).
     var currentHints: [String] { withLock { hints } }
 
-    /// Merge visible foreground screen terms ahead of installed app names and
-    /// push the updated context to the active `SpeechAnalyzer` as well as
-    /// subsequent phrases.
+    /// Put the words on the screen ahead of the installed app names.
+    ///
+    /// An analyzer takes hints only before its first audio: later ones are
+    /// ignored, even when nobody has spoken yet (measured on macOS 27.3). So
+    /// one that has not heard a word is replaced, and what it was given last is
+    /// replayed. Once words were heard, the hints wait for the next phrase.
     public func updateScreenHints(_ screenTerms: [String]) {
-        let pending: (run: Run, generation: Int)? = withLock {
+        withLock {
             var seen = Set<String>()
             var merged: [String] = []
             for term in screenTerms + baseHints {
                 let key = term.lowercased()
-                guard !key.isEmpty, !seen.contains(key) else { continue }
-                seen.insert(key)
+                guard !key.isEmpty, seen.insert(key).inserted else { continue }
                 merged.append(term)
                 if merged.count >= Self.maxHints { break }
             }
-            guard merged != hints else { return nil }
+            guard merged != hints else { return }
             hints = merged
             hintsGeneration += 1
-            guard let activeRun = run else { return nil }
-            return (activeRun, hintsGeneration)
+            guard running, let run, !run.heardWords else { return }
+            replaceLocked(run, replaying: Array(run.audio.suffix(Self.idleReplaySamples)))
         }
-        guard let pending else { return }
-        Task { [weak self] in
-            await self?.applyContext(to: pending.run, generation: pending.generation)
-        }
-    }
-
-    private func applyContext(to target: Run, generation: Int) async {
-        let latest: [String]? = withLock {
-            guard run === target, hintsGeneration == generation else { return nil }
-            return hints
-        }
-        guard let latest else { return }
-        let context = AnalysisContext()
-        if !latest.isEmpty {
-            context.contextualStrings[.general] = latest
-        }
-        try? await target.analyzer.setContext(context)
     }
 
     deinit { run?.end() }
@@ -236,12 +222,6 @@ public final class AppleSpeechEngine: @unchecked Sendable {
         )
         let modules: [any SpeechModule] = [detector, transcriber]
         let analyzer = SpeechAnalyzer(modules: modules)
-        let initial = withLock { (hints: hints, generation: hintsGeneration) }
-        if !initial.hints.isEmpty {
-            let context = AnalysisContext()
-            context.contextualStrings[.general] = initial.hints
-            try await analyzer.setContext(context)
-        }
         let (sequence, input) = AsyncStream<AnalyzerInput>.makeStream()
         let new = Run(
             analyzer: analyzer,
@@ -278,19 +258,33 @@ public final class AppleSpeechEngine: @unchecked Sendable {
             },
             Task { _ = try? await analyzer.analyzeSequence(sequence) },
         ]
-        let installed: (active: Bool, refreshGeneration: Int?) = withLock {
-            guard running, self.epoch == epoch else { return (false, nil) }
-            run = new
-            let waiting = backlog
-            backlog.removeAll()
-            feed(waiting, to: new)
-            let refresh = hintsGeneration != initial.generation ? hintsGeneration : nil
-            return (true, refresh)
-        }
-        if !installed.active {
-            new.end()
-        } else if let refreshGeneration = installed.refreshGeneration {
-            await applyContext(to: new, generation: refreshGeneration)
+        // Hints may change while this starts, and it takes none after audio.
+        var applied: Int?
+        while true {
+            let (latest, generation) = withLock { (hints, hintsGeneration) }
+            if generation != applied {
+                let context = AnalysisContext()
+                context.contextualStrings[.general] = latest
+                do {
+                    try await analyzer.setContext(context)
+                } catch {
+                    new.end()
+                    throw error
+                }
+                applied = generation
+            }
+            let installed = withLock { () -> Bool? in
+                guard running, self.epoch == epoch else { return false }
+                guard hintsGeneration == generation else { return nil }
+                run = new
+                let waiting = backlog
+                backlog.removeAll()
+                feed(waiting, to: new)
+                return true
+            }
+            guard let installed else { continue }
+            if !installed { new.end() }
+            return
         }
     }
 
