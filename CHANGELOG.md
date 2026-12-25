@@ -47,7 +47,8 @@
   download in Settings › Models; pick it under Voice › Replies.
 - **Fix:** with Speak replies on, Skyfall could take its own voice for a request: "Done —
   pressed Command T" was heard as "Done. Press." and pressed Return. A piece of a longer
-  answer could start a request too. Keys are said by name now, "Command T".
+  answer could start a request too. Through speakers, only "stop", "yes" and "no" count
+  while Skyfall speaks; on headphones you can still talk over it. Keys are said by name now, "Command T".
 - **Fix:** Kokoro reads whole answers. It did not know "emails", "apps" or "GitHub", and
   the system voice took over in the middle of a reply.
 - **Fix:** a hum, a "thank you" or a noise could press Return, which sends a message in a

@@ -27,8 +27,9 @@ public enum VoicePipelineEvent: Sendable {
     case partial(text: String, decodeMs: Double, startedAt: Double, settled: Bool = false)
     /// A speech segment closed. Timeline endpoints key off this.
     case endpoint(startSample: Int, endSample: Int)
-    /// A completed utterance transcript.
-    case final(text: String, decodeMs: Double, startedAt: Double)
+    /// A completed utterance transcript. `spoken` is when it was said: a decode
+    /// waits for the ones before it, and comes later.
+    case final(text: String, decodeMs: Double, startedAt: Double, spoken: ClosedRange<Double>? = nil)
 }
 
 /// Thread-safe audio intake. The mic tap and WAV replay call `feed` from
@@ -397,6 +398,10 @@ public final class UnifiedVoiceSession {
     private func enqueueParakeetFinal(_ samples: [Float]) {
         guard !samples.isEmpty, let engine = parakeetEngine else { return }
         let previous = decodeTail
+        let closed = uptimeMs()
+        // The segment starts with audio from before the speech.
+        let length = Double(samples.count - SpeechSegmenter.leadInSamples) / 16
+        let spoken = (closed - max(length, 0))...closed
         decodeTail = Task { [weak self] in
             await previous?.value
             guard let self else { return }
@@ -411,7 +416,7 @@ public final class UnifiedVoiceSession {
             }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
-            self.emit(.final(text: trimmed, decodeMs: uptimeMs() - started, startedAt: started))
+            self.emit(.final(text: trimmed, decodeMs: uptimeMs() - started, startedAt: started, spoken: spoken))
         }
     }
 

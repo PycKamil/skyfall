@@ -554,6 +554,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Typed while another request ran; starts as soon as that one has ended.
     private var nextRequest: String?
     private var replyEcho = ReplyEcho()
+    /// Whether the microphone can hear the replies (tests say so themselves).
+    var playsAloud: () -> Bool = AudioOutputs.playAloud
     /// Until then speech needs no wake phrase.
     private var awakeUntilMs: Double = 0
     private var questionAskedMs: Double = 0
@@ -889,7 +891,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     /// The voice reads `text` aloud from now on.
     public func replyStarted(_ text: String) {
-        withLock { replyEcho.started(text, atMs: uptimeMs()) }
+        let aloud = playsAloud()
+        withLock { replyEcho.started(text, atMs: uptimeMs(), aloud: aloud) }
     }
 
     public func replyEnded() {
@@ -1389,8 +1392,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 timeline?.noteSegment(startSample: start, endSample: end)
                 if let timeline { timeline.noteEndpoint(at: timeline.mark(now)) }
             }
-        case .final(let text, let decodeMs, let startedAt):
-            processDecodedFinal(text, decodeMs: decodeMs, started: startedAt)
+        case .final(let text, let decodeMs, let startedAt, let spoken):
+            processDecodedFinal(text, decodeMs: decodeMs, started: startedAt, spoken: spoken)
         }
     }
 
@@ -1476,8 +1479,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if earlyEndpoint { closeEndpointEarly() }
     }
 
-    private func heardWhileReplying(_ text: String) -> ReplyEcho.Heard {
-        withLock { replyEcho.judge(text, speechBeganMs: speechBeganMs ?? uptimeMs()) }
+    private func heardWhileReplying(_ text: String, spoken: ClosedRange<Double>? = nil) -> ReplyEcho.Heard {
+        let now = uptimeMs()
+        return withLock { replyEcho.judge(text, spoken: spoken ?? min(speechBeganMs ?? now, now)...now) }
     }
 
     /// The request in what was said: without the fillers before it and
@@ -1718,7 +1722,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         )
     }
 
-    func processDecodedFinal(_ text: String, decodeMs: Double, started: Double) {
+    func processDecodedFinal(_ text: String, decodeMs: Double, started: Double, spoken: ClosedRange<Double>? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let collecting = withLock { () -> Bool in
@@ -1727,7 +1731,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return true
         }
         if collecting { return }
-        switch heardWhileReplying(trimmed) {
+        switch heardWhileReplying(trimmed, spoken: spoken) {
         case .user: break
         case .echo:
             vadDebugLog("final: own reply heard, dropped")

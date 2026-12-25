@@ -5,26 +5,41 @@ import Foundation
 //
 // With "Speak replies" on, the microphone hears the reply. "Done — opened
 // Safari" must not become the next request, nor a spoken question its answer.
-// What was heard while a reply played is compared with that reply; anything
-// else is the user talking over it and counts.
+// What was heard while a reply played is compared with that reply. On
+// headphones anything else is the user talking over it, and counts. Speakers
+// can be heard as anything, so there only "stop", "yes" and "no" count.
 // ---------------------------------------------------------------------------
 
 struct ReplyEcho {
-    /// A room answers a little later than the speaker stops.
-    static let tailMs: Double = 300
+    /// A room answers a little later than the speaker stops, and the sound
+    /// takes a while through the microphone.
+    static let tailMs: Double = 400
 
-    private var words: [String] = []
-    private var startedMs: Double = 0
-    private var endedMs: Double?
+    private struct Reply {
+        var words: [String]
+        var startedMs: Double
+        var endedMs: Double?
+        var aloud: Bool
 
-    mutating func started(_ text: String, atMs now: Double) {
-        words = Self.tokens(text)
-        startedMs = now
-        endedMs = nil
+        /// How much of `spoken` this could be heard in.
+        func overlap(_ spoken: ClosedRange<Double>) -> Double? {
+            let end = (endedMs ?? .infinity) + ReplyEcho.tailMs
+            guard spoken.upperBound >= startedMs, spoken.lowerBound <= end else { return nil }
+            return min(spoken.upperBound, end) - max(spoken.lowerBound, startedMs)
+        }
+    }
+
+    /// The last ones: a piece of a long answer is decoded after the next reply began.
+    private var replies: [Reply] = []
+
+    /// `aloud`: through speakers, which the microphone hears.
+    mutating func started(_ text: String, atMs now: Double, aloud: Bool = false) {
+        ended(atMs: now)
+        replies = replies.suffix(3) + [Reply(words: Self.tokens(text), startedMs: now, aloud: aloud)]
     }
 
     mutating func ended(atMs now: Double) {
-        if endedMs == nil { endedMs = now }
+        if let last = replies.indices.last, replies[last].endedMs == nil { replies[last].endedMs = now }
     }
 
     enum Heard: Equatable {
@@ -34,17 +49,34 @@ struct ReplyEcho {
         case stopOverEcho
     }
 
-    func judge(_ text: String, speechBeganMs: Double) -> Heard {
-        guard !words.isEmpty, speechBeganMs >= startedMs, speechBeganMs <= (endedMs ?? .infinity) + Self.tailMs,
-            !RequestGate.isStop(text)
-        else { return .user }
+    func judge(_ text: String, speechBeganMs: Double) -> Heard { judge(text, spoken: speechBeganMs...speechBeganMs) }
+
+    func judge(_ text: String, spoken: ClosedRange<Double>) -> Heard {
+        let playing = replies.filter { !$0.words.isEmpty && $0.overlap(spoken) != nil }
+        guard !playing.isEmpty, !RequestGate.isStop(text) else { return .user }
+        for reply in playing {
+            let judged = judge(text, against: reply.words)
+            if judged != .user { return judged }
+        }
+        // The words can come back as any others. Over speakers only what ends a
+        // reply or answers it is taken, not a request: Skyfall would follow
+        // its own voice.
+        let aloud = playing.filter(\.aloud)
+        guard !aloud.isEmpty, !RequestGate.isAnswer(text), !RequestGate.isGoAhead(text) else { return .user }
+        let heard = Self.tokens(text)
+        if aloud.contains(where: { Self.endsInStop(heard, $0.words) }) { return .stopOverEcho }
+        let covered = aloud.compactMap { $0.overlap(spoken) }.reduce(0, +)
+        return covered * 2 >= spoken.upperBound - spoken.lowerBound ? .echo : .user
+    }
+
+    private func judge(_ text: String, against words: [String]) -> Heard {
         let heard = Self.tokens(text)
         guard !heard.isEmpty else { return .user }
         if words.first == Self.done {
-            if let judged = judgeConfirmation(heard) { return judged }
+            if let judged = judgeConfirmation(heard, words) { return judged }
         } else if !RequestGate.isAnswer(text), Self.soundsLikePart(heard, of: words), !Self.endsInStop(heard, words) { return .echo }
         if heard.count <= 3 {
-            return repeats(heard) ? .echo : .user
+            return repeats(heard, words) ? .echo : .user
         }
         // The recognizer gets some of it wrong.
         var left = words
@@ -59,7 +91,7 @@ struct ReplyEcho {
     /// "Done — opened Safari" comes back as "Done. Open Safari." or "Then open
     /// Safari": without the ending it is a request, and would be done again.
     /// nil leaves it to the rules for any reply.
-    private func judgeConfirmation(_ heard: [String]) -> Heard? {
+    private func judgeConfirmation(_ heard: [String], _ words: [String]) -> Heard? {
         if heard.count > 1, let last = heard.last, RequestGate.isStop(last), !words.contains(last) { return .stopOverEcho }
         // A recognizer for Chinese writes some of the English in Chinese.
         if heard.contains(where: Self.isHan), !words.contains(where: Self.isHan) { return .echo }
@@ -69,10 +101,10 @@ struct ReplyEcho {
         // "Don't" comes as two words.
         let rest = Array(heard.dropFirst(heard.count > 1 && heard[1] == "t" ? 2 : 1))
         guard let first = rest.first else { return nil }
-        return Self.same(first, verb) || repeats(rest) ? .echo : nil
+        return Self.same(first, verb) || repeats(rest, words) ? .echo : nil
     }
 
-    private func repeats(_ heard: [String]) -> Bool {
+    private func repeats(_ heard: [String], _ words: [String]) -> Bool {
         words.indices.contains { start in
             words.count - start >= heard.count && zip(words[start...], heard).allSatisfy(Self.same)
         }

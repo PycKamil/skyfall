@@ -63,6 +63,41 @@ import Testing
         #expect(reply.judge(heard, speechBeganMs: 1200) == .user)
     }
 
+    private func aloud(_ reply: String, ended: Double? = nil) -> ReplyEcho {
+        var echo = ReplyEcho()
+        echo.started(reply, atMs: 1000, aloud: true)
+        if let ended { echo.ended(atMs: ended) }
+        return echo
+    }
+
+    @Test("Over speakers nothing but stop, yes and no is taken", arguments: [
+        ("Open Notes", ReplyEcho.Heard.echo), ("系统。", .echo), ("Tăng cường ta", .echo), ("Click the second one please", .echo),
+        ("Stop.", .user), ("Yes.", .user), ("No", .user), ("tak", .user), ("the mails are stop", .stopOverEcho),
+    ])
+    func speakers(heard: String, verdict: ReplyEcho.Heard) {
+        #expect(aloud("You have three emails.").judge(heard, spoken: 1500...2500) == verdict)
+    }
+
+    @Test("A request after the reply, or mostly before it, counts")
+    func aroundReply() {
+        let reply = aloud("You have three emails.", ended: 3000)
+        #expect(reply.judge("Open Notes", spoken: 3500...4300) == .user)
+        #expect(reply.judge("Open Notes", spoken: 3300...4300) == .user)
+        #expect(reply.judge("Open Notes", spoken: 2600...3600) == .echo)
+        #expect(reply.judge("Open Notes", spoken: 100...1200) == .user)
+    }
+
+    @Test("A piece that is decoded after the next reply began is still known", arguments: [true, false])
+    func decodedLate(aloud: Bool) {
+        var echo = ReplyEcho()
+        echo.started("You have three emails from GitHub.", atMs: 1000, aloud: aloud)
+        echo.started("Done — opened Safari", atMs: 6000, aloud: aloud)
+        #expect(echo.judge("three emails from GitHub", spoken: 2000...3500) == .echo)
+        echo.ended(atMs: 8000)
+        #expect(echo.judge("Done. Open Safari.", spoken: 6500...7800) == .echo)
+        #expect(echo.judge("three emails from GitHub", spoken: 9000...10000) == .user)
+    }
+
     @Test("Chinese said over an English question counts")
     func chineseAnswer() {
         #expect(echo("Which one do you mean?").judge("第一个", speechBeganMs: 1200) == .user)
@@ -84,7 +119,7 @@ import Testing
     func afterwards() {
         let reply = echo("Done — opened Safari", ended: 2000)
         #expect(reply.judge("opened Safari", speechBeganMs: 2200) == .echo)
-        #expect(reply.judge("opened Safari", speechBeganMs: 2400) == .user)
+        #expect(reply.judge("opened Safari", speechBeganMs: 2500) == .user)
         #expect(reply.judge("opened Safari", speechBeganMs: 900) == .user)
         #expect(ReplyEcho().judge("opened Safari", speechBeganMs: 900) == .user)
     }
