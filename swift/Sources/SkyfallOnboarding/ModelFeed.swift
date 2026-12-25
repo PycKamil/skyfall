@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import SkyfallCore
 
@@ -6,10 +5,8 @@ import SkyfallCore
 // ModelFeed — the list of language models that can replace the installed one
 //
 // A small file next to the models on Hugging Face, so a new model needs no new
-// app. It says which file to download and run, so it counts only with the
-// signature of the key whose public half is in the app's Info.plist: whoever
-// gets into the model repository still cannot hand Skyfall a model.
-// scripts/model_feed.swift writes it.
+// app. It is not signed: whoever can write to that repository can offer a model
+// to every user. scripts/model_feed.swift checks a list before it is uploaded.
 // ---------------------------------------------------------------------------
 
 public struct ModelRelease: Codable, Equatable, Sendable {
@@ -47,32 +44,20 @@ public struct ModelRelease: Codable, Equatable, Sendable {
 }
 
 public struct ModelFeed: Sendable {
-    public enum FeedError: Error, Equatable { case unreadable, wrongSignature }
-
-    private struct Envelope: Codable {
-        var models: Data
-        var signature: Data
-    }
+    public enum FeedError: Error, Equatable { case unreadable }
 
     static let maxBytes = 256 * 1024
 
-    var key: Curve25519.Signing.PublicKey
     var load: @Sendable () async throws -> Data
 
-    public init(key: Curve25519.Signing.PublicKey, load: @escaping @Sendable () async throws -> Data) {
-        self.key = key
-        self.load = load
-    }
+    public init(load: @escaping @Sendable () async throws -> Data) { self.load = load }
 
-    /// From the app's Info.plist; nil without a key: then nothing is asked for.
+    /// From the app's Info.plist; nil without an address: then nothing is asked for.
     public init?(bundle: Bundle = .main) {
         guard let address = bundle.object(forInfoDictionaryKey: "SkyfallModelFeed") as? String,
-              let url = URL(string: address),
-              let text = bundle.object(forInfoDictionaryKey: "SkyfallModelFeedKey") as? String,
-              let raw = Data(base64Encoded: text), !raw.isEmpty,
-              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: raw)
+              let url = URL(string: address)
         else { return nil }
-        self.init(key: key) {
+        self.init {
             let session = URLSession(configuration: .ephemeral)
             defer { session.finishTasksAndInvalidate() }
             let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
@@ -84,17 +69,11 @@ public struct ModelFeed: Sendable {
 
     /// The newest model this app can run, if it is newer than the installed one.
     func newest(after installed: String, file: String = LITERT_MODEL_FILENAME) async throws -> ModelRelease? {
-        try Self.read(await load(), key: key)
-            .filter { $0.file == file && InstalledModel.isNewer($0.version, than: installed) }
-            .max { InstalledModel.isNewer($1.version, than: $0.version) }
-    }
-
-    static func read(_ data: Data, key: Curve25519.Signing.PublicKey) throws -> [ModelRelease] {
-        guard data.count <= maxBytes, let envelope = try? JSONDecoder().decode(Envelope.self, from: data)
-        else { throw FeedError.unreadable }
-        guard key.isValidSignature(envelope.signature, for: envelope.models) else { throw FeedError.wrongSignature }
-        guard let models = try? JSONDecoder().decode([ModelRelease].self, from: envelope.models)
+        let data = try await load()
+        guard data.count <= Self.maxBytes, let models = try? JSONDecoder().decode([ModelRelease].self, from: data)
         else { throw FeedError.unreadable }
         return models
+            .filter { $0.file == file && InstalledModel.isNewer($0.version, than: installed) }
+            .max { InstalledModel.isNewer($1.version, than: $0.version) }
     }
 }

@@ -153,13 +153,10 @@ expected secret names are documented in `.github/workflows/release.yml`.
 
 ## 9. A new language model, without a new app
 
-Installed apps read a signed list, `MODEL_FEED_URL` in `config/app.env`, and offer the
-newest model that is for them.
-
-Once, before the first list: `scripts/model_feed.swift key` makes the signing key in this
-Mac's login keychain and prints the public half, which goes into `MODEL_FEED_KEY`. Back up
-the key: only an app released with another one can replace it. Whoever has it can
-give a model to every user. While `MODEL_FEED_KEY` is empty the app does not look for models.
+Installed apps read a list, `MODEL_FEED_URL` in `config/app.env`, and offer the newest
+model that is for them. The list is not signed: whoever can write to the Hugging Face
+repository can offer a model to every user. A write token does that without the second
+factor, so keep write tokens limited to this repository and delete those not in use.
 
 For each model:
 
@@ -172,7 +169,7 @@ For each model:
 3. Write the list (the format is at the top of `scripts/model_feed.swift`). `file` is
    `LITERT_MODEL_FILENAME` of the apps it works with. `secondOpinionThreshold` comes from
    `bench second-opinion` with this model.
-4. `scripts/model_feed.swift sign LIST.json models.json`, then upload `models.json` last.
+4. `scripts/model_feed.swift models.json` checks the list. Upload `models.json` last.
    Apps see it within a day.
 
 To take 1.1 back, offer the file of 1.0 as 1.2: versions only go up. When the app's prompts

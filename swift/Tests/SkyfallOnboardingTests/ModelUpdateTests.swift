@@ -10,37 +10,23 @@ private struct Space: VolumeSpaceProviding {
 }
 
 @Suite struct ModelFeedTests {
-    private let key = Curve25519.Signing.PrivateKey()
-
     private func release(_ version: String, file: String = LITERT_MODEL_FILENAME) -> ModelRelease {
         ModelRelease(version: version, file: file, url: "https://x/\(version)", sha256: "a", bytes: 1, notes: ["en": "n"])
     }
 
-    private func signed(_ models: [ModelRelease], by signer: Curve25519.Signing.PrivateKey) throws -> Data {
-        let list = try JSONEncoder().encode(models)
-        return try JSONEncoder().encode(["models": list, "signature": signer.signature(for: list)])
-    }
-
     private func newest(_ data: Data, after installed: String = "1.0") async throws -> String? {
-        try await ModelFeed(key: key.publicKey) { data }.newest(after: installed)?.version
+        try await ModelFeed { data }.newest(after: installed)?.version
     }
 
     @Test("The newest model for this app is offered, and none that is not newer")
     func newest() async throws {
-        let data = try signed([release("1.9"), release("1.10"), release("1.2"), release("3.0", file: "another.litertlm")], by: key)
+        let data = try JSONEncoder().encode([release("1.9"), release("1.10"), release("1.2"), release("3.0", file: "another.litertlm")])
         #expect(try await newest(data) == "1.10")
         #expect(try await newest(data, after: "1.10") == nil)
     }
 
-    @Test("A list signed by somebody else, or changed after signing, is refused")
-    func signature() async throws {
-        await #expect(throws: ModelFeed.FeedError.wrongSignature) {
-            try await newest(signed([release("1.1")], by: Curve25519.Signing.PrivateKey()))
-        }
-        var parts = try JSONDecoder().decode([String: Data].self, from: signed([release("1.1")], by: key))
-        parts["models"] = try JSONEncoder().encode([release("1.5")])
-        let changed = try JSONEncoder().encode(parts)
-        await #expect(throws: ModelFeed.FeedError.wrongSignature) { try await newest(changed) }
+    @Test("Anything but a list is refused")
+    func unreadable() async throws {
         await #expect(throws: ModelFeed.FeedError.unreadable) { try await newest(Data("<html>".utf8)) }
     }
 }
@@ -128,8 +114,6 @@ private final class Home {
 }
 
 @MainActor @Suite(.serialized) struct ModelUpdaterTests {
-    private let key = Curve25519.Signing.PrivateKey()
-
     /// The updater belongs to the controller, which lives as long as the app.
     private static var alive: [OnboardingController] = []
 
@@ -159,9 +143,8 @@ private final class Home {
         let list = try JSONEncoder().encode([ModelRelease(
             version: "1.1", file: LITERT_MODEL_FILENAME, url: "https://x/2", sha256: digest, bytes: 5, notes: ["en": "Better"]
         )])
-        let data = try JSONEncoder().encode(["models": list, "signature": key.signature(for: list)])
         return ModelUpdater(
-            controller: controller, feed: ModelFeed(key: key.publicKey) { data }, space: Space(free: free), test: test)
+            controller: controller, feed: ModelFeed { list }, space: Space(free: free), test: test)
     }
 
     @Test("Checking downloads nothing; Update tries the model and Settings then describes the new one")
@@ -272,8 +255,7 @@ private final class Home {
             bytes: try #require(environment["UPDATE_BYTES"].flatMap { Int64($0) }), notes: ["en": "n"]
         )
         let list = try JSONEncoder().encode([release])
-        let data = try JSONEncoder().encode(["models": list, "signature": key.signature(for: list)])
-        let updater = ModelUpdater(controller: controller, feed: ModelFeed(key: key.publicKey) { data })
+        let updater = ModelUpdater(controller: controller, feed: ModelFeed { list })
         await updater.check()
         await updater.install()
         print("ended as \(updater.stage), version \(InstalledModel.load(from: root)?.version ?? "none")")
