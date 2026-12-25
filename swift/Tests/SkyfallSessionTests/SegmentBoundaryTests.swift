@@ -26,7 +26,7 @@ private final class TestDetector: SegmentDetector {
         defer { session.stop() }
         var finals: [String] = []
         session.setHandler { event in
-            if case .final(let text, _, _) = event { finals.append(text) }
+            if case .final(let text, _, _, _) = event { finals.append(text) }
         }
         session.feeder.feed(Array(repeating: 1, count: 9600))
         await session.reset()
@@ -70,7 +70,7 @@ private final class TestDetector: SegmentDetector {
         var events: [String] = []
         session.setHandler {
             switch $0 {
-            case .partial(let text, _, _, _), .final(let text, _, _): events.append(text)
+            case .partial(let text, _, _, _), .final(let text, _, _, _): events.append(text)
             case .endpoint: events.append("endpoint")
             case .activity: break
             }
