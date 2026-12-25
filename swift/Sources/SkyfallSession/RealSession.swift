@@ -424,6 +424,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// override still captures — the override is the test seam.
     public var thumbnailProvider: (@Sendable (Int32) async -> NSImage?)?
 
+    /// Tests: the microphone and what loads before it, instead of the real ones.
+    struct ListeningParts: Sendable {
+        var loadVoice: @Sendable () async throws -> Void
+        var warmModel: @Sendable () -> Void
+        var makeMic: @Sendable () -> MicSource
+    }
+    var listeningOverride: ListeningParts?
+
     // MARK: Live control injectables (round 12)
 
     /// The acting policy and the allowed apps (persisted).
@@ -550,6 +558,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private var voiceFeeder: VoiceAudioFeeder?
     private var micEnabled: Bool
     private var micStarting = false
+    /// Another session took over. Never cleared.
+    private var retired = false
+    /// The voice model while it loads.
+    private var voiceLoad: Task<Void, any Error>?
+    /// Held while a microphone is started and handed over, so that `retire`
+    /// does not miss one that is just opening. Taken before `lock`.
+    private let micOpening = NSLock()
     private var request: ActiveRequest?
     /// Typed while another request ran; starts as soon as that one has ended.
     private var nextRequest: String?
@@ -590,6 +605,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// plan; only deliberate movement past the threshold counts.
     private var takeoverAnchor: CGPoint?
     private var undoState: (offer: UndoOffer, appName: String?, requestText: String)?
+    private lazy var screenWords = ScreenWords(
+        mayRead: { [weak self] in self?.mayReadScreenWords() ?? false },
+        read: { [weak self] in await self?.readScreenWords() },
+        changed: { [weak self] in self?.sendScreenWords() }
+    )
     private lazy var defaultScreenProbe = TreeFreshnessProbe(treeFreshness)
 
     /// End-to-end time from request submission to the proposed action.
@@ -686,6 +706,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         self.actionLog = actionLog
         self.policyValue = liveSettings.policy
         self.voiceEngineKind = voiceEngine ?? VoiceSettings().engine
+        // Made here: it is used from several threads, and lazy is not safe there.
+        _ = screenWords
     }
 
     /// What this session does with an action it found.
@@ -715,6 +737,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     // MARK: SessionDriver
 
     public func start() async {
+        guard !isRetired else { return }
         KeyboardLayout.shared.startObserving()
         // Asking installs the tap when there is something to ask about: a
         // new user has not granted anything yet.
@@ -872,6 +895,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         withLock { awakeUntilMs = until }
         send(.awaitsPhrase(voiceSettings.activation == .wakePhrase && duration <= 0))
         guard duration > 0 else { return }
+        screenWords.refresh()
         Task.detached { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000))
             guard let self, withLock({ self.awakeUntilMs }) == until else { return }
@@ -895,6 +919,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func setHoldToTalkPressed(_ pressed: Bool) {
         guard voiceSettings.holdToTalk else { return }
         let changed = withLock { () -> Bool in
+            guard !retired else { return false }
             let was = holdToTalkPressed
             holdToTalkPressed = pressed
             return was != pressed
@@ -973,9 +998,35 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         withLock { clearQuestionLocked() }
     }
 
+    var isRetired: Bool { withLock { retired } }
+
+    /// Another session takes over: this one never listens again. On return its
+    /// microphone is closed, also one that was just opening, and what still
+    /// loads is dropped. A running request is left alone.
+    public func retire() {
+        let (load, voice) = withLock { () -> (Task<Void, any Error>?, UnifiedVoiceSession?) in
+            retired = true
+            micEnabled = false
+            holdToTalkPressed = false
+            defer {
+                voiceSession = nil
+                voiceFeeder = nil
+            }
+            return (voiceLoad, voiceSession)
+        }
+        load?.cancel()
+        // One that is opening is handed over first; no other will open.
+        micOpening.withLock {}
+        setMicEnabled(false, keepingQuestion: false)
+        if let voice { Task { @MainActor in voice.stop() } }
+    }
+
     private func setMicEnabled(_ enabled: Bool, keepingQuestion: Bool) {
-        withLock { micEnabled = enabled }
-        if enabled {
+        let turnsOn = withLock { () -> Bool in
+            micEnabled = enabled && !retired
+            return micEnabled
+        }
+        if turnsOn {
             Task { await startMic() }
         } else {
             let stopped = withLock { () -> MicSource? in
@@ -1211,7 +1262,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         guard proceed else { return }
 
-        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        let status = listeningOverride == nil ? AVCaptureDevice.authorizationStatus(for: .audio) : .authorized
         switch status {
         case .authorized:
             await beginListening()
@@ -1245,14 +1296,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         while true {
             // Turned off while the voice model loaded: do not open it at all.
-            let stillWanted = withLock { () -> Bool in
-                if !micEnabled { micStarting = false }
-                return micEnabled
-            }
-            guard stillWanted else { return reportMicOff() }
+            guard micStillWanted() else { return reportMicOff() }
+            // Round 11, section D: load the language model in the background so
+            // the first request does not pay it. Here and not after the load:
+            // the microphone may have been off then, and on again later.
+            warmModel()
 
             let choice = MicChoice(voiceSettings)
-            let mic = MicSource(deviceUID: choice.deviceUID, cancelsEcho: choice.cancelsEcho)
+            let mic = listeningOverride?.makeMic()
+                ?? MicSource(deviceUID: choice.deviceUID, cancelsEcho: choice.cancelsEcho)
             mic.onChunk = { [weak self] samples, rms in
                 // It may be turned off while it is still starting.
                 guard let self, withLock({ self.micEnabled }) else { return }
@@ -1261,10 +1313,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             mic.onEchoCancellation = { [weak self] missing in
                 self?.send(.echoCancellationMissing(missing))
             }
+            let outcome: MicChoice.Outcome
             do {
-                try mic.start()
+                outcome = try openMic(mic, choice)
             } catch {
-                mic.stop()
                 // Another one chosen meanwhile may work.
                 let reopens = withLock { () -> Bool in
                     let outcome = choice.outcome(enabled: micEnabled, wanted: MicChoice(voiceSettings))
@@ -1275,6 +1327,34 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 send(.voiceFailed("microphone failed to start (\(error))"))
                 send(.state(.micMuted))
                 return
+            }
+            switch outcome {
+            case .listen: return watchScreenWords()
+            case .reopen: continue
+            case .discard: return reportMicOff()
+            }
+        }
+    }
+
+    /// False when the microphone was turned off, which also ends its start.
+    private func micStillWanted() -> Bool {
+        withLock {
+            if !micEnabled { micStarting = false }
+            return micEnabled
+        }
+    }
+
+    /// Start `mic` and hand it over to the session, or stop it again. One step
+    /// for `retire`, which waits for it.
+    private func openMic(_ mic: MicSource, _ choice: MicChoice) throws -> MicChoice.Outcome {
+        try micOpening.withLock {
+            // The last look before the microphone goes on.
+            guard micStillWanted() else { return .discard }
+            do {
+                try mic.start()
+            } catch {
+                mic.stop()
+                throw error
             }
             // Before "listening", or the bar takes the phrase for said and opens
             // for a moment.
@@ -1291,13 +1371,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 }
                 return outcome
             }
-            switch outcome {
-            case .listen: return
-            case .reopen: mic.stop()
-            case .discard:
-                mic.stop()
-                return reportMicOff()
-            }
+            if outcome != .listen { mic.stop() }
+            return outcome
         }
     }
 
@@ -1311,25 +1386,27 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.voiceStarting(voiceEngineKind != .appleSpeechAnalyzer ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.voiceStarting(voiceEngineKind == .appleSpeechAnalyzer ? "Starting Apple speech…" : "Loading voice model…"))
         do {
             try await startVoiceSession()
         } catch {
-            send(.voiceFailed(voiceLoadError(error)))
+            if !isRetired { send(.voiceFailed(voiceLoadError(error))) }
             return false
         }
-        // Round 11, section D: listening has started - load the language
-        // model in the background so the first request does not pay it.
-        warmModel()
         return true
     }
 
     private func voiceLoadError(_ error: Error) -> String {
         switch voiceEngineKind {
         case .ultra, .redux, .phonon2:
-            return "Check the FluidAudio model, sherpa runtime and Silero VAD (\(error))"
+            guard VoiceEngineKind.sharedFilesPresent(modelsRoot: modelsRoot), voiceEngineKind.fluidModelPresent else {
+                return SessionSnapshot.fluidMissing
+            }
+            return "FluidAudio speech model failed to load (\(error))"
         case .parakeet:
             return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
+        case .qwen3ASR:
+            return "voice stack unavailable (sherpa-onnx dylib, Qwen3-ASR model or Silero VAD missing)"
         case .appleSpeechAnalyzer:
             return "Apple speech unavailable (\(error))"
         }
@@ -1343,19 +1420,40 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         await session.setHandler { [weak self] event in
             self?.handleVoiceEvent(event)
         }
-        try await session.start(
-            modelsRoot: modelsRoot,
-            silenceMs: vadSilenceMs,
-            partialIntervalMs: partialIntervalMs
-        )
-        let feeder = session.feeder
-        withLock {
-            voiceSession = session
-            voiceFeeder = feeder
+        let load = Task { [modelsRoot, vadSilenceMs, partialIntervalMs, listeningOverride] in
+            try Task.checkCancellation()
+            if let listeningOverride { return try await listeningOverride.loadVoice() }
+            try await session.start(
+                modelsRoot: modelsRoot,
+                silenceMs: vadSilenceMs,
+                partialIntervalMs: partialIntervalMs
+            )
         }
+        withLock {
+            voiceLoad = load
+            if retired { load.cancel() }
+        }
+        let loaded = await load.result
+        let feeder = session.feeder
+        let dropped = withLock { () -> Bool in
+            voiceLoad = nil
+            if !retired, case .success = loaded {
+                voiceSession = session
+                voiceFeeder = feeder
+            }
+            return retired
+        }
+        if dropped {
+            // Not every load can be interrupted: it may have ended all the same.
+            await session.stop()
+            throw CancellationError()
+        }
+        try loaded.get()
     }
 
     private func handleVoiceEvent(_ event: VoicePipelineEvent) {
+        // A decode that was still running when another session took over.
+        guard !isRetired else { return }
         switch event {
         case .activity(let speaking):
             if speaking {
@@ -1828,7 +1926,58 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let target = await TargetReader.read(excludePid: self.ownPid)
             let tree = try? self.treeFreshness.liveTree(frontPid: target.pid, excludePid: self.ownPid)
             self.withLock { self.prefetchingTree = false }
-            if let elements = tree?.tree.elements { self.prefill(elements, target: target) }
+            if let elements = tree?.tree.elements {
+                if voiceEngineKind == .appleSpeechAnalyzer { screenWords.note(Self.screenWords(of: elements, in: target)) }
+                self.prefill(elements, target: target)
+            }
+        }
+    }
+
+    // MARK: Names on the screen, for the speech recognizer
+
+    private static func screenWords(of elements: [Element], in target: TargetInfo) -> ScreenWords.Found {
+        ScreenWords.Found(pid: pid_t(target.pid), words: ScreenVocabulary.extract(
+            elements: elements, appName: target.appName, windowTitle: target.location
+        ))
+    }
+
+    /// Follow the front app and window. Only Apple's recognizer takes hints.
+    private func watchScreenWords() {
+        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return }
+        screenWords.start(ownPid: pid_t(ownPid))
+        treeFreshness.onWindowChange = { [weak self] in self?.screenWords.refresh() }
+        screenWords.refresh()
+    }
+
+    /// Whether the screen may be read with nothing said yet: only while what is
+    /// said next would be a request, and not while one is running.
+    private func mayReadScreenWords() -> Bool {
+        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return false }
+        let activation = voiceSettings.activation
+        return withLock {
+            guard micEnabled, mic != nil, request == nil else { return false }
+            switch activation {
+            case .handsFree: return true
+            case .wakePhrase: return awakeUntilMs > uptimeMs()
+            case .holdToTalk: return holdToTalkPressed
+            }
+        }
+    }
+
+    private func readScreenWords() async -> ScreenWords.Found? {
+        let target = await TargetReader.read(excludePid: ownPid)
+        guard target.pid > 0,
+            let tree = try? treeFreshness.liveTree(frontPid: target.pid, excludePid: ownPid)
+        else { return nil }
+        return Self.screenWords(of: tree.tree.elements, in: target)
+    }
+
+    /// Always the latest words: two of these may arrive in either order.
+    private func sendScreenWords() {
+        guard let session = withLock({ voiceSession }) else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            session.updateScreenHints(screenWords.current)
         }
     }
 
@@ -2358,6 +2507,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // An agent's request is no conversation with the person.
         if voiceSettings.activation == .wakePhrase {
             stayAwake(forMs: active.agent == nil ? voiceSettings.staysAwakeSeconds * 1000 : 0)
+        } else {
+            // It may have changed the screen, which was not read meanwhile.
+            screenWords.refresh()
         }
         if let agent = active.agent {
             agentBox.clear(agent)
@@ -4552,11 +4704,16 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func warmModel() {
         let root = modelsRoot
         let started = withLock { () -> Bool in
-            if warmedModel != nil || warmingModel { return false }
+            if retired || warmedModel != nil || warmingModel { return false }
             warmingModel = true
             return true
         }
         guard started else { return }
+        if let listeningOverride {
+            listeningOverride.warmModel()
+            withLock { warmingModel = false }
+            return
+        }
         Task.detached(priority: .userInitiated) { [weak self] in
             let loaded = try? spawnModel(
                 model: root.appendingPathComponent(SkyfallCore.LITERT_MODEL_FILENAME),

@@ -1,6 +1,5 @@
 import AVFoundation
 import Foundation
-import NaturalLanguage
 import SkyfallCore
 import SkyfallSession
 import SkyfallVoice
@@ -9,7 +8,6 @@ import SkyfallVoice
 protocol ReplySpeaking: AnyObject {
     var onChange: ((String?) -> Void)? { get set }
     var isSpeaking: Bool { get }
-    var replyEngine: ReplyVoiceEngine { get }
     func speak(_ text: String)
     func stop()
 }
@@ -26,18 +24,17 @@ protocol ReplyPlayback: AnyObject {
 final class ReplySpeaker: ReplySpeaking {
     private let settings: VoiceSettings
     private let system: () -> any ReplyPlayback
-    private let neural: (any ReplySynthesis) -> any ReplyPlayback
+    private let neural: (SherpaTtsEngine) -> any ReplyPlayback
     private var engine: SherpaTtsEngine?
     private var playback: (any ReplyPlayback)?
     private var currentID: UUID?
     var onChange: ((String?) -> Void)?
     var isSpeaking: Bool { currentID != nil }
-    var replyEngine: ReplyVoiceEngine { settings.replyEngine }
 
     init(
         settings: VoiceSettings = VoiceSettings(),
         system: @escaping () -> any ReplyPlayback = { SystemReplyPlayback() },
-        neural: @escaping (any ReplySynthesis) -> any ReplyPlayback = { SherpaTtsPlayback(engine: $0) }
+        neural: @escaping (SherpaTtsEngine) -> any ReplyPlayback = { SherpaTtsPlayback(engine: $0) }
     ) {
         self.settings = settings
         self.system = system
@@ -48,10 +45,7 @@ final class ReplySpeaker: ReplySpeaking {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         interrupt()
-        if settings.replyEngine == .phonon, NLLanguageRecognizer.dominantLanguage(for: trimmed) == .english {
-            engine = nil
-            start(neural(PhononSynthesis()), text: trimmed)
-        } else if settings.replyEngine == .kokoro {
+        if settings.replyEngine == .kokoro {
             let engine = engine ?? SherpaTtsEngine(modelsRoot: SkyfallCore.modelRoot())
             self.engine = engine
             start(neural(engine), text: trimmed)

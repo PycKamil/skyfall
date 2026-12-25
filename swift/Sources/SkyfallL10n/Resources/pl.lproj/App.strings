@@ -25,8 +25,10 @@
 "voice.preview" = "Cześć, jestem Skyfall. Tak brzmi mój głos.";
 "voice.runtime" = "biblioteka rozpoznawania mowy";
 "voice.parakeet" = "model mowy Parakeet";
+"voice.qwen3ASR" = "model mowy Qwen3-ASR";
 "voice.detector" = "wykrywanie głosu";
 "voice.missing" = "Głos wyłączony. Nie zainstalowano: %@. Pobierz w menu Ustawienia › Modele";
+"voice.fluid.missing" = "Głos wyłączony. Nie zainstalowano: %@. Uruchom skyfall-setup-voice %@";
 "voice.microphone" = "mikrofon";
 "voice.lidClosed" = "Brak dźwięku: %@ nie działa przy zamkniętej pokrywie. Wybierz inne urządzenie w menu Ustawienia › Głos.";
 "voice.silence" = "Brak dźwięku. Źródło: %@. Sprawdź je w menu Ustawienia › Głos.";

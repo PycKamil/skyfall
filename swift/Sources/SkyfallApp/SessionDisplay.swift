@@ -60,8 +60,8 @@ struct SessionDisplay {
     ])
     private static let errors = Phrases([
         "status.refused", "status.capture", "status.micFailed", "status.voiceUnavailable",
-        "status.appleFailed", "status.walkFailed", "status.cascadeFailed", "status.planFailed",
-        "status.tap",
+        "status.qwen3Unavailable", "status.fluidUnavailable", "status.fluidFailed", "status.appleFailed",
+        "status.walkFailed", "status.cascadeFailed", "status.planFailed", "status.tap",
     ])
     private static let explanations = Phrases([
         "status.paused", "status.retry", "status.stopReason", "proposal.decline", "question.changed", "reason.lookAgain",
@@ -183,7 +183,7 @@ struct SessionDisplay {
     }
 
     /// Never read typed text or URLs aloud — those can be secrets.
-    func spokenConfirmation(_ action: ProposedAction, engine: ReplyVoiceEngine = .system) -> String {
+    func spokenConfirmation(_ action: ProposedAction) -> String {
         func word(_ key: String) -> String { l10n.string(key, table: .session) }
         let result: String
         switch action.kind {
@@ -195,13 +195,7 @@ struct SessionDisplay {
         case .openURL: result = word("spoken.link")
         case .point: result = l10n.format("spoken.point", table: .session, action.label ?? word("spoken.it"))
         case .highlight: result = word("spoken.highlight")
-        default:
-            if engine == .phonon, l10n == .english { return "I finished the task." }
-            result = word("spoken.other")
-        }
-        // Phonon can pronounce “Done — opened” as “Don't open”.
-        if engine == .phonon, l10n == .english {
-            return "I \(result)" + (result.last.map { ".!?".contains($0) } == true ? "" : ".")
+        default: result = word("spoken.other")
         }
         return l10n.format("spoken.done", table: .session, result)
     }

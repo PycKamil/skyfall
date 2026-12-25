@@ -1,5 +1,5 @@
 import XCTest
-import SkyfallVoice
+@testable import SkyfallVoice
 import SkyfallCore
 
 // Deterministic unit tests for the voice spike library: normalization, WER,
@@ -268,6 +268,26 @@ final class WavIOTests: XCTestCase {
         XCTAssertLessThan(raw.samples[1], 0.03)
         let converted = try WavFile.readMono16k(url)
         XCTAssertEqual(converted.samples.count, 8000, accuracy: 2)
+    }
+}
+
+final class AppleSpeechEngineTests: XCTestCase {
+    func testMergesScreenHintsAheadOfBaseHints() {
+        let engine = AppleSpeechEngine(language: "en-US", hints: ["Safari", "Slack", "Notes"])
+        XCTAssertEqual(engine.currentHints, ["Safari", "Slack", "Notes"])
+
+        engine.updateScreenHints(["Lark Lab", "slack", "Threads"])
+        XCTAssertEqual(engine.currentHints, ["Lark Lab", "slack", "Threads", "Safari", "Notes"])
+
+        // Clearing foreground terms restores base hints.
+        engine.updateScreenHints([])
+        XCTAssertEqual(engine.currentHints, ["Safari", "Slack", "Notes"])
+
+        // Cap at AppleSpeechEngine.maxHints.
+        let many = (0..<(AppleSpeechEngine.maxHints + 20)).map { "Term\($0)" }
+        engine.updateScreenHints(many)
+        XCTAssertEqual(engine.currentHints.count, AppleSpeechEngine.maxHints)
+        XCTAssertEqual(engine.currentHints.first, "Term0")
     }
 }
 

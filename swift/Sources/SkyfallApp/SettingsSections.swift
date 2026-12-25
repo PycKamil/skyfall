@@ -336,6 +336,8 @@ struct SpeechLanguageRow: View {
             Text(l10n.string("voice.language", table: .settings))
             Text(engine == .appleSpeechAnalyzer
                  ? l10n.string("voice.language.detail", table: .settings)
+                 : engine == .qwen3ASR
+                 ? l10n.string("voice.language.qwen3ASR", table: .settings)
                  : l10n.string("voice.language.apple", table: .settings))
         }
         .pickerStyle(.menu)
@@ -569,10 +571,9 @@ struct ReplyVoiceRows: View {
 
     var body: some View {
         Group {
-            let available = engine != .kokoro || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
+            let available = engine == .system || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
             Picker(l10n.string("reply.engine", table: .settings), selection: $engine) {
                 Text(l10n.string("reply.system", table: .settings)).tag(ReplyVoiceEngine.system)
-                Text("Phonon 31M (en)").tag(ReplyVoiceEngine.phonon)
                 Text(l10n.string("reply.kokoro", table: .settings)).tag(ReplyVoiceEngine.kokoro)
             }
             .pickerStyle(.menu)
@@ -590,8 +591,6 @@ struct ReplyVoiceRows: View {
                     .onChange(of: voice) { VoiceSettings().englishReplyVoice = voice }
                 voicePicker("reply.chinese", choices: menu, selection: $chinese)
                     .onChange(of: chinese) { VoiceSettings().chineseReplyVoice = chinese }
-            } else if engine == .phonon {
-                Text(l10n.string("reply.phonon.detail", table: .settings)).font(.caption)
             } else if available {
                 Picker(l10n.string("reply.speaker", table: .settings), selection: $speaker) {
                     ForEach(VoiceSettings.kokoroSpeakers.indices, id: \.self) { id in
@@ -606,22 +605,20 @@ struct ReplyVoiceRows: View {
                         .accessibilityLabel(l10n.string("reply.get.label", table: .settings))
                 }
             }
-            if engine != .phonon {
-                LabeledContent(l10n.string("reply.speed", table: .settings)) {
-                    Slider(
-                        value: Binding(get: { speed }, set: { speed = $0; VoiceSettings().replySpeed = $0 }),
-                        in: VoiceSettings.replySpeeds
-                    ) {
-                        Text(l10n.string("reply.speed", table: .settings))
-                    } minimumValueLabel: {
-                        Text(l10n.string("reply.slow", table: .settings)).font(.caption)
-                    } maximumValueLabel: {
-                        Text(l10n.string("reply.fast", table: .settings)).font(.caption)
-                    }
-                    .labelsHidden()
-                    .foregroundStyle(.secondary)
-                    .frame(width: 240)
+            LabeledContent(l10n.string("reply.speed", table: .settings)) {
+                Slider(
+                    value: Binding(get: { speed }, set: { speed = $0; VoiceSettings().replySpeed = $0 }),
+                    in: VoiceSettings.replySpeeds
+                ) {
+                    Text(l10n.string("reply.speed", table: .settings))
+                } minimumValueLabel: {
+                    Text(l10n.string("reply.slow", table: .settings)).font(.caption)
+                } maximumValueLabel: {
+                    Text(l10n.string("reply.fast", table: .settings)).font(.caption)
                 }
+                .labelsHidden()
+                .foregroundStyle(.secondary)
+                .frame(width: 240)
             }
             if available {
                 LabeledContent(l10n.string("reply.try", table: .settings)) {

@@ -148,6 +148,7 @@ public final class UnifiedVoiceSession {
 
     // Apple state (SpeechAnalyzer)
     private var appleEngine: AppleSpeechEngine?
+    private var screenHints: [String] = []
     private var appleSpeaking = false
     private var appleSpeechStart = 0
     private var lastApplePartial = ""
@@ -204,9 +205,9 @@ public final class UnifiedVoiceSession {
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
         switch kind {
-        case .parakeet, .ultra, .redux, .phonon2:
+        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
             guard let modelsRoot else {
-                throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for Parakeet")
+                throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for \(kind.displayName)")
             }
             let selected = kind
             let loaded: SegmentedEngine
@@ -221,6 +222,7 @@ public final class UnifiedVoiceSession {
 
         case .appleSpeechAnalyzer:
             let engine = Self.makeAppleEngine()
+            if !screenHints.isEmpty { engine.updateScreenHints(screenHints) }
             appleEngine = engine
             do {
                 try await engine.start()
@@ -240,11 +242,17 @@ public final class UnifiedVoiceSession {
         )
     }
 
+    /// Update contextual speech recognition hints with visible foreground screen terms.
+    public func updateScreenHints(_ terms: [String]) {
+        screenHints = terms
+        appleEngine?.updateScreenHints(terms)
+    }
+
     /// Flush buffered audio and emit any remaining utterance.
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet, .ultra, .redux, .phonon2:
+        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
             flushParakeet()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
@@ -275,13 +283,14 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet, .ultra, .redux, .phonon2:
+        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
             parakeetEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
             consumersTask = nil
             appleEngine?.stop()
             let engine = Self.makeAppleEngine()
+            if !screenHints.isEmpty { engine.updateScreenHints(screenHints) }
             appleEngine = engine
             do {
                 try await engine.start()
@@ -315,7 +324,7 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed(generation: item.generation) }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet, .ultra, .redux, .phonon2:
+        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
             acceptParakeet(item.samples)
         case .appleSpeechAnalyzer:
             acceptApple(item.samples)

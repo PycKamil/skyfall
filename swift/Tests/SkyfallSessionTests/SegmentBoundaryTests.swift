@@ -35,6 +35,25 @@ private final class TestDetector: SegmentDetector {
         #expect(finals == ["new"])
     }
 
+    @Test func oneTapCanEndOneSentenceAndStartAnother() async throws {
+        let session = UnifiedVoiceSession(segmenter: SpeechSegmenter(detector: TestDetector())) { samples in
+            samples.contains(2) && samples.contains(3) && !samples.contains(1) ? "second" : "first"
+        }
+        defer { session.stop() }
+        var partials: [String] = []
+        session.setHandler {
+            if case .partial(let text, _, _, _) = $0 { partials.append(text) }
+        }
+        // One tap carries speech, one silent detector slice, then a new word.
+        let first = [Float](repeating: 1, count: 3200)
+        let gap = [Float](repeating: 0, count: SpeechSegmenter.sliceSamples)
+        session.feeder.feed(first + gap + [Float](repeating: 2, count: 4800))
+        session.feeder.feed([Float](repeating: 3, count: 4800))
+        await session.feeder.drain()
+        for _ in 0..<100 where partials.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(partials == ["second"])
+    }
+
     @Test(arguments: [true, false])
     func latePartialIsDiscarded(explicitFlush: Bool) async throws {
         let began = AsyncStream<Void>.makeStream()

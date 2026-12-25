@@ -460,6 +460,7 @@ private struct SettingsPane: View {
     let onOpenHistory: () -> Void
 
     @State private var advancedThreshold = false
+    @State private var usableFluidEngines: Set<VoiceEngineKind> = []
     @State private var languagePreference = UILanguagePreference.load()
 
     private var demoApps: [DemoAppEntry] {
@@ -691,19 +692,19 @@ private struct SettingsPane: View {
         .disabled(!micEnabled)
         Section(l10n.string("voice.speech", table: .settings)) {
             Picker(selection: $voiceEngine) {
-                ForEach(VoiceEngineKind.allCases, id: \.self) { kind in
-                    Text(kind.isFluid ? kind.displayName : l10n.string(
-                        kind == .parakeet ? "voice.parakeet" : "voice.apple", table: .settings
-                    )).tag(kind)
+                ForEach(VoiceEngineKind.offered(usable: usableFluidEngines, selected: voiceEngine), id: \.self) { kind in
+                    Text(voiceEngineName(kind)).tag(kind)
                 }
             } label: {
                 Text(l10n.string("voice.engine", table: .settings))
-                Text(l10n.string(
-                    voiceEngine.isFluid ? "voice.fluid.detail" :
-                        (voiceEngine == .parakeet ? "voice.parakeet.detail" : "voice.apple.detail"), table: .settings
-                ))
+                Text(l10n.string(Self.voiceEngineDetailKey(voiceEngine), table: .settings))
             }
             .pickerStyle(.menu)
+            .task {
+                // Reads whole models, so never in the body.
+                let root = SkyfallCore.modelRoot()
+                usableFluidEngines = await Task.detached { VoiceEngineKind.usableFluidEngines(modelsRoot: root) }.value
+            }
             if voiceEngine == .ultra || voiceEngine == .redux {
                 FluidLanguageRow(onChange: onSpeechLanguageChange)
             } else if voiceEngine != .phonon2 {
@@ -721,6 +722,24 @@ private struct SettingsPane: View {
             )
         }
         SpeechCorrectionsSection()
+    }
+
+    private func voiceEngineName(_ kind: VoiceEngineKind) -> String {
+        switch kind {
+        case .parakeet: l10n.string("voice.parakeet", table: .settings)
+        case .qwen3ASR: l10n.string("voice.qwen3ASR", table: .settings)
+        case .ultra, .redux, .phonon2: kind.displayName
+        case .appleSpeechAnalyzer: l10n.string("voice.apple", table: .settings)
+        }
+    }
+
+    private static func voiceEngineDetailKey(_ kind: VoiceEngineKind) -> String {
+        switch kind {
+        case .parakeet: "voice.parakeet.detail"
+        case .qwen3ASR: "voice.qwen3ASR.detail"
+        case .ultra, .redux, .phonon2: "voice.fluid.detail"
+        case .appleSpeechAnalyzer: "voice.apple.detail"
+        }
     }
 
     // MARK: Models
@@ -989,6 +1008,7 @@ private struct ModelsSections: View {
         let key = switch package.kind {
         case .language: "models.gemma"
         case .voice: "models.parakeet"
+        case .qwen3ASR: "models.qwen3"
         case .tts: "models.kokoro"
         }
         return l10n.string(key, table: .settings)

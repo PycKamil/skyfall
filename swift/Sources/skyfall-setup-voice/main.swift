@@ -11,8 +11,8 @@ do {
     let lock = try ModelsLock.bundledOrRepo()
     let manager = DownloadManager()
     let root = SkyfallCore.modelRoot()
-    for id in ["sherpa-onnx-runtime", "silero-vad-v5"] {
-        guard let artifact = lock.voice.first(where: { $0.id == id }) else { throw SetupError.missingArtifact }
+    guard lock.voiceRuntime.count == 2 else { throw SetupError.missingArtifact }
+    for artifact in lock.voiceRuntime {
         if manager.isInstalled(artifact, modelsRoot: root) { continue }
         try await manager.fetch(artifact, modelsRoot: root)
         try manager.install(artifact, modelsRoot: root)

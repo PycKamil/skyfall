@@ -1253,6 +1253,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startSession(demo: Bool) {
         (driver as? RealSession)?.stopAgentTask()
         eventTask?.cancel()
+        // Before the new one listens: a start that still runs keeps the old
+        // session alive, and would open its microphone too.
+        (driver as? RealSession)?.retire()
         voicePreview?.cancel()
         replySpeaker.stop()
         replySpeaker.onChange = nil
@@ -1388,7 +1391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   let action = snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }
-            replySpeaker.speak(display.spokenConfirmation(action, engine: replySpeaker.replyEngine))
+            replySpeaker.speak(display.spokenConfirmation(action))
         default:
             break
         }

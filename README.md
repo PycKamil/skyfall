@@ -370,7 +370,9 @@ turns this on too, and what still sounds like the reply is ignored. You can talk
 it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
-download. It gets the names of your apps as hints, and a fresh analyzer for each
+download. It gets the names of your apps and of what is on the screen
+as hints: while it listens for a request, Skyfall reads the front window when you
+switch to it, on this Mac only. It gets a fresh analyzer for each
 phrase, because a used one loses words. The code is in
 [`SkyfallVoice`](swift/Sources/SkyfallVoice) and
 [`SkyfallSession`](swift/Sources/SkyfallSession);
@@ -378,7 +380,7 @@ phrase, because a used one loses words. The code is in
 
 ### Optional local speech engines (Apple silicon)
 
-**Recognition.** Skip the voice package during onboarding if you only want
+Skip the voice package during onboarding if you only want
 Core ML recognition. See the [model credits and licenses](THIRD_PARTY_NOTICES.md#optional-local-voice-setup)
 before downloading. From the source checkout, run one of these commands:
 
@@ -389,39 +391,24 @@ swift run skyfall-setup-voice redux    # smaller Parakeet Redux
 swift run skyfall-setup-voice phonon2  # Phonon-2, English
 ```
 
-Choose the matching engine in **Settings → Voice**. The command installs
+Then choose the matching engine in **Settings → Voice**, which lists only
+the ones that are installed and intact. The command installs
 the sherpa runtime and Silero VAD from the lock file without downloading
 the original Parakeet recognizer. It verifies the selected model in the
 shared FluidAudio cache, downloading a pinned revision from Hugging Face
-only if absent. A mismatched cache is left untouched. If setup reports a
-mismatch, quit apps using the model, move that model folder aside as a
+only if absent. A cache that another app downloaded is used as it is when
+its files match; one that does not match is left untouched. If setup reports
+a mismatch, quit apps using the model, move the folder it names aside as a
 backup and rerun setup. The app checks the model again and loads it
 offline. First use can take several minutes while
 Core ML compiles the encoder. Subsequent utterances reuse the loaded model.
 The original partial transcripts, endpoint detection and hold-to-talk
 controls still apply.
 
-**English replies.** From the repository root, start the optional local
-helper in a terminal (Python 3.12 or 3.13 with `uv`):
-
-```sh
-uv run --python 3.13 --with ptts==0.6.0 --with numpy scripts/phonon_voice.py
-```
-
-Wait for the ready message, enable **Speak replies** and select **Phonon
-31M (en)** in **Settings → Voice**. The helper loads the English Q8 model
-and Delia voice at startup and stays warm until you press Control-C.
-The helper does not pin NumPy or the model and voice revisions.
-No login item is installed. The app sends reply text, one sentence at a
-time, to the process listening on `127.0.0.1:8084`. Only select this option
-when you trust that listener. It is unauthenticated and other local apps
-can use it. Skyfall refuses HTTP redirects. Only replies detected as English
-use Phonon. Short or ambiguous replies may use the system voice. If synthesis fails, the system voice reads the
-unplayed remainder. Phonon runs at its native speed.
-
-To return to the defaults, select Parakeet TDT (install it in Models if
-needed) and the system reply voice. The FluidAudio cache is shared with
-other apps and is managed separately from Skyfall’s Models tab.
+To return to the default, select Parakeet TDT (install it in Models if
+needed). The FluidAudio cache is shared with other apps and is managed
+separately from Skyfall’s Models tab. While it holds one of these models,
+removing a voice model there keeps the sherpa runtime and Silero VAD.
 
 ### Voice benchmarks
 

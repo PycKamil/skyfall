@@ -60,6 +60,9 @@
 "voice.title" = "Voice recognition";
 "voice.parakeet.title" = "Parakeet";
 "voice.parakeet.detail" = "Recommended · best result in Skyfall’s voice benchmark · %@";
+"voice.qwen3ASR.title" = "Qwen3-ASR 0.6B";
+"voice.qwen3ASR.detail" = "Mandarin, English and mixed speech · %@";
+"voice.qwen3ASR.included" = "Included with Qwen3-ASR";
 "voice.apple.title" = "Apple SpeechAnalyzer";
 "voice.apple.detail" = "On-device Apple speech recognition · no model download";
 "voice.skip.title" = "Skip voice for now";

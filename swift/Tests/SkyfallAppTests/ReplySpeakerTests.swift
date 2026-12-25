@@ -11,34 +11,6 @@ import Testing
         return VoiceSettings(defaults: defaults)
     }
 
-    @Test(arguments: ["Google Chrome", "T3 Code (Beta)"])
-    func phononConfirmsOnlyCompletedActions(_ app: String) throws {
-        let preferences = try settings()
-        preferences.replyEngine = .phonon
-        let player = Player()
-        let speaker = ReplySpeaker(settings: preferences, system: { player }, neural: { _ in player })
-        var spoken: [String] = []
-        speaker.onChange = { if let text = $0 { spoken.append(text) } }
-        var snapshot = SessionSnapshot()
-        let action = ProposedAction(kind: .open, p: nil, needsConfirmation: false, stage: .rule, app: app)
-        snapshot.apply(.proposedAction(action))
-        AppDelegate.speakEvent(.responseDone(.cancelled), snapshot: snapshot, replySpeaker: speaker)
-        AppDelegate.speakEvent(.responseDone(.failed), snapshot: snapshot, replySpeaker: speaker)
-        #expect(spoken.isEmpty)
-        AppDelegate.speakEvent(.responseDone(.completed), snapshot: snapshot, replySpeaker: speaker)
-        #expect(spoken == ["I opened \(app)."])
-        #expect(AppDelegate.spokenDisplay.spokenConfirmation(action, engine: .kokoro) == "Done — opened \(app)")
-    }
-
-    @Test func phononOmitsPrivateContent() {
-        let display = AppDelegate.spokenDisplay
-        let typing = ProposedAction(kind: .type, p: nil, needsConfirmation: false, stage: .rule, text: "private")
-        let link = ProposedAction(kind: .openURL, p: nil, needsConfirmation: false, stage: .rule,
-                                  text: "https://example.org/private")
-        #expect(display.spokenConfirmation(typing, engine: .phonon) == "I typed into the field.")
-        #expect(display.spokenConfirmation(link, engine: .phonon) == "I opened the link.")
-    }
-
     @Test func languageAndQuality() {
         #expect(ReplyVoices.language(of: "已打开 Safari。") == "zh")
         #expect(ReplyVoices.language(of: "这是中文。") == "zh")
@@ -239,60 +211,6 @@ import Testing
         #expect(second.stops == 1)
         #expect(!speaker.isSpeaking)
         #expect(events == ["One", "Two", nil])
-    }
-
-    @Test func onlyOptedInEnglishRepliesReachPhonon() throws {
-        let prefs = try settings()
-        let system = Player(), kokoro = Player(), phonon = Player()
-        var phononCalls = 0
-        let speaker = ReplySpeaker(settings: prefs, system: { system }, neural: { engine in
-            if engine is PhononSynthesis {
-                phononCalls += 1
-                return phonon
-            }
-            return kokoro
-        })
-
-        speaker.speak("I opened Google Chrome.")
-        #expect(system.text == "I opened Google Chrome.")
-        prefs.replyEngine = .kokoro
-        speaker.speak("I opened T3 Code (Beta).")
-        #expect(kokoro.text == "I opened T3 Code (Beta).")
-        prefs.replyEngine = .system
-        speaker.speak("I opened Safari.")
-        #expect(system.text == "I opened Safari.")
-        prefs.replyEngine = .phonon
-        speaker.speak("La ventana está abierta.")
-        #expect(system.text == "La ventana está abierta.")
-        #expect(phononCalls == 0)
-
-        speaker.speak("I opened Google Chrome.")
-        #expect(phonon.text == "I opened Google Chrome.")
-        speaker.speak("I opened T3 Code (Beta).")
-        #expect(phonon.text == "I opened T3 Code (Beta).")
-        #expect(phononCalls == 2)
-        speaker.stop()
-    }
-
-    @Test func phononRoutesEnglishAndFallsBackOnce() throws {
-        let prefs = try settings()
-        prefs.replyEngine = .phonon
-        let system = Player(), local = Player()
-        let speaker = ReplySpeaker(settings: prefs, system: { system }, neural: { engine in
-            #expect(engine is PhononSynthesis)
-            return local
-        })
-        speaker.speak("你好。")
-        #expect(system.text == "你好。")
-        speaker.speak("La ventana está abierta.")
-        #expect(system.text == "La ventana está abierta.")
-        #expect(local.text == nil)
-        speaker.speak("Open Notes.")
-        #expect(local.text == "Open Notes.")
-        local.completion?("Open Notes.")
-        #expect(system.text == "Open Notes.")
-        system.completion?(nil)
-        #expect(!speaker.isSpeaking)
     }
 
     @Test func neuralFallbackKeepsOneEchoWindow() throws {

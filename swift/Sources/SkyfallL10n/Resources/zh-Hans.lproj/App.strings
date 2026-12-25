@@ -25,8 +25,10 @@
 "voice.preview" = "你好，我是 Skyfall。这是我的声音。";
 "voice.runtime" = "语音运行库";
 "voice.parakeet" = "Parakeet 语音模型";
+"voice.qwen3ASR" = "Qwen3-ASR 语音模型";
 "voice.detector" = "语音检测器";
 "voice.missing" = "语音已关闭，尚未安装%@。请前往“设置”›“模型”下载";
+"voice.fluid.missing" = "语音已关闭，尚未安装%@。请运行 skyfall-setup-voice %@";
 "voice.microphone" = "麦克风";
 "voice.lidClosed" = "没有声音。合盖后，%@ 已关闭。请在“设置”›“语音”中选用其他麦克风。";
 "voice.silence" = "%@ 没有声音。请在“设置”›“语音”中检查麦克风。";

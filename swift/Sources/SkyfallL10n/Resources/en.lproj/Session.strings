@@ -191,6 +191,9 @@
 "status.capture" = "Screen capture failed";
 "status.micFailed" = "microphone failed to start (%@)";
 "status.voiceUnavailable" = "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)";
+"status.qwen3Unavailable" = "voice stack unavailable (sherpa-onnx dylib, Qwen3-ASR model or Silero VAD missing)";
+"status.fluidUnavailable" = "voice stack unavailable (sherpa-onnx dylib, FluidAudio model or Silero VAD missing)";
+"status.fluidFailed" = "FluidAudio speech model failed to load (%@)";
 "status.appleFailed" = "Apple speech unavailable (%@)";
 "status.walkFailed" = "screen walk failed (%@)";
 "status.cascadeFailed" = "cascade failed (%@)";

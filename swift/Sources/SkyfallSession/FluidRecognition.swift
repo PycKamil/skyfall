@@ -34,7 +34,29 @@ extension VoiceEngineKind {
 
     public var fluidModelPresent: Bool {
         guard let model = fluidModel else { return false }
-        return model.hasRevision(model.directory) && AsrModels.modelsExist(at: model.directory, version: model.version)
+        return model.isPresent(at: model.directory)
+    }
+
+    /// The runtime and voice detector that FluidAudio engines share with the
+    /// sherpa-onnx ones.
+    static func sharedFilesPresent(modelsRoot: URL) -> Bool {
+        sherpaLibraryPath(modelsRoot: modelsRoot) != nil && FileManager.default.fileExists(
+            atPath: modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx").path)
+    }
+
+    /// The FluidAudio engines that would load now. Hashes every installed
+    /// model: call it off the main thread.
+    public static func usableFluidEngines(modelsRoot: URL) -> Set<VoiceEngineKind> {
+        guard sharedFilesPresent(modelsRoot: modelsRoot) else { return [] }
+        return Set(allCases.filter { kind in
+            kind.fluidModel.map { $0.isUsable(at: $0.directory) } ?? false
+        })
+    }
+
+    /// The engines to choose from: a FluidAudio one only when it is usable, or
+    /// already selected, so that the picker can show the selection.
+    public static func offered(usable: Set<VoiceEngineKind>, selected: VoiceEngineKind) -> [VoiceEngineKind] {
+        allCases.filter { !$0.isFluid || usable.contains($0) || $0 == selected }
     }
 
     // Only the explicit setup command may download. Never replace a shared cache.
@@ -51,17 +73,24 @@ struct FluidModel: Sendable {
     let digest: String
     var directory: URL { AsrModels.defaultCacheDirectory(for: version) }
 
+    /// The files are there; their contents are not checked.
+    func isPresent(at root: URL) -> Bool {
+        AsrModels.modelsExist(at: root, version: version)
+    }
+
+    func isUsable(at root: URL) -> Bool {
+        isPresent(at: root) && (try? verify(root)) != nil
+    }
+
     // Fetch files without asking Core ML to open unverified weights.
     func install(at target: URL) async throws {
         let fm = FileManager.default
         if (try? fm.destinationOfSymbolicLink(atPath: target.path)) != nil {
-            throw SkyfallVoiceError("Unexpected model link")
+            throw SkyfallVoiceError("Unexpected model link: \(target.path)")
         }
         if fm.fileExists(atPath: target.path) {
+            // The contents decide. Another app may have written another marker, or none.
             try verify(target)
-            guard hasRevision(target) else {
-                throw SkyfallVoiceError("The shared FluidAudio cache has a different revision marker")
-            }
             return
         }
         let staging = target.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
@@ -98,49 +127,37 @@ struct FluidModel: Sendable {
         }
         let fm = FileManager.default
         guard try root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
-            throw SkyfallVoiceError("Unexpected model link")
+            throw SkyfallVoiceError("Unexpected model link: \(root.path)")
         }
         var lines: [String] = []
         for path in try fm.subpathsOfDirectory(atPath: root.path).sorted() {
             let url = root.appendingPathComponent(path)
             let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey])
-            guard values.isSymbolicLink != true else { throw SkyfallVoiceError("Unexpected model link") }
+            guard values.isSymbolicLink != true else { throw SkyfallVoiceError("Unexpected model link: \(url.path)") }
             if values.isDirectory == true || path == ".fluidaudio-revision" { continue }
-            guard values.isRegularFile == true else { throw SkyfallVoiceError("Unexpected model file") }
+            guard values.isRegularFile == true else { throw SkyfallVoiceError("Unexpected model file: \(url.path)") }
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
             lines.append("\(path):\(hex(SHA256.hash(data: data)))\n")
         }
         return hex(SHA256.hash(data: Data(lines.joined().utf8)))
     }
 
-    func hasRevision(_ root: URL) -> Bool {
-        let marker = root.appendingPathComponent(".fluidaudio-revision")
-        let stored = try? String(contentsOf: marker, encoding: .utf8)
-        return stored?.trimmingCharacters(in: .whitespacesAndNewlines) == revision
-    }
-
     func verify(_ root: URL) throws {
         guard try Self.fingerprint(root) == digest else {
-            throw SkyfallVoiceError("FluidAudio cache does not match the pinned model revision")
+            throw SkyfallVoiceError("FluidAudio cache does not match the pinned model revision: \(root.path)")
         }
     }
 
-    // FluidAudio's registry is process-global. Configure it once before the first load.
-    private static let configure: Void = {
-        let models = VoiceEngineKind.allCases.compactMap(\.fluidModel)
-        ModelRegistry.revisionOverrides = Dictionary(uniqueKeysWithValues: models.map { ($0.repo, $0.revision) })
-        ModelHub.offlineMode = true
-    }()
-
     func load() async throws -> FluidDecoder {
         try verify(directory)
-        _ = Self.configure
-        let models = try await AsrModels.load(from: directory, version: version,
-                                              encoderComputeUnits: .cpuAndNeuralEngine)
+        // `AsrModels.load` refuses a cache with another revision marker, or none.
+        // The contents were verified, so load exactly these files. Never downloads.
+        let models = try AsrModels.loadLocal(from: directory, version: version,
+                                             encoderComputeUnits: .cpuAndNeuralEngine)
         let manager = AsrManager(config: .default)
         try await manager.loadModels(models)
         let hint = version == .phonon2 ? Language.english : Language(rawValue: VoiceSettings().fluidLanguage)
-        return FluidDecoder(manager, language: hint)
+        return FluidDecoder(manager, language: hint, redux: version == .redux)
     }
 }
 
@@ -150,23 +167,38 @@ actor FluidDecoder {
     private var tail: Task<Void, Never>?
 
     private let language: Language?
+    private let redux: Bool
+
+    /// FluidAudio refuses less than 300 ms, and a short "yes" or "stop" is less.
+    static let minimumSamples = 4800
+
+    static func padded(_ samples: [Float], redux: Bool = false) -> [Float] {
+        // On the voice bench only Redux benefited from a 500 ms margin at both ends.
+        if redux {
+            let margin = [Float](repeating: 0, count: 8_000)
+            return margin + samples + margin
+        }
+        guard samples.count < minimumSamples else { return samples }
+        return samples + [Float](repeating: 0, count: minimumSamples - samples.count)
+    }
 
     static func hint(for locale: String) -> Language? {
         guard let code = Locale(identifier: locale).language.languageCode?.identifier else { return nil }
         return Language(rawValue: code)
     }
 
-    init(_ manager: AsrManager, language: Language?) {
+    init(_ manager: AsrManager, language: Language?, redux: Bool) {
+        self.redux = redux
         self.manager = manager
         self.language = language
     }
 
     func transcribe(_ samples: [Float]) async throws -> String {
         let previous = tail
-        let task = Task { [manager, language] in
+        let task = Task { [manager, language, redux] in
             await previous?.value
             var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
-            return try await manager.transcribe(samples, decoderState: &state, language: language).text
+            return try await manager.transcribe(Self.padded(samples, redux: redux), decoderState: &state, language: language).text
         }
         tail = Task { _ = await task.result }
         return try await task.value
@@ -202,7 +234,9 @@ final class SegmentedEngine: @unchecked Sendable {
             let decoder = try await model.load()
             transcribe = { try await decoder.transcribe($0) }
         } else {
-            let engine = try VoiceEngine(modelsRoot: root, silenceMs: silenceMs)
+            let engine = try VoiceEngine(
+                modelsRoot: root, silenceMs: silenceMs, model: kind == .qwen3ASR ? .qwen3ASR : .parakeet
+            )
             segmenter = engine.segmenter
             let decoder = SherpaDecoder(engine)
             transcribe = { try await decoder.decode($0) }

@@ -67,6 +67,9 @@
 "models.minutes" = "zostało około %ld min";
 "models.notInstalled" = "Nie pobrano · %@";
 "models.parakeet" = "Parakeet";
+"models.qwen3" = "Qwen3-ASR 0.6B";
+"models.qwen3ASR" = "Wielojęzyczny model mowy";
+"models.qwen3ASR.detail" = "Dla rozpoznawania mowy Qwen3-ASR (mandaryński, angielski i mowa mieszana).";
 "models.pause" = "Wstrzymaj";
 "models.pause.label" = "Wstrzymaj pobieranie: %@";
 "models.paused" = "Wstrzymano · %@ z %@";
@@ -78,6 +81,7 @@
 "models.remove.title" = "Usunąć %@?";
 "models.remove.tts" = "Odpowiedzi będzie czytać głos systemowy. Aby odzyskać ten model, trzeba pobrać %@.";
 "models.remove.voice" = "Rozpoznawanie mowy Parakeet przestanie działać. Aby je odzyskać, trzeba pobrać %@.";
+"models.remove.qwen3ASR" = "Rozpoznawanie mowy Qwen3-ASR przestanie działać. Aby je odzyskać, trzeba pobrać %@.";
 "models.resume" = "Wznów";
 "models.resume.label" = "Wznów pobieranie: %@";
 "models.speed" = "%.0f MB/s";
@@ -141,6 +145,9 @@
 "voice.input" = "Sterowanie głosem";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "Zalecane · najlepsze do ogólnych poleceń, wymaga pobrania";
+"voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
+"voice.qwen3ASR.detail" = "Mandaryński, angielski i mowa mieszana · wymaga pobrania";
+"voice.fluid.detail" = "Lokalny model FluidAudio · instalowany przez skyfall-setup-voice";
 "voice.replies" = "Odpowiedzi";
 "voice.speak" = "Czytaj odpowiedzi";
 "voice.speak.detail" = "Skyfall czyta swoje odpowiedzi na głos.";
@@ -230,6 +237,7 @@
 "voice.hint.none" = "Brak";
 "voice.language" = "Język";
 "voice.language.apple" = "Tylko dla Apple SpeechAnalyzer.";
+"voice.language.qwen3ASR" = "Qwen3-ASR automatycznie rozpoznaje mandaryński, angielski i mowę mieszaną.";
 "voice.language.detail" = "Za pierwszym razem macOS pobiera język. Wykrywanie ryzykownych przycisków w Skyfall zna angielski, koreański, chiński, hiszpański, polski i francuski, a natychmiastowe polecenia – angielski, hiszpański, polski i trochę koreański.";
 "voice.level" = "Poziom wejściowy";
 "voice.off" = "Nie słucha";
@@ -472,6 +480,3 @@
 "shortcuts.control" = "⌃Spacja";
 "shortcuts.controlShift" = "⌃⇧Spacja";
 "shortcuts.unavailable" = "Skyfall: skrót do wpisywania poleceń jest niedostępny";
-
-"voice.fluid.detail" = "Najpierw uruchom skyfall-setup-voice. Wymaga lokalnego modelu FluidAudio.";
-"reply.phonon.detail" = "Wysyła angielskie odpowiedzi do lokalnej usługi pod adresem 127.0.0.1:8084. W razie jej niedostępności używa głosu systemowego. Używaj tylko zaufanej usługi lokalnej. Skyfall nie może sprawdzić, która aplikacja odbiera tekst.";

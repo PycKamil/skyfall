@@ -63,6 +63,18 @@ public struct ModelsLock: Equatable, Sendable {
     public var model: [ModelArtifact] { artifacts.filter { $0.group == "model" } }
     public var voice: [ModelArtifact] { artifacts.filter { $0.group == "voice" } }
     public var tts: [ModelArtifact] { artifacts.filter { $0.group == "tts" } }
+    public var qwen3ASR: [ModelArtifact] { artifacts.filter { $0.group == "qwen3asr" } }
+
+    /// The sherpa-onnx runtime and Silero VAD, which every engine but Apple's uses.
+    public var voiceRuntime: [ModelArtifact] {
+        voice.filter { $0.id == "sherpa-onnx-runtime" || $0.id == "silero-vad-v5" }
+    }
+
+    /// Qwen3-ASR plus the shared sherpa-onnx runtime and Silero VAD from `[voice]`.
+    public var qwen3ASRStack: [ModelArtifact] {
+        guard !qwen3ASR.isEmpty else { return [] }
+        return voiceRuntime + qwen3ASR
+    }
 
     // MARK: Parsing
 

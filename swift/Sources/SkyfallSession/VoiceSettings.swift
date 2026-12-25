@@ -16,6 +16,9 @@ public enum VoiceActivation: String, Sendable {
 public enum VoiceEngineKind: String, Sendable, CaseIterable {
     /// Parakeet TDT via sherpa-onnx (the default, recommended).
     case parakeet
+    /// Qwen3-ASR 0.6B int8 via sherpa-onnx (Mandarin, English and mixed speech).
+    case qwen3ASR
+    /// Parakeet Ultra, Parakeet Redux and Phonon-2 (English) via FluidAudio.
     case ultra, redux, phonon2
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
@@ -26,6 +29,7 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
         case .redux: return "Parakeet Redux"
         case .phonon2: return "Phonon-2 (English)"
         case .parakeet: return "Parakeet TDT 0.6B int8"
+        case .qwen3ASR: return "Qwen3-ASR 0.6B int8"
         case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
         }
     }
@@ -34,13 +38,14 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
         switch self {
         case .ultra, .redux, .phonon2: return "FluidAudio · requires a local Core ML model"
         case .parakeet: return "Recommended · best at general commands, needs a download"
+        case .qwen3ASR: return "Mandarin, English and mixed speech · needs a download"
         case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
         }
     }
 }
 
 public enum ReplyVoiceEngine: String, CaseIterable, Sendable {
-    case system, kokoro, phonon
+    case system, kokoro
 }
 
 public struct VoiceSettings {
