@@ -363,8 +363,9 @@ final class MicResampler {
             }
         }
         let rate = buffer.format.sampleRate
-        let samples = Array(UnsafeBufferPointer(start: data[channel], count: count))
-        guard abs(rate - 16000) > 1 else { return (samples, rms) }
+        guard abs(rate - 16000) > 1 else {
+            return (Array(UnsafeBufferPointer(start: data[channel], count: count)), rms)
+        }
         if converter?.inputFormat.sampleRate != rate {
             guard let mono = AVAudioFormat(
                 commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false
@@ -378,7 +379,7 @@ final class MicResampler {
             )
         else { return nil }
         input.frameLength = buffer.frameLength
-        input.floatChannelData![0].update(from: samples, count: count)
+        input.floatChannelData![0].update(from: data[channel], count: count)
         var supplied = false
         converter.convert(to: output, error: nil) { _, status in
             guard !supplied else {

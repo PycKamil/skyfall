@@ -692,18 +692,23 @@ private struct SettingsPane: View {
         Section(l10n.string("voice.speech", table: .settings)) {
             Picker(selection: $voiceEngine) {
                 ForEach(VoiceEngineKind.allCases, id: \.self) { kind in
-                    Text(l10n.string(
+                    Text(kind.isFluid ? kind.displayName : l10n.string(
                         kind == .parakeet ? "voice.parakeet" : "voice.apple", table: .settings
                     )).tag(kind)
                 }
             } label: {
                 Text(l10n.string("voice.engine", table: .settings))
                 Text(l10n.string(
-                    voiceEngine == .parakeet ? "voice.parakeet.detail" : "voice.apple.detail", table: .settings
+                    voiceEngine.isFluid ? "voice.fluid.detail" :
+                        (voiceEngine == .parakeet ? "voice.parakeet.detail" : "voice.apple.detail"), table: .settings
                 ))
             }
             .pickerStyle(.menu)
-            SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
+            if voiceEngine == .ultra || voiceEngine == .redux {
+                FluidLanguageRow(onChange: onSpeechLanguageChange)
+            } else if voiceEngine != .phonon2 {
+                SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
+            }
         }
         Section(l10n.string("voice.replies", table: .settings)) {
             Toggle(isOn: $speakReplies) {

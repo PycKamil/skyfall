@@ -1129,7 +1129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onFasterAnswersChange = { [weak self] in (self?.driver as? RealSession)?.reloadModel() }
         settings.onInputDeviceChange = { [weak self] in (self?.driver as? RealSession)?.inputDeviceChanged() }
         settings.onSpeechLanguageChange = { [weak self] in
-            guard let self, self.driver is RealSession, self.settings.voiceEngine == .appleSpeechAnalyzer
+            guard let self, self.driver is RealSession,
+                  [.appleSpeechAnalyzer, .ultra, .redux].contains(self.settings.voiceEngine)
             else { return }
             self.startSession(demo: false)
         }
@@ -1387,7 +1388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   let action = snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }
-            replySpeaker.speak(display.spokenConfirmation(action))
+            replySpeaker.speak(display.spokenConfirmation(action, engine: replySpeaker.replyEngine))
         default:
             break
         }

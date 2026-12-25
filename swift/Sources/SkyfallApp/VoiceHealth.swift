@@ -49,12 +49,14 @@ final class VoiceHealth {
         modelsRoot: URL, engine: VoiceEngineKind = .parakeet, l10n: L10n = .english
     ) -> [String] {
         // Apple SpeechAnalyzer ships with the OS; nothing to download.
-        guard engine == .parakeet else { return [] }
+        guard engine != .appleSpeechAnalyzer else { return [] }
         var missing: [String] = []
         if sherpaLibraryPath(modelsRoot: modelsRoot) == nil {
             missing.append(l10n.string("voice.runtime", table: .app))
         }
-        if parakeetDirectory(modelsRoot: modelsRoot) == nil {
+        if engine.isFluid {
+            if !engine.fluidModelPresent { missing.append(engine.displayName) }
+        } else if parakeetDirectory(modelsRoot: modelsRoot) == nil {
             missing.append(l10n.string("voice.parakeet", table: .app))
         }
         let vad = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")

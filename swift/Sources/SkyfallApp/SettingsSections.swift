@@ -300,6 +300,28 @@ struct MicrophoneRows: View {
     }
 }
 
+struct FluidLanguageRow: View {
+    @Environment(\.l10n) private var l10n
+    let onChange: () -> Void
+    @State private var hint = VoiceSettings().fluidLanguage
+
+    var body: some View {
+        Picker(selection: $hint) {
+            Text(l10n.string("voice.hint.none", table: .settings)).tag("")
+            ForEach(VoiceSettings.hintLanguages, id: \.self) { code in
+                Text(SpeechLanguageRow.name(code, l10n: l10n)).tag(code)
+            }
+        } label: {
+            Text(l10n.string("voice.hint", table: .settings))
+            Text(l10n.string("voice.hint.detail", table: .settings))
+        }
+        .onChange(of: hint) { _, code in
+            VoiceSettings().fluidLanguage = code
+            onChange()
+        }
+    }
+}
+
 struct SpeechLanguageRow: View {
     @Environment(\.l10n) private var l10n
     let engine: VoiceEngineKind
@@ -547,9 +569,10 @@ struct ReplyVoiceRows: View {
 
     var body: some View {
         Group {
-            let available = engine == .system || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
+            let available = engine != .kokoro || kokoroDirectory(modelsRoot: SkyfallCore.modelRoot()) != nil
             Picker(l10n.string("reply.engine", table: .settings), selection: $engine) {
                 Text(l10n.string("reply.system", table: .settings)).tag(ReplyVoiceEngine.system)
+                Text("Phonon 31M (en)").tag(ReplyVoiceEngine.phonon)
                 Text(l10n.string("reply.kokoro", table: .settings)).tag(ReplyVoiceEngine.kokoro)
             }
             .pickerStyle(.menu)
@@ -567,6 +590,8 @@ struct ReplyVoiceRows: View {
                     .onChange(of: voice) { VoiceSettings().englishReplyVoice = voice }
                 voicePicker("reply.chinese", choices: menu, selection: $chinese)
                     .onChange(of: chinese) { VoiceSettings().chineseReplyVoice = chinese }
+            } else if engine == .phonon {
+                Text(l10n.string("reply.phonon.detail", table: .settings)).font(.caption)
             } else if available {
                 Picker(l10n.string("reply.speaker", table: .settings), selection: $speaker) {
                     ForEach(VoiceSettings.kokoroSpeakers.indices, id: \.self) { id in
@@ -581,20 +606,22 @@ struct ReplyVoiceRows: View {
                         .accessibilityLabel(l10n.string("reply.get.label", table: .settings))
                 }
             }
-            LabeledContent(l10n.string("reply.speed", table: .settings)) {
-                Slider(
-                    value: Binding(get: { speed }, set: { speed = $0; VoiceSettings().replySpeed = $0 }),
-                    in: VoiceSettings.replySpeeds
-                ) {
-                    Text(l10n.string("reply.speed", table: .settings))
-                } minimumValueLabel: {
-                    Text(l10n.string("reply.slow", table: .settings)).font(.caption)
-                } maximumValueLabel: {
-                    Text(l10n.string("reply.fast", table: .settings)).font(.caption)
+            if engine != .phonon {
+                LabeledContent(l10n.string("reply.speed", table: .settings)) {
+                    Slider(
+                        value: Binding(get: { speed }, set: { speed = $0; VoiceSettings().replySpeed = $0 }),
+                        in: VoiceSettings.replySpeeds
+                    ) {
+                        Text(l10n.string("reply.speed", table: .settings))
+                    } minimumValueLabel: {
+                        Text(l10n.string("reply.slow", table: .settings)).font(.caption)
+                    } maximumValueLabel: {
+                        Text(l10n.string("reply.fast", table: .settings)).font(.caption)
+                    }
+                    .labelsHidden()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 240)
                 }
-                .labelsHidden()
-                .foregroundStyle(.secondary)
-                .frame(width: 240)
             }
             if available {
                 LabeledContent(l10n.string("reply.try", table: .settings)) {

@@ -225,6 +225,9 @@
 "voice.default" = "Domyślny systemowy";
 "voice.disconnected" = "Nie połączono";
 "voice.disconnected.detail" = "Nie połączono. Do czasu powrotu urządzenia Skyfall używa domyślnego mikrofonu systemu.";
+"voice.hint" = "Wskazówka językowa";
+"voice.hint.detail" = "Preferuj alfabet tego języka. Wybierz „Brak”, jeśli używasz kilku alfabetów.";
+"voice.hint.none" = "Brak";
 "voice.language" = "Język";
 "voice.language.apple" = "Tylko dla Apple SpeechAnalyzer.";
 "voice.language.detail" = "Za pierwszym razem macOS pobiera język. Wykrywanie ryzykownych przycisków w Skyfall zna angielski, koreański, chiński, hiszpański, polski i francuski, a natychmiastowe polecenia – angielski, hiszpański, polski i trochę koreański.";
@@ -469,3 +472,6 @@
 "shortcuts.control" = "⌃Spacja";
 "shortcuts.controlShift" = "⌃⇧Spacja";
 "shortcuts.unavailable" = "Skyfall: skrót do wpisywania poleceń jest niedostępny";
+
+"voice.fluid.detail" = "Najpierw uruchom skyfall-setup-voice. Wymaga lokalnego modelu FluidAudio.";
+"reply.phonon.detail" = "Wysyła angielskie odpowiedzi do lokalnej usługi pod adresem 127.0.0.1:8084. W razie jej niedostępności używa głosu systemowego. Używaj tylko zaufanej usługi lokalnej. Skyfall nie może sprawdzić, która aplikacja odbiera tekst.";

@@ -16,11 +16,15 @@ public enum VoiceActivation: String, Sendable {
 public enum VoiceEngineKind: String, Sendable, CaseIterable {
     /// Parakeet TDT via sherpa-onnx (the default, recommended).
     case parakeet
+    case ultra, redux, phonon2
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
 
     public var displayName: String {
         switch self {
+        case .ultra: return "Parakeet Ultra"
+        case .redux: return "Parakeet Redux"
+        case .phonon2: return "Phonon-2 (English)"
         case .parakeet: return "Parakeet TDT 0.6B int8"
         case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
         }
@@ -28,6 +32,7 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
 
     public var detail: String {
         switch self {
+        case .ultra, .redux, .phonon2: return "FluidAudio · requires a local Core ML model"
         case .parakeet: return "Recommended · best at general commands, needs a download"
         case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
         }
@@ -35,7 +40,7 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
 }
 
 public enum ReplyVoiceEngine: String, CaseIterable, Sendable {
-    case system, kokoro
+    case system, kokoro, phonon
 }
 
 public struct VoiceSettings {
@@ -129,6 +134,16 @@ public struct VoiceSettings {
     public var speechLanguage: String {
         get { defaults.string(forKey: Self.speechLanguageKey) ?? Self.defaultSpeechLanguage }
         nonmutating set { defaults.set(newValue, forKey: Self.speechLanguageKey) }
+    }
+
+    /// Separate from Apple's locale. An empty code disables script filtering.
+    public var fluidLanguage: String {
+        get {
+            if let saved = defaults.string(forKey: "skyfall.fluidLanguage"),
+               saved.isEmpty || Self.hintLanguages.contains(saved) { return saved }
+            return Self.defaultFluidLanguage
+        }
+        nonmutating set { defaults.set(newValue, forKey: "skyfall.fluidLanguage") }
     }
 
     public var replyEngine: ReplyVoiceEngine {

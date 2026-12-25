@@ -183,7 +183,7 @@ struct SessionDisplay {
     }
 
     /// Never read typed text or URLs aloud — those can be secrets.
-    func spokenConfirmation(_ action: ProposedAction) -> String {
+    func spokenConfirmation(_ action: ProposedAction, engine: ReplyVoiceEngine = .system) -> String {
         func word(_ key: String) -> String { l10n.string(key, table: .session) }
         let result: String
         switch action.kind {
@@ -195,7 +195,13 @@ struct SessionDisplay {
         case .openURL: result = word("spoken.link")
         case .point: result = l10n.format("spoken.point", table: .session, action.label ?? word("spoken.it"))
         case .highlight: result = word("spoken.highlight")
-        default: result = word("spoken.other")
+        default:
+            if engine == .phonon, l10n == .english { return "I finished the task." }
+            result = word("spoken.other")
+        }
+        // Phonon can pronounce “Done — opened” as “Don't open”.
+        if engine == .phonon, l10n == .english {
+            return "I \(result)" + (result.last.map { ".!?".contains($0) } == true ? "" : ".")
         }
         return l10n.format("spoken.done", table: .session, result)
     }

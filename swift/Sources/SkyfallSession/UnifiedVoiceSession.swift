@@ -4,8 +4,8 @@ import SkyfallCore
 import SkyfallVoice
 
 // ---------------------------------------------------------------------------
-// UnifiedVoiceSession — @MainActor voice session that abstracts both
-// Parakeet (Sherpa) and Apple (SpeechAnalyzer) engines.
+// UnifiedVoiceSession — @MainActor voice session for sherpa-onnx, FluidAudio
+// and Apple SpeechAnalyzer.
 //
 // Architecture adapted from AuralKit (github.com/rryam/AuralKit):
 //   - @MainActor for simplified concurrency (no locks needed)
@@ -14,7 +14,7 @@ import SkyfallVoice
 //
 // RealSession feeds 16 kHz mono chunks through `feeder` from the audio
 // thread and consumes `events` (activity, partials, endpoints, finals).
-// Parakeet keeps the Silero VAD + partial-cadence pipeline; Apple uses
+// The non-Apple engines share the Silero VAD + partial-cadence pipeline; Apple uses
 // SpeechDetector and DictationTranscriber's streaming results.
 // ---------------------------------------------------------------------------
 
@@ -77,9 +77,9 @@ public final class VoiceAudioFeeder: @unchecked Sendable {
         continuation?.yield((generation, samples))
     }
 
-    fileprivate func noteProcessed() {
+    fileprivate func noteProcessed(generation consumed: Int) {
         lock.lock()
-        processed += 1
+        if consumed == generation { processed += 1 }
         lock.unlock()
     }
 
@@ -133,7 +133,7 @@ public final class UnifiedVoiceSession {
     private var handler: (@MainActor (VoicePipelineEvent) -> Void)?
 
     // Parakeet state (Sherpa)
-    private var parakeetEngine: VoiceEngine?
+    private var parakeetEngine: SegmentedEngine?
     private var pendingSpeech = [Float]()
     private var lastPartialMs: Double = 0
     private var lastSpeakingMs: Double = 0
@@ -181,6 +181,12 @@ public final class UnifiedVoiceSession {
         }
     }
 
+    convenience init(segmenter: SpeechSegmenter, transcribe: @escaping @Sendable ([Float]) async throws -> String) {
+        self.init(kind: .parakeet)
+        parakeetEngine = SegmentedEngine(segmenter: segmenter, transcribe: transcribe)
+        started = true
+    }
+
     /// Deliver pipeline events to the session driver. Called on the main actor
     /// so a flush returns only after the driver has seen the finals.
     public func setHandler(_ handler: @escaping @MainActor (VoicePipelineEvent) -> Void) {
@@ -198,14 +204,15 @@ public final class UnifiedVoiceSession {
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
         switch kind {
-        case .parakeet:
+        case .parakeet, .ultra, .redux, .phonon2:
             guard let modelsRoot else {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for Parakeet")
             }
-            let loaded: VoiceEngine
+            let selected = kind
+            let loaded: SegmentedEngine
             do {
                 loaded = try await Task.detached(priority: .userInitiated) {
-                    try VoiceEngine(modelsRoot: modelsRoot, silenceMs: silenceMs)
+                    try await SegmentedEngine(kind: selected, root: modelsRoot, silenceMs: silenceMs)
                 }.value
             } catch {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("\(error)")
@@ -237,7 +244,7 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet:
+        case .parakeet, .ultra, .redux, .phonon2:
             flushParakeet()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
@@ -268,7 +275,7 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet:
+        case .parakeet, .ultra, .redux, .phonon2:
             parakeetEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
@@ -288,6 +295,7 @@ public final class UnifiedVoiceSession {
     /// Stop the session and release resources.
     public func stop() {
         started = false
+        partialGeneration += 1
         audioTask?.cancel()
         audioTask = nil
         consumersTask?.cancel()
@@ -304,10 +312,10 @@ public final class UnifiedVoiceSession {
     // MARK: - Audio intake
 
     private func consume(_ item: (generation: Int, samples: [Float])) async {
-        defer { feeder.noteProcessed() }
+        defer { feeder.noteProcessed(generation: item.generation) }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet:
+        case .parakeet, .ultra, .redux, .phonon2:
             acceptParakeet(item.samples)
         case .appleSpeechAnalyzer:
             acceptApple(item.samples)
@@ -323,16 +331,17 @@ public final class UnifiedVoiceSession {
         let paused = pauseDetector.accept(samples)
         audioSamplesProcessed += samples.count
 
-        if !segments.isEmpty {
+        if let last = segments.last {
+            closePartialWindow()
             for segment in segments {
                 emitEndpoint(start: segment.start, end: segment.end)
                 enqueueParakeetFinal(segment.samples)
             }
-            speechBuffered = false
-            setSpeaking(false)
-            pendingSpeech.removeAll()
-            pauseDetector.sentenceEnded()
-            pauseToDecode = false
+            // A tap may also contain the beginning of the next utterance.
+            let remaining = min(samples.count, max(0, audioSamplesProcessed - last.end))
+            pendingSpeech.append(contentsOf: samples.suffix(remaining))
+            speechBuffered = engine.segmenter.isSpeaking
+            setSpeaking(speechBuffered)
         } else {
             pendingSpeech.append(contentsOf: samples)
             let nowSpeaking = engine.segmenter.isSpeaking
@@ -373,7 +382,7 @@ public final class UnifiedVoiceSession {
         let text: String
         do {
             text = try await Task.detached(priority: .userInitiated) {
-                try engine.recognizer.transcribe(samples)
+                try await engine.transcribe(samples)
             }.value
         } catch {
             return
@@ -387,31 +396,42 @@ public final class UnifiedVoiceSession {
     private func enqueueParakeetFinal(_ samples: [Float]) {
         guard !samples.isEmpty, let engine = parakeetEngine else { return }
         let previous = decodeTail
+        let generation = feeder.currentGeneration
         decodeTail = Task { [weak self] in
             await previous?.value
-            guard let self else { return }
+            guard let self, started, generation == feeder.currentGeneration else { return }
             let started = uptimeMs()
             let text: String
             do {
                 text = try await Task.detached(priority: .userInitiated) {
-                    try engine.recognizer.transcribe(samples)
+                    try await engine.transcribe(samples)
                 }.value
             } catch {
                 return
             }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
+            guard self.started, generation == self.feeder.currentGeneration, !trimmed.isEmpty else { return }
             self.emit(.final(text: trimmed, decodeMs: uptimeMs() - started, startedAt: started))
         }
     }
 
+    private func closePartialWindow() {
+        // An already running partial must not arrive after its endpoint.
+        partialGeneration += 1
+        lastSpeakingMs = 0
+        lastPartialMs = 0
+        pendingSpeech.removeAll(keepingCapacity: true)
+        pauseDetector.sentenceEnded()
+        pauseToDecode = false
+    }
+
     private func flushParakeet() {
         guard let engine = parakeetEngine else { return }
+        closePartialWindow()
         if let segment = engine.segmenter.flush(), segment.end > segment.start {
             emitEndpoint(start: segment.start, end: segment.end)
             enqueueParakeetFinal(segment.samples)
         }
-        pendingSpeech.removeAll()
         speechBuffered = false
         setSpeaking(false)
     }

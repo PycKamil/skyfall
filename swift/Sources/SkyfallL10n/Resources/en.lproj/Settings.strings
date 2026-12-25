@@ -225,6 +225,9 @@
 "voice.default" = "System default";
 "voice.disconnected" = "Not connected";
 "voice.disconnected.detail" = "Not connected. Skyfall uses the system default until it is back.";
+"voice.hint" = "Language hint";
+"voice.hint.detail" = "Prefer the writing system of this language. Choose None for mixed scripts.";
+"voice.hint.none" = "None";
 "voice.language" = "Language";
 "voice.language.apple" = "Only for Apple SpeechAnalyzer.";
 "voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean, Chinese, Spanish, Polish and French; its instant commands know English, Spanish, Polish and a little Korean.";
@@ -469,3 +472,6 @@
 "shortcuts.control" = "⌃Space";
 "shortcuts.controlShift" = "⌃⇧Space";
 "shortcuts.unavailable" = "Skyfall: the shortcut for typing a request is not available";
+
+"voice.fluid.detail" = "Run skyfall-setup-voice first. Uses a local FluidAudio model.";
+"reply.phonon.detail" = "Sends English reply text to the local service at 127.0.0.1:8084. Uses the system voice if unavailable. Only use a trusted local service. Skyfall cannot verify which app receives the text.";

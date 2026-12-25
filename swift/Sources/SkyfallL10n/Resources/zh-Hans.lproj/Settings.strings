@@ -225,6 +225,9 @@
 "voice.default" = "系统默认";
 "voice.disconnected" = "未连接";
 "voice.disconnected.detail" = "麦克风未连接。重新连接前，Skyfall 会使用系统默认麦克风。";
+"voice.hint" = "语言提示";
+"voice.hint.detail" = "优先使用此语言的书写系统。混用多种文字时请选择“无”。";
+"voice.hint.none" = "无";
 "voice.language" = "识别语言";
 "voice.language.apple" = "仅适用于 Apple SpeechAnalyzer。";
 "voice.language.detail" = "首次使用时，macOS 会下载相应的语言。Skyfall 的高风险按钮检测支持英语、韩语、中文、西班牙语、波兰语和法语；即时指令支持英语、西班牙语、波兰语和少量韩语。";
@@ -469,3 +472,6 @@
 "shortcuts.control" = "⌃空格键";
 "shortcuts.controlShift" = "⌃⇧空格键";
 "shortcuts.unavailable" = "Skyfall 无法使用输入请求的快捷键";
+
+"voice.fluid.detail" = "请先运行 skyfall-setup-voice。使用本地 FluidAudio 模型。";
+"reply.phonon.detail" = "将英文回复发送到本地服务 127.0.0.1:8084。服务不可用时使用系统语音。 仅使用可信的本地服务。Skyfall 无法验证哪个应用接收文本。";
