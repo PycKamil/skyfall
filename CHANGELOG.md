@@ -25,7 +25,7 @@
   Needs Screen Recording, as before.
 - **Qwen3-ASR speech engine (optional):** understands Mandarin, English and the two mixed
   in one sentence. Settings › Voice has it, after an 880 MB download. Parakeet stays the
-  default.
+  default, and when only one of the two is installed, Skyfall uses that one.
 - **Names on the screen are heard better:** with Apple SpeechAnalyzer, the names in the
   front window, such as people, channels and buttons, are given to the recognizer as
   hints. They are read on this Mac only, while Skyfall listens for a request.

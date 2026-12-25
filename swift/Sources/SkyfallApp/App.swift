@@ -2069,6 +2069,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.settings.refresh()
         }
         controller.modelsInstalled = { [weak self] in
+            self?.chooseInstalledSpeechEngine()
             self?.refreshVoice()
             // Setup warms the model itself, in its Prepare step.
             if self?.onboarding?.isWindowVisible == false {
@@ -2078,6 +2079,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A new session: the old one keeps the removed model in memory.
         controller.modelsRemoved = { [weak self] in
             self?.stopRequest()
+            if self?.chooseInstalledSpeechEngine() == true { self?.settings.adoptSpeechEngine() }
             self?.startSession(demo: false)
         }
         // An engine chosen in setup starts now, not at the next launch.
@@ -2087,7 +2089,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.refreshVoice() }
             .store(in: &subscriptions)
         settings.models = controller
+        if chooseInstalledSpeechEngine() { refreshVoice() }
         if let step = controller.launchStep() { controller.show(startingAt: step) }
+    }
+
+    /// Downloading a model does not choose it, and removing one does not
+    /// choose another: without this Skyfall asked for the missing one with a
+    /// working one beside it. True when it changed the choice.
+    @discardableResult
+    private func chooseInstalledSpeechEngine() -> Bool {
+        let chosen = VoiceSettings().engine
+        guard let usable = onboarding?.usableSpeechEngine(insteadOf: chosen), usable != chosen else { return false }
+        VoiceSettings().engine = usable
+        return true
     }
 
     /// The session looks for its speech models once, when it starts. Setup
@@ -2097,8 +2111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard VoiceHealth.missingVoiceParts(modelsRoot: SkyfallCore.modelRoot(), engine: engine, l10n: l10n).isEmpty
         else { return }
         if engine != settings.voiceEngine {
-            settings.voiceEngine = engine
-            settings.refresh()
+            settings.adoptSpeechEngine()
             startSession(demo: false)
             return
         }

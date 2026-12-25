@@ -1,5 +1,6 @@
 import Foundation
 import SkyfallCore
+import SkyfallSession
 
 // ---------------------------------------------------------------------------
 // ModelLibrary — what Settings › Models shows and does: one package per
@@ -99,6 +100,23 @@ extension OnboardingController {
         }
         let received = received(package)
         return received > 0 ? .partial(received: received) : .notInstalled
+    }
+
+    /// The speech engine to use when `chosen` has no model on this Mac and
+    /// another one has. A download that was begun is still waited for.
+    public func usableSpeechEngine(insteadOf chosen: VoiceEngineKind) -> VoiceEngineKind {
+        func package(_ engine: VoiceEngineKind) -> ModelPackage? {
+            let kind: ModelPackage.Kind? = switch engine {
+            case .parakeet: .voice
+            case .qwen3ASR: .qwen3ASR
+            case .appleSpeechAnalyzer: nil
+            }
+            return packages.first { $0.kind == kind }
+        }
+        guard let own = package(chosen), status(of: own) == .notInstalled else { return chosen }
+        return VoiceEngineKind.allCases.first { engine in
+            package(engine)?.artifacts.allSatisfy { manager.isPresent($0, modelsRoot: modelsRoot) } == true
+        } ?? chosen
     }
 
     private func received(_ package: ModelPackage) -> Int64 {

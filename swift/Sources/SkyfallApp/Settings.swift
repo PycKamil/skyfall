@@ -186,6 +186,12 @@ final class SettingsController {
     var voiceEngine: VoiceEngineKind = VoiceSettings().engine {
         didSet { VoiceSettings().engine = voiceEngine }
     }
+
+    /// The choice was changed outside of this window.
+    func adoptSpeechEngine() {
+        voiceEngine = VoiceSettings().engine
+        refresh()
+    }
     var fasterAnswers = ModelSettings().fasterAnswers {
         didSet { ModelSettings().fasterAnswers = fasterAnswers }
     }
