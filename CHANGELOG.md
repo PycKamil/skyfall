@@ -23,6 +23,12 @@
   window and picks the line that fits, in all six languages. "Click the button to remove
   this sheet" finds "Delete Sheet" too; when the words differ, it asks before it clicks.
   Needs Screen Recording, as before.
+- **Qwen3-ASR speech engine (optional):** understands Mandarin, English and the two mixed
+  in one sentence. Settings › Voice has it, after an 880 MB download. Parakeet stays the
+  default.
+- **Names on the screen are heard better:** with Apple SpeechAnalyzer, the names in the
+  front window, such as people, channels and buttons, are given to the recognizer as
+  hints. They are read on this Mac only, while Skyfall listens for a request.
 - **Ardia:** "new tab", "reload", "go back" and the other browser commands work at once
   in the Ardia browser, Skyfall reads the pages open in it, and "open github.com in Ardia"
   opens them there.
