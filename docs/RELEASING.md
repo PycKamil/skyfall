@@ -171,6 +171,8 @@ For each model:
    `bench second-opinion` with this model.
 4. `scripts/model_feed.swift models.json` checks the list. Upload `models.json` last.
    Apps see it within a day.
+5. Point `[model]` in `config/models.lock` at the same file and version, with a new `id`, for
+   the next app release: until then new users download the old model and are offered this one.
 
 To take 1.1 back, offer the file of 1.0 as 1.2: versions only go up. When the app's prompts
 change so that older models or apps no longer fit, change `LITERT_MODEL_FILENAME`.

@@ -111,6 +111,16 @@ public final class OnboardingController {
             }
         }
         readInstalledModel()
+        deleteOldPartial()
+    }
+
+    /// A paused download of model 1.0, which nothing goes on with any more.
+    private func deleteOldPartial() {
+        let old = "gemma-4-E2B-skyfall_coreai_4k"
+        guard !bundledLock.model.isEmpty, !bundledLock.artifacts.contains(where: { $0.id == old }) else { return }
+        try? FileManager.default.removeItem(
+            at: modelsRoot.deletingLastPathComponent().appendingPathComponent("staging").appendingPathComponent(old)
+        )
     }
 
     public var modelsRoot: URL { SkyfallCore.modelRoot() }
@@ -119,6 +129,7 @@ public final class OnboardingController {
     func readInstalledModel() {
         state.objectWillChange.send() // Settings shows the version and watches the state
         lock = bundledLock.describing(InstalledModel.onDisk(in: modelsRoot))
+        modelUpdater.installedModelChanged()
     }
 
     /// The artifacts the user selected: the model always, voice optionally.
@@ -257,10 +268,12 @@ public final class OnboardingController {
                     try manager.install(artifact, modelsRoot: root)
                 }.value
                 state.setDownloadStatus(.verified, for: artifact.id)
-                if artifact.dest == LITERT_MODEL_FILENAME, InstalledModel.load(from: modelsRoot) == nil {
+                if artifact.dest == LITERT_MODEL_FILENAME,
+                   InstalledModel.load(from: modelsRoot)?.sha256 != artifact.sha256 {
                     try? InstalledModel(
                         version: artifact.version, url: artifact.url, sha256: artifact.sha256, bytes: artifact.bytes
                     ).save(in: modelsRoot)
+                    readInstalledModel()
                 }
                 if artifact.group == "tts" {
                     replyModelChanged?()

@@ -7,6 +7,8 @@
   downloaded before you click Update. Skyfall works with the old model meanwhile, tries the
   new one when it is idle, and keeps the old one if the new one fails. "Check for updates
   automatically" in Settings › About turns this off as well.
+- **A better language model for new users:** setup downloads version 1.1, which finds buttons
+  on screenshots almost twice as often. If you have 1.0, Skyfall offers you the update.
 - **Connect a coding agent with one click:** Settings › Agents finds Claude Code, Codex and
   Cursor on this Mac, and Connect adds Skyfall to the agent's own settings; no command to
   copy. Other agents still get the JSON to paste.
