@@ -98,6 +98,10 @@ public func requestNamesElement(task: String, element: Element) -> Bool {
     let labelWords = words(element.label)
     for word in labelWords where word.count >= 3 && taskWords.contains(word) { return true }
     if Language.nameSameAct(request: task, label: element.label) { return true }
+    // Nothing separates the words of "システム設定を開いて": the whole label has
+    // to be in it.
+    let label = NormalizedText(element.label).value
+    if label.count >= 2, label.unicodeScalars.contains(where: isKana), NormalizedText(task).value.contains(label) { return true }
     if let app = AppIndex.shared.resolve(element.label).singleApp {
         let appWords = Set(words(app.name))
         for word in appWords where word.count >= 3 && taskWords.contains(word) { return true }
@@ -109,6 +113,8 @@ public func requestNamesElement(task: String, element: Element) -> Bool {
     }
     return false
 }
+
+private func isKana(_ scalar: Unicode.Scalar) -> Bool { (0x3041...0x30FF).contains(scalar.value) }
 
 /// Nouns that name something visible but not in the accessibility tree:
 /// a click miss on these grounds with vision instead of asking.

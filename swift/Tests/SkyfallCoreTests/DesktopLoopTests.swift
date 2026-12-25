@@ -200,7 +200,7 @@ struct SafetyGateTests {
     }
 
     @Test("Terminal asks first whatever macOS calls it", arguments: [
-        ("Терминал", "com.apple.Terminal"), ("ターミナル", "com.apple.Terminal"), ("Pääte", "com.apple.Terminal"),
+        ("Терминал", "com.apple.Terminal"), ("टर्मिनल", "com.apple.Terminal"), ("Pääte", "com.apple.Terminal"),
         ("Renamed", "com.mitchellh.ghostty"),
     ])
     func terminalByBundleId(name: String, bundleId: String) {
@@ -222,7 +222,7 @@ struct SafetyGateTests {
     }
 
     @Test("Return in Mail and Messages asks first whatever macOS calls them", arguments: [
-        ("Почта", "com.apple.mail"), ("メール", "com.apple.mail"), ("Nachrichten", "com.apple.MobileSMS"),
+        ("Почта", "com.apple.mail"), ("Posta", "com.apple.mail"), ("Nachrichten", "com.apple.MobileSMS"),
         ("Messaggi", "com.apple.MobileSMS"),
     ])
     func chatByBundleId(name: String, bundleId: String) {

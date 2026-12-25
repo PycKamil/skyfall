@@ -34,7 +34,7 @@ struct ClickWords: Sendable {
         let gap = spaced ? " " : ""
         if let word = before.first(where: { text.hasPrefix($0 + gap) }) {
             text = trimmed(text.dropFirst(word.count))
-        } else if let word = after.first(where: { text.hasSuffix(" " + $0) }) {
+        } else if let word = after.first(where: { text.hasSuffix(gap + $0) }) {
             text = trimmed(text.dropLast(word.count))
         } else {
             return nil
