@@ -260,6 +260,8 @@
 "agents.busy" = "Pracuje";
 "agents.changing" = "Zmieniam ustawienia…";
 "agents.closing" = "Skyfall kończy działanie.";
+"agents.batch" = "Wykonaj kroki: %ld";
+"agents.batchOne" = "Wykonaj 1 krok";
 "agents.connected" = "Połączono: %@";
 "agents.connectedCount" = "Połączeni agenci: %ld";
 "agents.copied" = "Skopiowano";

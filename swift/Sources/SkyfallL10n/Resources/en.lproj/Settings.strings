@@ -260,6 +260,8 @@
 "agents.busy" = "Working";
 "agents.changing" = "Changing its settings…";
 "agents.closing" = "Skyfall is closing.";
+"agents.batch" = "Run %ld steps";
+"agents.batchOne" = "Run 1 step";
 "agents.connected" = "%@ is connected";
 "agents.connectedCount" = "%ld agents are connected";
 "agents.copied" = "Copied";

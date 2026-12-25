@@ -66,8 +66,9 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
     @Test("There is a tool to read, one to act and one to stop, and none to approve")
     func tools() {
         #expect(AgentRelay.tools.compactMap { $0["name"] as? String } == [
-            "look", "click", "type", "press", "scroll", "drag", "open", "screenshot", "stop",
+            "look", "click", "type", "press", "scroll", "drag", "open", "batch", "screenshot", "stop",
         ])
+        #expect(AgentRelay.instructions.contains("batch"))
     }
 
     @Test("Bad messages get an error and nothing breaks", arguments: [
@@ -75,6 +76,7 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         (#"{"jsonrpc":"2.0","id":1,"method":"resources/list"}"#, -32601),
         (call(1, "approve"), -32602), (call(1, "connect"), -32602), (call(1, "act"), -32602),
         (call(1, "click"), -32602), (call(1, "type", #"{"id":"e1"}"#), -32602), (call(1, "press", #"{"keys":""}"#), -32602),
+        (call(1, "batch"), -32602),
     ])
     func errors(line: String, code: Int) {
         let (relay, lines) = makeRelay(socketURL())
@@ -1091,5 +1093,194 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(AgentSettings.load(from: defaults).asksSecondOpinion)
         AgentSettings(asksSecondOpinion: false).save(to: defaults)
         #expect(!AgentSettings.load(from: defaults).asksSecondOpinion)
+    }
+
+    @Test("Batch forwards steps, replace flag, and look_after over the socket")
+    func batchForwarding() async throws {
+        final class Box: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: AgentCall?
+            func set(_ call: AgentCall) { lock.lock(); value = call; lock.unlock() }
+            func get() -> AgentCall? { lock.lock(); defer { lock.unlock() }; return value }
+        }
+        let url = socketURL()
+        let received = Box()
+        let server = AgentServer(url: url) { call in
+            if call.tool == .connect {
+                while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+                return AgentReply("")
+            }
+            received.set(call)
+            return AgentReply("Completed 2/2 steps")
+        }
+        #expect(server.start())
+        defer { server.stop() }
+
+        let (relay, lines) = makeRelay(url)
+        relay.receive(call(1, "batch", #"{"steps":[{"action":"open","app":"Notes"},{"action":"type","id":"e1","text":"hi","replace":true,"submit":true}],"look_after":true,"find_after":"hi"}"#))
+        let answer = try await lines.answer(1)
+        #expect(!answer.isError)
+        #expect(answer.text.contains("Completed 2/2"))
+        let forwarded = try #require(received.get())
+        #expect(forwarded.tool == .batch)
+        #expect(forwarded.lookAfter == true)
+        #expect(forwarded.findAfter == "hi")
+        #expect(forwarded.steps?.count == 2)
+        #expect(forwarded.steps?[0].action == "open")
+        #expect(forwarded.steps?[0].app == "Notes")
+        #expect(forwarded.steps?[1].action == "type")
+        #expect(forwarded.steps?[1].replace == true)
+        #expect(forwarded.steps?[1].submit == true)
+    }
+
+    @Test("Batch rejects empty, oversized, and unsupported actions before acting")
+    func batchValidation() async {
+        let session = RealSession(micEnabled: false, modelsRoot: nil)
+        let settings = AgentSettings(isOn: true, access: .act, asksForEachApp: false, takesPictures: false, asksSecondOpinion: false)
+
+        var empty = AgentCall(tool: .batch, client: "test")
+        empty.steps = []
+        let rEmpty = await session.answer(empty, settings: settings)
+        #expect(rEmpty.isError)
+        #expect(rEmpty.text.contains("1 and 20"))
+
+        var bad = AgentCall(tool: .batch, client: "test")
+        bad.steps = [AgentBatchStep(action: "approve")]
+        let rBad = await session.answer(bad, settings: settings)
+        #expect(rBad.isError)
+        #expect(rBad.text.contains("unsupported action"))
+
+        var lookOnly = AgentCall(tool: .batch, client: "test")
+        lookOnly.steps = [AgentBatchStep(action: "type", id: "e1", text: "hi")]
+        let rReadOnly = await session.answer(lookOnly, settings: AgentSettings(isOn: true, access: .look))
+        #expect(rReadOnly.isError)
+        #expect(rReadOnly.text.contains("read the screen only"))
+    }
+
+    @Test("Batch runs sequential steps with replace, preserves notices, and appends look_after")
+    func batchSucceedsEndToEnd() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false, asksSecondOpinion: false))
+        setup.harness.enableLive()
+        setup.harness.autoAck = false
+        setup.harness.driver.settleTimeoutMs = 30
+        setup.harness.driver.focusedFieldProvider = { FocusedField(role: "AXTextField", label: "Name Field") }
+        let searchId = try await setup.id("Search")
+        let fieldId = try await setup.id("Name Field")
+
+        setup.relay.receive(call(
+            1, "batch",
+            #"{"steps":[{"action":"click","id":"\#(searchId)"},{"action":"type","id":"\#(fieldId)","text":"hello","replace":true},{"action":"press","keys":"down"}],"look_after":true}"#
+        ))
+        let answer = try await setup.lines.answer(1)
+        #expect(!answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("Completed 3/3 steps"), "\(answer.text)")
+        #expect(answer.text.contains("Replace text in \u{201C}Name Field\u{201D} with \u{201C}hello\u{201D}"), "\(answer.text)")
+        // Successful step notices (like no visible change) are preserved rather than dropped.
+        #expect(answer.text.contains("Nothing on the screen changed."), "\(answer.text)")
+        // look_after includes the updated controls list.
+        #expect(answer.text.contains("Name Field"), "\(answer.text)")
+        // `replace: true` selects all (cmd+a) and types directly without clicking again and deselecting.
+        let events = setup.harness.poster.events
+        let selectAllEnd = try #require(events.firstIndex(of: "keyUp cmd+a"), "\(events)")
+        #expect(selectAllEnd + 1 < events.count && events[selectAllEnd + 1] == "text hello", "\(events)")
+        #expect(events.contains("keyDown down"), "\(events)")
+    }
+
+    @Test("Batch stops immediately when the front app changes between steps")
+    func batchStopsOnFrontAppChange() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false, asksSecondOpinion: false))
+        setup.harness.enableLive()
+        let searchId = try await setup.id("Search")
+        let driver = setup.harness.driver
+        let front = setup.harness.front
+        driver.liveEventPostedHook = { action, _, _ in
+            if case .click = action {
+                driver.targetOverride = TargetInfo(appName: "Notes", pid: 77)
+                front.set(pid: 77, name: "Notes")
+            }
+        }
+        setup.relay.receive(call(
+            1, "batch",
+            #"{"steps":[{"action":"click","id":"\#(searchId)"},{"action":"press","keys":"down"}]}"#
+        ))
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("Completed 1/2 steps"), "\(answer.text)")
+        #expect(answer.text.contains("no longer in front"), "\(answer.text)")
+        #expect(answer.text.contains("In front now: Notes"), "\(answer.text)")
+        #expect(!setup.harness.poster.events.contains { $0.contains("down") }, "\(setup.harness.poster.events)")
+    }
+
+    @Test("Batch stops and reports the notice when the person clicks during a step")
+    func batchStopsWhenPersonClicks() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false, asksSecondOpinion: false))
+        setup.harness.enableLive()
+        let driver = setup.harness.driver
+        let searchId = try await setup.id("Search")
+        driver.clickedControlProvider = { _ in ("Saved Logins", 4242) }
+        driver.holdForTyping(true)
+        setup.relay.receive(call(
+            1, "batch",
+            #"{"steps":[{"action":"click","id":"\#(searchId)"},{"action":"press","keys":"down"}]}"#
+        ))
+        try await setup.wait { if case .livePaused(.some) = $0 { true } else { false } }
+        driver.holdForTyping(false)
+        setup.harness.tap.firePhysical(type: .leftMouseDown)
+        driver.waitForUserSteps()
+        driver.resumeLiveRequest()
+
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("Completed 1/2 steps"), "\(answer.text)")
+        #expect(answer.text.contains(AgentTask.personClickedNotice), "\(answer.text)")
+        #expect(!setup.harness.poster.events.contains { $0.contains("down") }, "\(setup.harness.poster.events)")
+    }
+
+    @Test("Batch rejects malformed steps instead of silently skipping them")
+    func batchRejectsMalformedSteps() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false, asksSecondOpinion: false))
+        setup.harness.enableLive()
+        _ = try await setup.id("Search")
+
+        setup.relay.receive(call(
+            1, "batch",
+            #"{"steps":[{"tool":"click","id":"e1"},{"action":"press","keys":"down"}]}"#
+        ))
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("Step 1"), "\(answer.text)")
+        #expect(answer.text.contains("action"), "\(answer.text)")
+        #expect(!setup.harness.postedAnything())
+    }
+
+    @Test("Batch stops between steps when agent limits tighten")
+    func batchStopsWhenLimitsChange() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false, asksSecondOpinion: false))
+        setup.harness.enableLive()
+        let searchId = try await setup.id("Search")
+        let driver = setup.harness.driver
+        driver.liveEventPostedHook = { action, _, _ in
+            if case .click = action {
+                driver.stopAgentTask(unlessAllowedBy: Self.limited(AgentLimits(readsOnly: true)))
+            }
+        }
+        setup.relay.receive(call(
+            1, "batch",
+            #"{"steps":[{"action":"click","id":"\#(searchId)"},{"action":"press","keys":"down"}]}"#
+        ))
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError, "\(answer.text)")
+        #expect(answer.text.contains("Stopped"), "\(answer.text)")
+        #expect(!setup.harness.poster.events.contains { $0.contains("down") }, "\(setup.harness.poster.events)")
+    }
+
+    @Test("Pop-up button value verification requires a readable matching selection")
+    func popUpValueMatching() {
+        #expect(AXActions.popUpValueMatches("United", current: "United States"))
+        #expect(AXActions.popUpValueMatches("states", current: "United States"))
+        #expect(!AXActions.popUpValueMatches("United", current: "Canada"))
+        #expect(!AXActions.popUpValueMatches("United", current: ""))
+        #expect(!AXActions.popUpValueMatches("United", current: nil))
+        #expect(!AXActions.popUpValueMatches("  ", current: "United States"))
     }
 }
