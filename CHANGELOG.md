@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 — 2026-12-24
+## 0.4.0 — 2026-12-25
 
 - **New language models without a new app:** once a day Skyfall looks for a newer language
   model. A blue dot on the menu bar icon and Settings › Models offer it, and nothing is
