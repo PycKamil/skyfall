@@ -22,7 +22,6 @@
 "policy.allButton" = "Allow in All Apps";
 
 // Voice
-"voice.preview" = "Hi, I'm Skyfall. This is how I sound.";
 "voice.runtime" = "speech runtime";
 "voice.parakeet" = "Parakeet speech model";
 "voice.qwen3ASR" = "Qwen3-ASR speech model";

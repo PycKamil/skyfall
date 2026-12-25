@@ -1133,7 +1133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { return }
             self.startSession(demo: false)
         }
-        settings.onPreviewVoice = { [weak self] chinese in self?.previewReplyVoice(chinese: chinese) }
+        settings.onReplySample = { [weak self] in self?.playReplySample() }
         settings.onReplyEngineChange = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onRepliesDisabled = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onMicrophoneAllowed = { [weak self] in
@@ -1381,13 +1381,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 break
             }
         case .permissionRequest(let app):
-            replySpeaker.speak(display.permission(app))
+            replySpeaker.speak(display.permission(app), language: "en")
         case .responseDone(let status):
             guard status == .completed, !snapshot.shownOnly,
                   let action = snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }
-            replySpeaker.speak(display.spokenConfirmation(action))
+            replySpeaker.speak(display.spokenConfirmation(action), language: "en")
         default:
             break
         }
@@ -1399,10 +1399,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.
-    private func previewReplyVoice(chinese: Bool) {
+    private func playReplySample() {
+        if settings.replySample.isPlaying { return replySpeaker.stop() }
         voicePreview?.cancel()
         if settings.micEnabled { session?.setMicEnabled(false) }
-        replySpeaker.speak((chinese ? L10n.chinese : L10n.english).string("voice.preview", table: .app))
+        let sample = ReplyVoices.sample(
+            settings: VoiceSettings(), interface: l10n.language.rawValue, lookup: ReplyVoices.installed
+        )
+        replySpeaker.speak(sample.text, as: sample.spoken) { [weak self] in
+            self?.settings.replySample.isPlaying = false
+        }
+        settings.replySample.isPlaying = replySpeaker.isSpeaking
         voicePreview = Task { [weak self] in
             // It takes a moment to start, and the room a moment to be quiet.
             repeat {

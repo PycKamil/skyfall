@@ -174,6 +174,20 @@ enum Snapshots {
             }
         }
 
+        for dark in [false, true] {
+            let sample = ReplySample()
+            sample.isPlaying = dark
+            try renderInWindow(
+                Form {
+                    Section(l10n.string("voice.replies", table: .settings)) {
+                        ReplyVoiceRows(speaks: true, sample: sample, playSample: {}, engineChanged: {}, showModels: {})
+                    }
+                }.formStyle(.grouped),
+                size: NSSize(width: SettingsTab.width, height: 270), dark: dark,
+                l10n: l10n, to: dir, name: "settings-replies-\(dark ? "dark" : "light")"
+            )
+        }
+
         for (name, words) in [("empty", [:]), ("filled", ["get hub": "GitHub", "duck line": "Dockline"])] {
             try renderInWindow(
                 Form { SpeechCorrectionsSection(words: words) }.formStyle(.grouped),

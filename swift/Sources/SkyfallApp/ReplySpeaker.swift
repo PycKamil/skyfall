@@ -8,8 +8,20 @@ import SkyfallVoice
 protocol ReplySpeaking: AnyObject {
     var onChange: ((String?) -> Void)? { get set }
     var isSpeaking: Bool { get }
-    func speak(_ text: String)
+    /// `language` for a text whose names could be taken for another one.
+    func speak(_ text: String, language: String?)
     func stop()
+}
+
+extension ReplySpeaking {
+    func speak(_ text: String) { speak(text, language: nil) }
+}
+
+/// What the system voice is told besides the text; nil leaves it to the text.
+struct SpokenAs: Equatable {
+    var language: String?
+    /// This very voice, for a sample of it.
+    var voice: String?
 }
 
 /// One playback attempt. A failed neural attempt hands its unplayed suffix
@@ -23,17 +35,19 @@ protocol ReplyPlayback: AnyObject {
 @MainActor
 final class ReplySpeaker: ReplySpeaking {
     private let settings: VoiceSettings
-    private let system: () -> any ReplyPlayback
+    private let system: (SpokenAs) -> any ReplyPlayback
     private let neural: (SherpaTtsEngine) -> any ReplyPlayback
     private var engine: SherpaTtsEngine?
     private var playback: (any ReplyPlayback)?
     private var currentID: UUID?
     var onChange: ((String?) -> Void)?
+    /// Called once when what was asked for ends, is stopped or gives way.
+    private var ended: (() -> Void)?
     var isSpeaking: Bool { currentID != nil }
 
     init(
         settings: VoiceSettings = VoiceSettings(),
-        system: @escaping () -> any ReplyPlayback = { SystemReplyPlayback() },
+        system: @escaping (SpokenAs) -> any ReplyPlayback = { SystemReplyPlayback(spoken: $0) },
         neural: @escaping (SherpaTtsEngine) -> any ReplyPlayback = { SherpaTtsPlayback(engine: $0) }
     ) {
         self.settings = settings
@@ -41,21 +55,26 @@ final class ReplySpeaker: ReplySpeaking {
         self.neural = neural
     }
 
-    func speak(_ text: String) {
+    func speak(_ text: String, language: String?) { speak(text, as: SpokenAs(language: language)) }
+
+    /// Kokoro reads English and Chinese; the system voices read the rest.
+    func speak(_ text: String, as spoken: SpokenAs, ended: (() -> Void)? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         interrupt()
-        if settings.replyEngine == .kokoro {
+        self.ended = ended
+        if settings.replyEngine != .kokoro { engine = nil }
+        if settings.replyEngine == .kokoro,
+            ReplyVoices.kokoroLanguages.contains(spoken.language ?? ReplyVoices.language(of: trimmed)) {
             let engine = engine ?? SherpaTtsEngine(modelsRoot: SkyfallCore.modelRoot())
             self.engine = engine
-            start(neural(engine), text: trimmed)
+            start(neural(engine), text: trimmed, as: spoken)
         } else {
-            engine = nil
-            start(system(), text: trimmed)
+            start(system(spoken), text: trimmed, as: spoken)
         }
     }
 
-    private func start(_ player: any ReplyPlayback, text: String, fallback: Bool = false) {
+    private func start(_ player: any ReplyPlayback, text: String, as spoken: SpokenAs, fallback: Bool = false) {
         let id = UUID()
         currentID = id
         playback = player
@@ -63,9 +82,13 @@ final class ReplySpeaker: ReplySpeaking {
         guard currentID == id else { return }
         player.play(text, settings: settings) { [weak self] remaining in
             guard let self, currentID == id else { return }
+            // The system voice goes on with the same reply.
+            let ended = remaining != nil && !fallback ? ended : nil
+            if ended != nil { self.ended = nil }
             interrupt()
+            self.ended = ended
             if let remaining, !fallback {
-                start(system(), text: remaining, fallback: true)
+                start(system(spoken), text: remaining, as: spoken, fallback: true)
             } else {
                 onChange?(nil)
             }
@@ -76,6 +99,9 @@ final class ReplySpeaker: ReplySpeaking {
         currentID = nil // stop can itself trigger a completion
         playback?.stop()
         playback = nil
+        let done = ended
+        ended = nil
+        done?()
     }
 
     func stop() {
@@ -94,13 +120,16 @@ final class ReplySpeaker: ReplySpeaking {
 private final class SystemReplyPlayback: NSObject, ReplyPlayback, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
     private var completion: ((String?) -> Void)?
+    private let spoken: SpokenAs
+
+    init(spoken: SpokenAs) { self.spoken = spoken }
 
     func play(_ text: String, settings: VoiceSettings, completion: @escaping (String?) -> Void) {
         self.completion = completion
         synthesizer.delegate = self
         let utterance = AVSpeechUtterance(string: text)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * Float(settings.replySpeed)
-        utterance.voice = ReplyVoices.systemVoice(for: text, settings: settings)
+        utterance.voice = ReplyVoices.systemVoice(for: text, as: spoken, settings: settings)
         synthesizer.speak(utterance)
     }
 

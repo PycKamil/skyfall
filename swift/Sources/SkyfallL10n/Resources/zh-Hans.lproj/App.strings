@@ -22,7 +22,6 @@
 "policy.allButton" = "允许在所有 App 中操作";
 
 // Voice
-"voice.preview" = "你好，我是 Skyfall。这是我的声音。";
 "voice.runtime" = "语音运行库";
 "voice.parakeet" = "Parakeet 语音模型";
 "voice.qwen3ASR" = "Qwen3-ASR 语音模型";

@@ -41,9 +41,10 @@
   work at once. Deleting, sending, paying and the like ask for Confirm in Spanish apps too,
   "sí" or "no" answers a question, "para" or "detente" stops a running request, and apps
   are known by their Spanish names. The interface and spoken replies stay in English.
-- **Voices for spoken replies:** a reply in Chinese or English gets a matching voice of
-  this Mac by itself. Kokoro, a more natural voice for both, is an optional download in
-  Settings › Models; pick it under Voice › Replies.
+- **Voices for spoken replies:** an answer is read by a voice of its own language: a Polish
+  one no longer sounds English. A voice you choose reads its language, and ▶ next to it
+  plays a sample. Kokoro, a more natural voice for English and Chinese, is an optional
+  download in Settings › Models; pick it under Voice › Replies.
 - **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
   Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
   common words in German, French, Italian, Portuguese and Dutch.

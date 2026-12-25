@@ -205,7 +205,9 @@ final class SettingsController {
     var onFasterAnswersChange: (() -> Void)?
     var onInputDeviceChange: (() -> Void)?
     var onSpeechLanguageChange: (() -> Void)?
-    var onPreviewVoice: ((Bool) -> Void)?
+    let replySample = ReplySample()
+    /// Plays the sample of the voice for replies, or stops it.
+    var onReplySample: (() -> Void)?
     var onReplyEngineChange: (() -> Void)?
     var onMicrophoneAllowed: (() -> Void)?
     var onOpenHistory: (() -> Void)?
@@ -393,7 +395,8 @@ final class SettingsController {
             isOnScreen: { [weak self] in self?.window?.isVisible ?? false },
             onInputDeviceChange: { [weak self] in self?.onInputDeviceChange?() },
             onSpeechLanguageChange: { [weak self] in self?.onSpeechLanguageChange?() },
-            onPreviewVoice: { [weak self] in self?.onPreviewVoice?($0) },
+            replySample: replySample,
+            onReplySample: { [weak self] in self?.onReplySample?() },
             onReplyEngineChange: { [weak self] in self?.onReplyEngineChange?() },
             showModels: { [weak self] in self?.select(.models) },
             onMicrophoneAllowed: { [weak self] in self?.onMicrophoneAllowed?() },
@@ -453,7 +456,8 @@ private struct SettingsPane: View {
     let isOnScreen: () -> Bool
     let onInputDeviceChange: () -> Void
     let onSpeechLanguageChange: () -> Void
-    let onPreviewVoice: (Bool) -> Void
+    let replySample: ReplySample
+    let onReplySample: () -> Void
     let onReplyEngineChange: () -> Void
     let showModels: () -> Void
     let onMicrophoneAllowed: () -> Void
@@ -707,8 +711,8 @@ private struct SettingsPane: View {
                 Text(l10n.string("voice.speak.detail", table: .settings))
             }
             ReplyVoiceRows(
-                speaks: speakReplies, preview: onPreviewVoice, engineChanged: onReplyEngineChange,
-                showModels: showModels
+                speaks: speakReplies, sample: replySample, playSample: onReplySample,
+                engineChanged: onReplyEngineChange, showModels: showModels
             )
         }
         SpeechCorrectionsSection()
