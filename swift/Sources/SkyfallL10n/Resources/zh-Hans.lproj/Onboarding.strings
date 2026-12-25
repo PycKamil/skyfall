@@ -143,6 +143,7 @@
 
 "error.license" = "请先接受模型许可协议。";
 "error.busy" = "另一项下载正在进行中。";
+"model.trial.failed" = "新模型未通过这台 Mac 上的测试。";
 "error.space" = "磁盘空间不足，剩余 %@，需要 %@。";
 "error.checksum" = "下载的文件未通过校验，已移除。请重新下载。";
 "error.checksum.detail" = "校验和不匹配，预期为 %@…，实际为 %@…";

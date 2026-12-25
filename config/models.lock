@@ -9,7 +9,8 @@
 #
 # The model URL is pinned to one Hugging Face revision, so a later upload cannot
 # break the hash check of a shipped app. To move to a new one, change the
-# revision, sha256 and bytes together.
+# revision, sha256 and bytes together, and give the [model] block the `version` it
+# has in the list of models (docs/RELEASING.md, section 9).
 #
 # The speech files are copies in the releases of PycKamil/skyfall-models. The
 # project they come from replaces files under its `asr-models` and `tts-models`
@@ -21,12 +22,15 @@
 # The model SHA-256 equals the locally verified copy:
 #   shasum -a 256 models/gemma-4-E2B-skyfall_coreai_4k.litertlm
 
+# The newest model of the list, or a new user is offered an update right after
+# setup. The id names the partial download: a new file needs a new one.
 [model]
-id: gemma-4-E2B-skyfall_coreai_4k
+id: gemma-4-E2B-skyfall_coreai_4k-1.1
+version: 1.1
 name: Gemma 4 E2B Skyfall (Core AI, 4k context)
 dest: gemma-4-E2B-skyfall_coreai_4k.litertlm
-url: https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai/resolve/3b011f7cc4efee7ea2b7d17cc629ec04f8060104/gemma-4-E2B-skyfall_coreai_4k.litertlm
-sha256: 205e18aeb786ebbc435af080a42545948f90e974969baae90482993c3fc57278
+url: https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai/resolve/8d9ce5cb45c29009c2b47b0e5e83878f56d0c901/gemma-4-E2B-skyfall_coreai_4k.litertlm
+sha256: e843e31a6697bad728db5e8125efcf5c9b0e9a34a44e49db49f82829293d9232
 bytes: 3193123456
 license: Apache-2.0
 license_url: https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai#licence

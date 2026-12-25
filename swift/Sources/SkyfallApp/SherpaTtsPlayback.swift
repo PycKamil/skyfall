@@ -6,6 +6,12 @@ import Synchronization
 protocol ReplySynthesis: Actor {
     func generate(_ text: String, speakerId: Int32, speed: Float) async throws -> (samples: [Float], sampleRate: Int32)
     nonisolated func cancelGeneration()
+    /// The whole reply, before its first sentence.
+    func prepare(_ text: String) throws
+}
+
+extension ReplySynthesis {
+    func prepare(_ text: String) throws {}
 }
 
 extension SherpaTtsEngine: ReplySynthesis {}
@@ -132,9 +138,11 @@ final class SherpaTtsPlayback: ReplyPlayback {
         }
         generating = index
         let sentence = sentences[index]
+        let whole = index == 0 ? sentences.joined(separator: " ") : nil
         task = Task { [weak self, engine, speakerId, speed] in
             let audio: (samples: [Float], sampleRate: Int32)
             do {
+                if let whole { try await engine.prepare(whole) }
                 audio = try await engine.generate(sentence, speakerId: speakerId, speed: speed)
             } catch {
                 guard let self, current.valid, generating == index else { return }

@@ -1133,7 +1133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { return }
             self.startSession(demo: false)
         }
-        settings.onPreviewVoice = { [weak self] chinese in self?.previewReplyVoice(chinese: chinese) }
+        settings.onReplySample = { [weak self] in self?.playReplySample() }
         settings.onReplyEngineChange = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onRepliesDisabled = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onMicrophoneAllowed = { [weak self] in
@@ -1152,7 +1152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings.demoMode = true
             settings.show()
         } else {
-            startSession(demo: demo || focusTest)
+            if !demo, !focusTest { ModelUpdater.recover() }
+        startSession(demo: demo || focusTest)
         }
         installOnboarding()
         installMenuBar()
@@ -1213,6 +1214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let onboarding, !onboarding.state.isDownloading else { return false }
         let snapshot = store.snapshot
         if case .installing = updates.model.state { return false }
+        if onboarding.modelUpdater.stage == .switching { return false }
         return snapshot.state != .acting && snapshot.state != .stopping
             && !snapshot.paused && !snapshot.confirming
             && (snapshot.request == nil || snapshot.response != nil)
@@ -1381,13 +1383,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 break
             }
         case .permissionRequest(let app):
-            replySpeaker.speak(display.permission(app))
+            replySpeaker.speak(display.permission(app), language: "en")
         case .responseDone(let status):
             guard status == .completed, !snapshot.shownOnly,
                   let action = snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }
-            replySpeaker.speak(display.spokenConfirmation(action))
+            replySpeaker.speak(display.spokenConfirmation(action), language: "en")
         default:
             break
         }
@@ -1399,10 +1401,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.
-    private func previewReplyVoice(chinese: Bool) {
+    private func playReplySample() {
+        if settings.replySample.isPlaying { return replySpeaker.stop() }
         voicePreview?.cancel()
         if settings.micEnabled { session?.setMicEnabled(false) }
-        replySpeaker.speak((chinese ? L10n.chinese : L10n.english).string("voice.preview", table: .app))
+        let sample = ReplyVoices.sample(
+            settings: VoiceSettings(), interface: l10n.language.rawValue, lookup: ReplyVoices.installed
+        )
+        replySpeaker.speak(sample.text, as: sample.spoken) { [weak self] in
+            self?.settings.replySample.isPlaying = false
+        }
+        settings.replySample.isPlaying = replySpeaker.isSpeaking
         voicePreview = Task { [weak self] in
             // It takes a moment to start, and the room a moment to be quiet.
             repeat {
@@ -1704,6 +1713,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var stopMenuItem: NSMenuItem?
     private var typeMenuItem: NSMenuItem?
     private var updateMenuItem: NSMenuItem?
+    private var newModelMenuItem: NSMenuItem?
+    private let newModelDot = NSView()
     private let policyMenu = NSMenu()
 
     private func installMenuBar() {
@@ -1741,6 +1752,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         add(l10n.string("menu.settings", table: .app), #selector(openSettings), key: ",")
         updateMenuItem = add(l10n.string("menu.checkUpdates", table: .app), #selector(checkForUpdates))
+        newModelMenuItem = add("", #selector(openModelSettings))
+        newModelMenuItem?.isHidden = true
+        if let button = item.button { Self.pin(newModelDot, to: button) }
         // Only while an agent is there.
         let agentsItem = NSMenuItem(title: "", action: #selector(openAgentSettings), keyEquivalent: "")
         agentsItem.target = self
@@ -1764,6 +1778,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
         updateMenuState(snapshot: store.snapshot)
+    }
+
+    /// A blue dot on the corner of the icon, which itself has no color.
+    private static func pin(_ dot: NSView, to button: NSView) {
+        dot.wantsLayer = true
+        dot.layer?.backgroundColor = NSColor.systemBlue.cgColor
+        dot.layer?.cornerRadius = 3
+        dot.isHidden = true
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(dot)
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6), dot.heightAnchor.constraint(equalToConstant: 6),
+            dot.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: 7),
+            dot.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: 6 * (button.isFlipped ? -1 : 1)),
+        ])
     }
 
     private func updateMenuState(snapshot: SessionSnapshot) {
@@ -1835,7 +1864,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func installModelUpdates(_ updater: ModelUpdater) {
+        updater.isIdle = { [weak self] in
+            guard let self else { return true }
+            return self.canRelaunch && self.settings.agentsModel.working == nil
+        }
+        updater.exchange = { [weak self] work in
+            guard let real = self?.driver as? RealSession else { return try work() }
+            try await real.exchangeModel(work)
+        }
+        updater.$isNew
+            .sink { [weak self] isNew in self?.newModelDot.isHidden = !isNew }
+            .store(in: &subscriptions)
+        updater.$offer
+            .sink { [weak self] offer in
+                guard let self, let item = self.newModelMenuItem else { return }
+                item.title = offer.map { self.l10n.format("menu.newModel", table: .app, $0.version) } ?? ""
+                item.isHidden = offer == nil
+            }
+            .store(in: &subscriptions)
+        updater.startAutomaticChecks { UpdateModel.checksAutomatically }
+    }
+
+    @objc private func openModelSettings() {
+        settings.select(.models)
+        openSettings()
+    }
+
     @objc private func checkForUpdates() {
+        Task { await onboarding?.modelUpdater.check() }
         updates.checkNow()
     }
 
@@ -2062,6 +2119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.settings.refresh()
         }
         controller.modelsInstalled = { [weak self] in
+            self?.chooseInstalledSpeechEngine()
             self?.refreshVoice()
             // Setup warms the model itself, in its Prepare step.
             if self?.onboarding?.isWindowVisible == false {
@@ -2071,6 +2129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A new session: the old one keeps the removed model in memory.
         controller.modelsRemoved = { [weak self] in
             self?.stopRequest()
+            if self?.chooseInstalledSpeechEngine() == true { self?.settings.adoptSpeechEngine() }
             self?.startSession(demo: false)
         }
         // An engine chosen in setup starts now, not at the next launch.
@@ -2080,7 +2139,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.refreshVoice() }
             .store(in: &subscriptions)
         settings.models = controller
+        if !autopilot { installModelUpdates(controller.modelUpdater) }
+        if chooseInstalledSpeechEngine() { refreshVoice() }
         if let step = controller.launchStep() { controller.show(startingAt: step) }
+    }
+
+    /// Downloading a model does not choose it, and removing one does not
+    /// choose another: without this Skyfall asked for the missing one with a
+    /// working one beside it. True when it changed the choice.
+    @discardableResult
+    private func chooseInstalledSpeechEngine() -> Bool {
+        let chosen = VoiceSettings().engine
+        guard let usable = onboarding?.usableSpeechEngine(insteadOf: chosen), usable != chosen else { return false }
+        VoiceSettings().engine = usable
+        return true
     }
 
     /// The session looks for its speech models once, when it starts. Setup
@@ -2090,8 +2162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard VoiceHealth.missingVoiceParts(modelsRoot: SkyfallCore.modelRoot(), engine: engine, l10n: l10n).isEmpty
         else { return }
         if engine != settings.voiceEngine {
-            settings.voiceEngine = engine
-            settings.refresh()
+            settings.adoptSpeechEngine()
             startSession(demo: false)
             return
         }
