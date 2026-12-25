@@ -276,6 +276,8 @@
 "agents.busy" = "작업 중";
 "agents.changing" = "설정을 변경하는 중…";
 "agents.closing" = "Skyfall을 종료하는 중입니다.";
+"agents.batch" = "단계 %ld개 실행";
+"agents.batchOne" = "1단계 실행";
 "agents.connected" = "%@ 연결됨";
 "agents.connectedCount" = "에이전트 %ld개 연결됨";
 "agents.copied" = "복사됨";
