@@ -169,7 +169,32 @@ struct CommandWords: Sendable {
     }
 }
 
+/// A request to be shown one control. Leave a second action to the planner.
+struct PointWords: Sendable {
+    let before: [String]
+    let endings: [String]
+    let joiners: Set<String>
+
+    func target(in text: String) -> String? {
+        guard let prefix = before.first(where: { text.hasPrefix($0 + " ") }) else { return nil }
+        var target = withoutPoliteEnding(String(text.dropFirst(prefix.count)))
+        let plain = target.replacingOccurrences(of: "’", with: "'")
+        if let ending = endings.first(where: { plain.hasSuffix(" " + $0) }) {
+            target = withoutPoliteEnding(String(target.dropLast(ending.count)))
+        }
+        guard !target.isEmpty, joiners.isDisjoint(with: words(target)),
+            !target.contains(where: { ",;!?".contains($0) }), !target.contains(". ")
+        else { return nil }
+        return target
+    }
+}
+
 extension Language {
+    public static func pointTarget(_ request: String) -> String? {
+        let text = request.lowercased()
+        return all.lazy.compactMap { $0.pointing?.target(in: text) }.first
+    }
+
     /// The request with a command of another language in the English the
     /// rules read: "abre Safari" is "open Safari". A request that starts with
     /// no such command, an English one too, comes back as it is.

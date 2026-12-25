@@ -194,6 +194,25 @@ struct GrammarTests {
         #expect(parseRequest("highlight the invoice total") == .single(.highlight(text: "the invoice total")))
     }
 
+    @Test(arguments: [
+        ("Montre-moi mon panier", "panier"), ("Montrez-moi ma liste", "liste"),
+        ("Montre moi mes favoris", "favoris"), ("Montrez moi les commandes", "commandes"),
+        ("Montre-moi le bouton Recherche", "recherche"), ("Montre-moi la facture.", "facture"),
+        ("Montre-moi mon panier, s’il te plaît.", "panier"), ("Montre-moi le panier ?", "panier"),
+    ])
+    func frenchPointRequest(said: String, target: String) {
+        #expect(parseRequest(said) == .single(.point(target: target)))
+    }
+
+    @Test(arguments: [
+        "Ne me montre pas mon panier", "Montre-moi comment payer", "Montre-moi mon panier puis valide",
+        "Montre-moi le panier et clique sur Acheter", "Montre-moi le panier. Clique sur Acheter.",
+        "Montre-moi le panier, clique sur Acheter", "Montre-moi le panier and click Buy",
+    ])
+    func notJustAFrenchPointRequest(_ said: String) {
+        #expect(parseRequest(said) == nil)
+    }
+
     @Test func spokenSitesBecomeURLs() {
         #expect(parseRequest("open github.com") == .single(.openURL(url: "https://github.com", browser: nil)))
         #expect(parseRequest("search for cats on youtube")?.singleURL?.contains("youtube.com") == true)
@@ -304,6 +323,34 @@ struct AppIndexTests {
 }
 
 struct InstantStepTests {
+    @Test func frenchPointFindsTheCartWithoutClicking() {
+        let args = actArgs("Montre-moi mon panier")
+        let ids = elementIds()
+        var buttons = (0..<40).map { i in
+            element(ids[i], role: "AXButton", label: "Produit \(i + 1)", y: Double(i * 24))
+        }
+        func action() -> PlannedAction? {
+            instantPlan(args, elements: buttons, keymap: nil, frontApp: nil)?.steps.first
+        }
+        for i in buttons.indices {
+            let old = buttons[i].label
+            buttons[i].label = "Panier"
+            guard case .point(let item?, _, _, _)? = action() else {
+                Issue.record("Expected a pointer at position \(i + 1)")
+                return
+            }
+            #expect(item.id == ids[i])
+            buttons[i].label = old
+        }
+        guard case .ask? = action() else { Issue.record("Missing cart"); return }
+        buttons[38].label = "Panier"
+        buttons[38].enabled = false
+        guard case .ask? = action() else { Issue.record("Disabled cart"); return }
+        buttons[38].enabled = true
+        buttons[12].label = "Panier"
+        guard case .ask? = action() else { Issue.record("Ambiguous cart"); return }
+    }
+
     @Test func scrollAndPressAreGrammarNative() {
         if case .scroll(let direction, let amount, nil)? = (instantStep(.scroll(.up, amount: 2), elements: [], keymap: nil, frontApp: nil)?.first) {
             #expect(direction == .up && amount == 2)

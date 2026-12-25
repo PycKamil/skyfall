@@ -4450,6 +4450,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         _ active: ActiveRequest, after decision: Decision, target: TargetInfo
     ) async -> Decision? {
         switch decision.actions.first {
+        // The planner can click a control, but it cannot point to one.
+        case .ask? where Language.pointTarget(withoutPoliteOpening(active.info.text)) != nil: return nil
         // Which address was meant is only the user's to say.
         case .ask?, .decline?: if addressQuestion(active.info.text) != nil { return nil }
         default: return nil
