@@ -1311,7 +1311,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.voiceStarting(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.voiceStarting(voiceEngineKind == .appleSpeechAnalyzer ? "Starting Apple speech…" : "Loading voice model…"))
         do {
             try await startVoiceSession()
         } catch {
@@ -1328,6 +1328,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         switch voiceEngineKind {
         case .parakeet:
             return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
+        case .qwen3ASR:
+            return "voice stack unavailable (sherpa-onnx dylib, Qwen3-ASR model or Silero VAD missing)"
         case .appleSpeechAnalyzer:
             return "Apple speech unavailable (\(error))"
         }

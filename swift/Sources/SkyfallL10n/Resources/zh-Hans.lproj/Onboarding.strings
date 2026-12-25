@@ -60,6 +60,9 @@
 "voice.title" = "语音识别";
 "voice.parakeet.title" = "Parakeet";
 "voice.parakeet.detail" = "推荐 · 在 Skyfall 语音测试中表现最佳 · %@";
+"voice.qwen3ASR.title" = "Qwen3-ASR 0.6B";
+"voice.qwen3ASR.detail" = "支持中英文及混说 · %@";
+"voice.qwen3ASR.included" = "Qwen3-ASR 包含以下文件";
 "voice.apple.title" = "Apple SpeechAnalyzer";
 "voice.apple.detail" = "Apple 设备端语音识别 · 无需下载模型";
 "voice.skip.title" = "暂不使用语音";

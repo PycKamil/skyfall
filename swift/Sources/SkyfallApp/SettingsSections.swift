@@ -314,6 +314,8 @@ struct SpeechLanguageRow: View {
             Text(l10n.string("voice.language", table: .settings))
             Text(engine == .appleSpeechAnalyzer
                  ? l10n.string("voice.language.detail", table: .settings)
+                 : engine == .qwen3ASR
+                 ? l10n.string("voice.language.qwen3ASR", table: .settings)
                  : l10n.string("voice.language.apple", table: .settings))
         }
         .pickerStyle(.menu)

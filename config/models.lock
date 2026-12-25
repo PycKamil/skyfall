@@ -77,3 +77,16 @@ license: Apache-2.0
 license_url: https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
 gated: false
 archive: kokoro-multi-lang-v1_1.tar.bz2
+
+# Optional multilingual speech engine (Mandarin, English and mixed speech).
+[qwen3asr]
+id: qwen3-asr-0.6b-int8
+name: Qwen3-ASR 0.6B (Multilingual, int8)
+dest: voice
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2
+sha256: 393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96
+bytes: 878702423
+license: Apache-2.0
+license_url: https://github.com/QwenLM/Qwen3-ASR/blob/main/LICENSE
+gated: false
+archive: sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2

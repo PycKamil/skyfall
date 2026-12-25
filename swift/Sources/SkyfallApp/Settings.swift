@@ -692,15 +692,11 @@ private struct SettingsPane: View {
         Section(l10n.string("voice.speech", table: .settings)) {
             Picker(selection: $voiceEngine) {
                 ForEach(VoiceEngineKind.allCases, id: \.self) { kind in
-                    Text(l10n.string(
-                        kind == .parakeet ? "voice.parakeet" : "voice.apple", table: .settings
-                    )).tag(kind)
+                    Text(l10n.string(Self.voiceEngineKey(kind), table: .settings)).tag(kind)
                 }
             } label: {
                 Text(l10n.string("voice.engine", table: .settings))
-                Text(l10n.string(
-                    voiceEngine == .parakeet ? "voice.parakeet.detail" : "voice.apple.detail", table: .settings
-                ))
+                Text(l10n.string(Self.voiceEngineDetailKey(voiceEngine), table: .settings))
             }
             .pickerStyle(.menu)
             SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
@@ -716,6 +712,22 @@ private struct SettingsPane: View {
             )
         }
         SpeechCorrectionsSection()
+    }
+
+    private static func voiceEngineKey(_ kind: VoiceEngineKind) -> String {
+        switch kind {
+        case .parakeet: "voice.parakeet"
+        case .qwen3ASR: "voice.qwen3ASR"
+        case .appleSpeechAnalyzer: "voice.apple"
+        }
+    }
+
+    private static func voiceEngineDetailKey(_ kind: VoiceEngineKind) -> String {
+        switch kind {
+        case .parakeet: "voice.parakeet.detail"
+        case .qwen3ASR: "voice.qwen3ASR.detail"
+        case .appleSpeechAnalyzer: "voice.apple.detail"
+        }
     }
 
     // MARK: Models
@@ -984,6 +996,7 @@ private struct ModelsSections: View {
         let key = switch package.kind {
         case .language: "models.gemma"
         case .voice: "models.parakeet"
+        case .qwen3ASR: "models.qwen3"
         case .tts: "models.kokoro"
         }
         return l10n.string(key, table: .settings)
