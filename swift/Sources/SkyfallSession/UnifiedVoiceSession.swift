@@ -148,6 +148,7 @@ public final class UnifiedVoiceSession {
 
     // Apple state (SpeechAnalyzer)
     private var appleEngine: AppleSpeechEngine?
+    private var screenHints: [String] = []
     private var appleSpeaking = false
     private var appleSpeechStart = 0
     private var lastApplePartial = ""
@@ -215,6 +216,7 @@ public final class UnifiedVoiceSession {
 
         case .appleSpeechAnalyzer:
             let engine = Self.makeAppleEngine()
+            if !screenHints.isEmpty { engine.updateScreenHints(screenHints) }
             appleEngine = engine
             do {
                 try await engine.start()
@@ -232,6 +234,12 @@ public final class UnifiedVoiceSession {
             language: VoiceSettings().speechLanguage,
             hints: AppIndex.shared.spokenNames(limit: AppleSpeechEngine.maxHints)
         )
+    }
+
+    /// Update contextual speech recognition hints with visible foreground screen terms.
+    public func updateScreenHints(_ terms: [String]) {
+        screenHints = terms
+        appleEngine?.updateScreenHints(terms)
     }
 
     /// Flush buffered audio and emit any remaining utterance.
@@ -276,6 +284,7 @@ public final class UnifiedVoiceSession {
             consumersTask = nil
             appleEngine?.stop()
             let engine = Self.makeAppleEngine()
+            if !screenHints.isEmpty { engine.updateScreenHints(screenHints) }
             appleEngine = engine
             do {
                 try await engine.start()

@@ -370,7 +370,9 @@ turns this on too, and what still sounds like the reply is ignored. You can talk
 it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
-download. It gets the names of your apps as hints, and a fresh analyzer for each
+download. It gets the names of your apps and of what is on the screen
+as hints: while it listens for a request, Skyfall reads the front window when you
+switch to it, on this Mac only. It gets a fresh analyzer for each
 phrase, because a used one loses words. The code is in
 [`SkyfallVoice`](swift/Sources/SkyfallVoice) and
 [`SkyfallSession`](swift/Sources/SkyfallSession);
