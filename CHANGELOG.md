@@ -1,15 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-24
 
 - **New language models without a new app:** once a day Skyfall looks for a newer language
   model. A blue dot on the menu bar icon and Settings › Models offer it, and nothing is
   downloaded before you click Update. Skyfall works with the old model meanwhile, tries the
   new one when it is idle, and keeps the old one if the new one fails. "Check for updates
   automatically" in Settings › About turns this off as well.
-
-## 0.4.0 — 2026-12-24
-
 - **Connect a coding agent with one click:** Settings › Agents finds Claude Code, Codex and
   Cursor on this Mac, and Connect adds Skyfall to the agent's own settings; no command to
   copy. Other agents still get the JSON to paste.
@@ -54,8 +51,11 @@
   plays a sample. Kokoro, a more natural voice for English and Chinese, is an optional
   download in Settings › Models; pick it under Voice › Replies.
 - **Fix:** with Speak replies on, Skyfall could take its own voice for a request: "Done —
-  pressed Command T" was heard as "Done. Press." and pressed Return. Keys are said by name
-  now, "Command T".
+  pressed Command T" was heard as "Done. Press." and pressed Return. A piece of a longer
+  answer could start a request too. Through speakers, only "stop", "yes" and "no" count
+  while Skyfall speaks; on headphones you can still talk over it. Keys are said by name now, "Command T".
+- **Fix:** Kokoro reads whole answers. It did not know "emails", "apps" or "GitHub", and
+  the system voice took over in the middle of a reply.
 - **Fix:** a hum, a "thank you" or a noise could press Return, which sends a message in a
   chat, and "bye" offered to quit the app. A key is pressed only when the request can mean it.
 - **Fix (agents):** a password an agent typed into a web page in Chrome was kept in the

@@ -370,7 +370,8 @@ drawing is an example with the app's default timings. What happens on the way:
 
 With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken
 out of the signal when the system's default microphone is in use. "Speak replies"
-turns this on too, and what still sounds like the reply is ignored. You can talk over
+turns this on too, and what still sounds like the reply is ignored. Through speakers, only "stop", "yes" and
+"no" count while it speaks; on headphones you can talk over
 it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
