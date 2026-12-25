@@ -67,6 +67,9 @@
 "models.minutes" = "about %ld min left";
 "models.notInstalled" = "Not downloaded · %@";
 "models.parakeet" = "Parakeet";
+"models.qwen3" = "Qwen3-ASR 0.6B";
+"models.qwen3ASR" = "Multilingual voice model";
+"models.qwen3ASR.detail" = "For the Qwen3-ASR speech engine (Mandarin, English and mixed speech).";
 "models.pause" = "Pause";
 "models.pause.label" = "Pause the %@ download";
 "models.paused" = "Paused · %@ of %@";
@@ -78,6 +81,7 @@
 "models.remove.title" = "Remove %@?";
 "models.remove.tts" = "Replies will use the system voice. Getting it back is a %@ download.";
 "models.remove.voice" = "Parakeet speech recognition stops working. Getting it back is a %@ download.";
+"models.remove.qwen3ASR" = "Qwen3-ASR speech recognition stops working. Getting it back is a %@ download.";
 "models.resume" = "Resume";
 "models.resume.label" = "Resume the %@ download";
 "models.speed" = "%.0f MB/s";
@@ -141,6 +145,8 @@
 "voice.input" = "Voice input";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "Recommended · best at general commands, needs a download";
+"voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
+"voice.qwen3ASR.detail" = "Mandarin, English and mixed speech · needs a download";
 "voice.replies" = "Replies";
 "voice.speak" = "Speak replies";
 "voice.speak.detail" = "Skyfall reads its answers out loud.";
@@ -227,6 +233,7 @@
 "voice.disconnected.detail" = "Not connected. Skyfall uses the system default until it is back.";
 "voice.language" = "Language";
 "voice.language.apple" = "Only for Apple SpeechAnalyzer.";
+"voice.language.qwen3ASR" = "Qwen3-ASR detects Mandarin, English and mixed speech automatically.";
 "voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean, Chinese, Spanish, Polish and French; its instant commands know English, Spanish, Polish and a little Korean.";
 "voice.level" = "Input level";
 "voice.off" = "Not listening";

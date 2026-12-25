@@ -252,13 +252,16 @@ layer, a router, and the route's turn:
 
 Vision is grounding for the click route, not a fallback for "the tree has no
 element": a miss on the tree routes to ask/decline like any other route
-answer. The exception is an explicit "click the …" that the router declines:
-it still gets the click route's turn, and a point found on the screenshot that
-way always needs a confirmation.
+answer. The exception is an explicit "click …", in any language, that the router
+declines or is unsure of: it still gets the click route's turn, and a point found
+on the screenshot that way always needs a confirmation.
 
 Before the model is asked for a point, the screenshot's text is read on the
 device (`ScreenText.swift`). When exactly one line of the front window says what
-was asked for and nothing else, that line is the target.
+was asked for and nothing else, that line is the target. Otherwise the model
+picks from the lines as it picks from the tree, looks at its pick a second time,
+and the click needs a confirmation. Only a request that names something visible
+("button", "icon", "photo") goes on to ask the model for a point.
 
 A request is first reduced to what the speaker settled on: "open Safari, actually
 open Notes" becomes "open Notes" (`Corrections.swift`).
@@ -367,7 +370,9 @@ turns this on too, and what still sounds like the reply is ignored. You can talk
 it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
-download. It gets the names of your apps as hints, and a fresh analyzer for each
+download. It gets the names of your apps and of what is on the screen
+as hints: while it listens for a request, Skyfall reads the front window when you
+switch to it, on this Mac only. It gets a fresh analyzer for each
 phrase, because a used one loses words. The code is in
 [`SkyfallVoice`](swift/Sources/SkyfallVoice) and
 [`SkyfallSession`](swift/Sources/SkyfallSession);

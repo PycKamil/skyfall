@@ -590,6 +590,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// plan; only deliberate movement past the threshold counts.
     private var takeoverAnchor: CGPoint?
     private var undoState: (offer: UndoOffer, appName: String?, requestText: String)?
+    private lazy var screenWords = ScreenWords(
+        mayRead: { [weak self] in self?.mayReadScreenWords() ?? false },
+        read: { [weak self] in await self?.readScreenWords() },
+        changed: { [weak self] in self?.sendScreenWords() }
+    )
     private lazy var defaultScreenProbe = TreeFreshnessProbe(treeFreshness)
 
     /// End-to-end time from request submission to the proposed action.
@@ -686,6 +691,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         self.actionLog = actionLog
         self.policyValue = liveSettings.policy
         self.voiceEngineKind = voiceEngine ?? VoiceSettings().engine
+        // Made here: it is used from several threads, and lazy is not safe there.
+        _ = screenWords
     }
 
     /// What this session does with an action it found.
@@ -872,6 +879,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         withLock { awakeUntilMs = until }
         send(.awaitsPhrase(voiceSettings.activation == .wakePhrase && duration <= 0))
         guard duration > 0 else { return }
+        screenWords.refresh()
         Task.detached { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000))
             guard let self, withLock({ self.awakeUntilMs }) == until else { return }
@@ -1292,7 +1300,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 return outcome
             }
             switch outcome {
-            case .listen: return
+            case .listen: return watchScreenWords()
             case .reopen: mic.stop()
             case .discard:
                 mic.stop()
@@ -1311,7 +1319,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.voiceStarting(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.voiceStarting(voiceEngineKind == .appleSpeechAnalyzer ? "Starting Apple speech…" : "Loading voice model…"))
         do {
             try await startVoiceSession()
         } catch {
@@ -1328,6 +1336,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         switch voiceEngineKind {
         case .parakeet:
             return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
+        case .qwen3ASR:
+            return "voice stack unavailable (sherpa-onnx dylib, Qwen3-ASR model or Silero VAD missing)"
         case .appleSpeechAnalyzer:
             return "Apple speech unavailable (\(error))"
         }
@@ -1826,7 +1836,58 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let target = await TargetReader.read(excludePid: self.ownPid)
             let tree = try? self.treeFreshness.liveTree(frontPid: target.pid, excludePid: self.ownPid)
             self.withLock { self.prefetchingTree = false }
-            if let elements = tree?.tree.elements { self.prefill(elements, target: target) }
+            if let elements = tree?.tree.elements {
+                if voiceEngineKind == .appleSpeechAnalyzer { screenWords.note(Self.screenWords(of: elements, in: target)) }
+                self.prefill(elements, target: target)
+            }
+        }
+    }
+
+    // MARK: Names on the screen, for the speech recognizer
+
+    private static func screenWords(of elements: [Element], in target: TargetInfo) -> ScreenWords.Found {
+        ScreenWords.Found(pid: pid_t(target.pid), words: ScreenVocabulary.extract(
+            elements: elements, appName: target.appName, windowTitle: target.location
+        ))
+    }
+
+    /// Follow the front app and window. Only Apple's recognizer takes hints.
+    private func watchScreenWords() {
+        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return }
+        screenWords.start(ownPid: pid_t(ownPid))
+        treeFreshness.onWindowChange = { [weak self] in self?.screenWords.refresh() }
+        screenWords.refresh()
+    }
+
+    /// Whether the screen may be read with nothing said yet: only while what is
+    /// said next would be a request, and not while one is running.
+    private func mayReadScreenWords() -> Bool {
+        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return false }
+        let activation = voiceSettings.activation
+        return withLock {
+            guard micEnabled, mic != nil, request == nil else { return false }
+            switch activation {
+            case .handsFree: return true
+            case .wakePhrase: return awakeUntilMs > uptimeMs()
+            case .holdToTalk: return holdToTalkPressed
+            }
+        }
+    }
+
+    private func readScreenWords() async -> ScreenWords.Found? {
+        let target = await TargetReader.read(excludePid: ownPid)
+        guard target.pid > 0,
+            let tree = try? treeFreshness.liveTree(frontPid: target.pid, excludePid: ownPid)
+        else { return nil }
+        return Self.screenWords(of: tree.tree.elements, in: target)
+    }
+
+    /// Always the latest words: two of these may arrive in either order.
+    private func sendScreenWords() {
+        guard let session = withLock({ voiceSession }) else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            session.updateScreenHints(screenWords.current)
         }
     }
 
@@ -2356,6 +2417,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // An agent's request is no conversation with the person.
         if voiceSettings.activation == .wakePhrase {
             stayAwake(forMs: active.agent == nil ? voiceSettings.staysAwakeSeconds * 1000 : 0)
+        } else {
+            // It may have changed the screen, which was not read meanwhile.
+            screenWords.refresh()
         }
         if let agent = active.agent {
             agentBox.clear(agent)

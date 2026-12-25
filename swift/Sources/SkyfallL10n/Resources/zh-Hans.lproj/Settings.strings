@@ -67,6 +67,9 @@
 "models.minutes" = "约剩 %ld 分钟";
 "models.notInstalled" = "未下载 · %@";
 "models.parakeet" = "Parakeet";
+"models.qwen3" = "Qwen3-ASR 0.6B";
+"models.qwen3ASR" = "多语言语音模型";
+"models.qwen3ASR.detail" = "供 Qwen3-ASR 语音识别引擎使用（支持中英文及混说）。";
 "models.pause" = "暂停";
 "models.pause.label" = "暂停下载 %@";
 "models.paused" = "已暂停 · 已下载 %@，共 %@";
@@ -78,6 +81,7 @@
 "models.remove.title" = "移除 %@？";
 "models.remove.tts" = "移除后，回复将使用系统声音朗读。重新下载需要 %@。";
 "models.remove.voice" = "移除后，Parakeet 语音识别将无法使用。重新下载需要 %@。";
+"models.remove.qwen3ASR" = "移除后，Qwen3-ASR 语音识别将无法使用。重新下载需要 %@。";
 "models.resume" = "继续";
 "models.resume.label" = "继续下载 %@";
 "models.speed" = "%.0f MB/s";
@@ -141,6 +145,8 @@
 "voice.input" = "语音输入";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "最适合英语指令，听不懂中文，需下载模型";
+"voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
+"voice.qwen3ASR.detail" = "支持中英文及混说 · 需下载模型";
 "voice.replies" = "回复";
 "voice.speak" = "朗读回复";
 "voice.speak.detail" = "Skyfall 会读出回答。";
@@ -227,6 +233,7 @@
 "voice.disconnected.detail" = "麦克风未连接。重新连接前，Skyfall 会使用系统默认麦克风。";
 "voice.language" = "识别语言";
 "voice.language.apple" = "仅适用于 Apple SpeechAnalyzer。";
+"voice.language.qwen3ASR" = "Qwen3-ASR 自动识别中文、英文及中英混说。";
 "voice.language.detail" = "首次使用时，macOS 会下载相应的语言。Skyfall 的高风险按钮检测支持英语、韩语、中文、西班牙语、波兰语和法语；即时指令支持英语、西班牙语、波兰语和少量韩语。";
 "voice.level" = "输入电平";
 "voice.off" = "未在聆听";

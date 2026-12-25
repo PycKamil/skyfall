@@ -131,6 +131,7 @@ public func sherpaLibraryDirectory(_ libPath: URL) -> URL {
 public enum SherpaModel: String, CaseIterable {
     case moonshine
     case parakeet
+    case qwen3ASR
     case whisper
 }
 
@@ -196,6 +197,25 @@ public final class SherpaRecognizer {
             config.model_config.tokens = keep(
                 paths.tokens ?? dir.appendingPathComponent("tokens.txt")
             )
+        case .qwen3ASR:
+            config.feat_config.feature_dim = 128
+            config.model_config.qwen3_asr.conv_frontend = keep(
+                existing(["conv_frontend.onnx", "conv_frontend.int8.onnx"])
+            )
+            config.model_config.qwen3_asr.encoder = keep(
+                existing(["encoder.int8.onnx", "encoder.onnx"])
+            )
+            config.model_config.qwen3_asr.decoder = keep(
+                existing(["decoder.int8.onnx", "decoder.onnx"])
+            )
+            config.model_config.qwen3_asr.tokenizer = keep(
+                paths.directory.appendingPathComponent("tokenizer")
+            )
+            config.model_config.qwen3_asr.max_total_len = 512
+            config.model_config.qwen3_asr.max_new_tokens = 128
+            config.model_config.qwen3_asr.temperature = 0
+            config.model_config.qwen3_asr.top_p = 0.8
+            config.model_config.qwen3_asr.seed = 42
         case .whisper:
             config.model_config.whisper.encoder = keep(
                 existing(["base.en-encoder.int8.onnx", "base-encoder.int8.onnx", "base.en-encoder.onnx", "base-encoder.onnx"])
@@ -246,8 +266,17 @@ public final class SherpaRecognizer {
             }
             defer { library.destroyOfflineRecognizerResult(result) }
             guard let text = result.pointee.text else { return "" }
-            return String(cString: text)
+            let transcript = String(cString: text)
+            return model == .qwen3ASR ? Self.withoutQwenMarkup(transcript) : transcript
         }
+    }
+
+    /// Qwen3-ASR answers "language English<asr_text>Cancel." and now and then
+    /// that head reaches the transcript, where it hides a spoken stop. Only
+    /// what follows the last marker was said.
+    static func withoutQwenMarkup(_ text: String) -> String {
+        guard let marker = text.range(of: "<asr_text>", options: .backwards) else { return text }
+        return String(text[marker.upperBound...])
     }
 }
 
