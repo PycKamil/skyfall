@@ -23,6 +23,35 @@ import Testing
         #expect(reply.judge("the page is about a history of polish railway", speechBeganMs: 1200) == .echo)
     }
 
+    @Test("A confirmation without its endings is no request", arguments: [
+        ("Done — pressed Command T", "Done. Press."), ("Done — pressed Return", "Done. Press return."),
+        ("Done — opened Safari", "Done. Open Safari."), ("Done — opened Safari", "当Open Safari。"),
+        ("Done — scrolled down", "Then scroll."), ("Done — scrolled down", "单手打。"),
+        ("Done — pressed Command W", "Downpressed."), ("Done — pressed Command W", "Press command W."),
+        ("Done — pressed Command T", "Don't press command T."), ("Done — clicked Archive", "Then click Archive."),
+    ])
+    func confirmation(reply: String, heard: String) {
+        #expect(echo(reply).judge(heard, speechBeganMs: 1200) == .echo)
+    }
+
+    @Test("A request during a confirmation counts", arguments: [
+        "Open Notes", "Close Safari", "New tab", "Scroll down", "Press return", "No", "Down",
+    ])
+    func requestOverConfirmation(heard: String) {
+        #expect(echo("Done — opened Safari").judge(heard, speechBeganMs: 1200) == .user)
+    }
+
+    @Test("Stop after a confirmation stops, but not the button of that name")
+    func stopOverConfirmation() {
+        #expect(echo("Done — opened Safari").judge("Done. Open Safari. Stop.", speechBeganMs: 1200) == .stopOverEcho)
+        #expect(echo("Done — clicked Stop").judge("Done. Click stop.", speechBeganMs: 1200) == .echo)
+    }
+
+    @Test("Chinese said over an English question counts")
+    func chineseAnswer() {
+        #expect(echo("Which one do you mean?").judge("第一个", speechBeganMs: 1200) == .user)
+    }
+
     @Test("The user talking over a reply counts", arguments: [
         "Stop.", "Yes.", "Open Notes", "Click the second one please",
     ])

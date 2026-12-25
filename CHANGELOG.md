@@ -23,8 +23,8 @@
   window and picks the line that fits, in all six languages. "Click the button to remove
   this sheet" finds "Delete Sheet" too; when the words differ, it asks before it clicks.
   Needs Screen Recording, as before.
-- **Qwen3-ASR speech engine (optional):** understands Mandarin, English and the two mixed
-  in one sentence. Settings › Voice has it, after an 880 MB download. Parakeet stays the
+- **Qwen3-ASR speech engine (optional):** writes down Mandarin, English and the two mixed
+  in one sentence. Few requests in Mandarin are carried out yet: "打开 Safari" is not. Settings › Voice has it, after an 880 MB download. Parakeet stays the
   default, and when only one of the two is installed, Skyfall uses that one.
 - **Names on the screen are heard better:** with Apple SpeechAnalyzer, the names in the
   front window, such as people, channels and buttons, are given to the recognizer as
@@ -45,6 +45,9 @@
   one no longer sounds English. A voice you choose reads its language, and ▶ next to it
   plays a sample. Kokoro, a more natural voice for English and Chinese, is an optional
   download in Settings › Models; pick it under Voice › Replies.
+- **Fix:** with Speak replies on, Skyfall could take its own voice for a request: "Done —
+  pressed Command T" was heard as "Done. Press." and pressed Return. Keys are said by name
+  now, "Command T".
 - **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
   Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
   common words in German, French, Italian, Portuguese and Dutch.

@@ -77,7 +77,14 @@ import SkyfallCore
     @Test("Skyfall's own reply is no request")
     func ownReply() async throws {
         let harness = try makeHarness()
+        // Without its ending it could be either of them. Being asked again is
+        // better than Skyfall doing it again by itself.
         harness.driver.replyStarted("Done — clicked Search")
+        say("Click Search.", to: harness)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(requests(harness).isEmpty)
+
+        harness.driver.replyStarted("Done — clicked Archive")
         say("Click Search.", to: harness)
         try await harness.collector.waitUntil { $0.lastResponse() == .completed }
         #expect(requests(harness) == ["Click Search."])

@@ -144,6 +144,16 @@ import Testing
         #expect(ends == 3)
     }
 
+    @Test("Keys are said by name", arguments: [
+        ("⌘T", "Command T"), ("⌘⇧T", "Command Shift T"), ("↩", "Return"), ("⌘[", "Command left bracket"),
+        ("F5", "F5"), ("7", "7"),
+    ])
+    func spokenKeys(keys: String, said: String) {
+        #expect(SessionDisplay.spokenKeys(keys) == said)
+        let action = ProposedAction(kind: .key, p: nil, needsConfirmation: false, stage: .rule, keys: keys)
+        #expect(AppDelegate.spokenDisplay.spokenConfirmation(action) == "Done \u{2014} pressed \(said)")
+    }
+
     @Test("Kokoro is left out of languages it cannot read")
     func kokoroLanguages() throws {
         let settings = try settings()
