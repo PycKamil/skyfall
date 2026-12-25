@@ -171,6 +171,33 @@ private final class Home {
         #expect(try self.controller(home).lock.model.first?.version == "1.1")
     }
 
+    @Test("An offer goes with the model it was made for")
+    func offerForAnotherModel() async throws {
+        let home = try Home()
+        defer { unsetenv("SKYFALL_MODEL_PATH") }
+        let controller = try controller(home)
+        let updater = try updater(controller)
+        let partial = home.base.appendingPathComponent("staging/model-1.1")
+        await updater.check()
+        updater.installedModelChanged()
+        #expect(updater.offer != nil && FileManager.default.fileExists(atPath: partial.path))
+        // Removed in Settings; what setup downloads next can be 1.1 itself.
+        try FileManager.default.removeItem(at: home.root.appendingPathComponent(LITERT_MODEL_FILENAME))
+        updater.installedModelChanged()
+        #expect(updater.offer == nil && !updater.isNew && updater.stage == .idle)
+        #expect(!FileManager.default.fileExists(atPath: partial.path))
+    }
+
+    @Test("The note of a model that was deleted in the Finder does not count")
+    func noteWithoutModel() throws {
+        let home = try Home()
+        defer { unsetenv("SKYFALL_MODEL_PATH") }
+        try InstalledModel(version: "0.9", url: "https://x/0", sha256: "s0", bytes: 3).save(in: home.root)
+        #expect(try controller(home).lock.model.first?.url == "https://x/0")
+        try FileManager.default.removeItem(at: home.root.appendingPathComponent(LITERT_MODEL_FILENAME))
+        #expect(try controller(home).lock.model.first?.url == "https://x/1")
+    }
+
     @Test("It waits until nothing is being done")
     func waits() async throws {
         let home = try Home()

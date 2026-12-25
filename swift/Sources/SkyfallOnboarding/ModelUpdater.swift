@@ -88,6 +88,16 @@ public final class ModelUpdater: ObservableObject {
         isNew = found.map { $0.version != controller.state.modelOfferPutOff } ?? false
     }
 
+    /// An offer is for the model it was made for. With that one removed, or a
+    /// newer one downloaded, it would be the same 3 GB once more.
+    func installedModelChanged() {
+        guard let offer, !isBusy else { return }
+        if let installed, InstalledModel.isNewer(offer.version, than: installed.version) { return }
+        (self.offer, isNew) = (nil, false)
+        if case .failed = stage { stage = .idle }
+        dropOldDownloads()
+    }
+
     /// "Later": no more hints about this version.
     public func putOff() {
         controller.state.modelOfferPutOff = offer?.version
@@ -183,7 +193,7 @@ public final class ModelUpdater: ObservableObject {
 
     private func download(_ artifact: ModelArtifact, staged: URL) async throws {
         let (manager, root, state) = (controller.manager, controller.modelsRoot, controller.state)
-        dropOldDownloads(but: staged)
+        dropOldDownloads(but: staged.lastPathComponent)
         let required = artifact.bytes - size(of: staged) + Self.compiledBytes
         let free = try space.freeBytes(at: root)
         guard free >= required else {
@@ -199,12 +209,10 @@ public final class ModelUpdater: ObservableObject {
     }
 
     /// Paused downloads of models that were never installed.
-    private func dropOldDownloads(but staged: URL) {
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: staged.deletingLastPathComponent(), includingPropertiesForKeys: nil
-        )) ?? []
-        for file in files where file.lastPathComponent.hasPrefix("model-")
-            && file.lastPathComponent != staged.lastPathComponent {
+    private func dropOldDownloads(but kept: String? = nil) {
+        let staging = controller.modelsRoot.deletingLastPathComponent().appendingPathComponent("staging")
+        let files = (try? FileManager.default.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("model-") && file.lastPathComponent != kept {
             try? FileManager.default.removeItem(at: file)
         }
     }

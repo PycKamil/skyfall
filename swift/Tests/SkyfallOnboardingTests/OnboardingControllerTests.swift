@@ -580,6 +580,25 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
     }
 
+    func testAPausedDownloadOfTheFirstModelIsNotContinuedWithANewerOne() throws {
+        let staging = modelsRoot.deletingLastPathComponent().appendingPathComponent("staging")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let old = staging.appendingPathComponent("gemma-4-E2B-skyfall_coreai_4k")
+        let new = staging.appendingPathComponent("gemma-4-E2B-skyfall_coreai_4k-1.1")
+        for file in [old, new] { try Data([1]).write(to: file) }
+        func model(_ id: String) -> ModelArtifact {
+            ModelArtifact(
+                id: id, group: "model", name: id, dest: "m.bin", url: "http://127.0.0.1:1/m", sha256: "0", bytes: 9,
+                license: "MIT", licenseURL: "https://example.com", gated: false
+            )
+        }
+        _ = try controller([model("gemma-4-E2B-skyfall_coreai_4k")])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
+        _ = try controller([model("gemma-4-E2B-skyfall_coreai_4k-1.1")])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.path))
+    }
+
     func testTheInstalledSpeechEngineIsUsedInsteadOfAMissingOne() throws {
         let artifacts = sharedVoiceArtifacts()
         let subject = try controller(artifacts)

@@ -43,9 +43,12 @@ public struct InstalledModel: Codable, Equatable, Sendable {
 
     /// The note, or the first model when its file is there without one.
     public static func onDisk(in modelsRoot: URL) -> InstalledModel? {
-        if let noted = load(from: modelsRoot) { return noted }
         let file = modelsRoot.appendingPathComponent(LITERT_MODEL_FILENAME).resolvingSymlinksInPath()
-        let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int64
+        // The file can be deleted in the Finder and leave its note: that one
+        // would be downloaded again, and then the newer one after it.
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int64
+        else { return nil }
+        if let noted = load(from: modelsRoot) { return noted }
         return size == first.bytes ? first : nil
     }
 
