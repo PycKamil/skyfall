@@ -117,6 +117,7 @@ public final class OnboardingController {
 
     /// The language model on disk is another one now.
     func readInstalledModel() {
+        state.objectWillChange.send() // Settings shows the version and watches the state
         lock = bundledLock.describing(InstalledModel.onDisk(in: modelsRoot))
     }
 

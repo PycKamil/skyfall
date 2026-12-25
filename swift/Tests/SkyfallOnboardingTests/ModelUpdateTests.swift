@@ -172,8 +172,13 @@ private final class Home {
         let updater = try updater(controller)
         await updater.check()
         #expect(updater.offer?.version == "1.1" && updater.isNew && home.model == "old")
+        // Settings draws the version again when the state says it changes.
+        var redraws = 0
+        let settings = controller.state.objectWillChange.sink { if updater.stage == .switching { redraws += 1 } }
         // The whole file is staged already, so the manager only checks it.
         await updater.install()
+        settings.cancel()
+        #expect(redraws > 0)
         #expect(updater.stage == .idle && updater.offer == nil && !updater.isNew)
         #expect(home.model == "newer" && home.version == "1.1")
         #expect(controller.lock.model.first?.bytes == 5 && controller.launchStep() != .download)
