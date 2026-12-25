@@ -209,6 +209,45 @@ final class FakeModel: Model, @unchecked Sendable {
         #expect(answers.count == 3 && Set(answers).count == 1, "\(answers)")
     }
 
+    @Test("A request made while the model is exchanged waits and gets its answer from the new one",
+          .enabled(if: ProcessInfo.processInfo.environment["SKYFALL_REAL_MODEL"] == "1"))
+    func exchangeModel() async throws {
+        let driver = RealSession(
+            micEnabled: false, modelsRoot: repoRoot.appendingPathComponent("models"),
+            actionLog: ActionLog(directory: FileManager.default.temporaryDirectory
+                .appendingPathComponent("skyfall-session-log-\(UUID().uuidString)"))
+        )
+        driver.treeFileOverride = repoRoot.appendingPathComponent("bench/everyday/safari_tree.txt")
+        let collector = startCollecting(SkyfallSession(driver: driver))
+        driver.warmModel()
+        let (begun, end) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        let exchange = Task {
+            try await driver.exchangeModel {
+                begun.signal()
+                end.wait()
+            }
+        }
+        let hasBegun = await withCheckedContinuation { waiting in
+            DispatchQueue.global().async { waiting.resume(returning: begun.wait(timeout: .now() + 90) == .success) }
+        }
+        #expect(hasBegun)
+        driver.submitRequest("What is this page about?", previewOnly: true)
+        try await Task.sleep(for: .seconds(2))
+        #expect(collector.all.lastResponse() == nil)
+        end.signal()
+        try await exchange.value
+        try await collector.waitUntil(timeout: 90) { $0.lastResponse() != nil }
+        #expect(collector.all.lastResponse() == .completed)
+
+        struct Refused: Error {}
+        await #expect(throws: Refused.self) { try await driver.exchangeModel { throw Refused() } }
+        let before = collector.all.count
+        driver.submitRequest("What is this page about?", previewOnly: true)
+        try await collector.waitUntil(timeout: 90) { Array($0.dropFirst(before)).lastResponse() != nil }
+        #expect(Array(collector.all.dropFirst(before)).lastResponse() == .completed)
+        await driver.finishWarming()
+    }
+
     // MARK: Stages
 
     @Test("Rule stage: 'Reload this page' hits the fixture tree without a model")
@@ -654,6 +693,9 @@ final class FakeModel: Model, @unchecked Sendable {
     func requestGateClassification() async throws {
         #expect(RequestGate.isFiller("Okay."))
         #expect(RequestGate.isFiller("Yeah."))
+        for hum in ["嗯。", "嗯嗯。", "Mm-hmm.", "Oh, thank you.", "谢谢。"] { #expect(RequestGate.isFiller(hum), "\(hum)") }
+        #expect(!RequestGate.isFiller("嗯，打开 Safari。"))
+        #expect(!RequestGate.isFiller("Thank you, open Safari."))
         #expect(RequestGate.isFiller("Um, uh."))
         #expect(RequestGate.isFiller("And then."))
         #expect(RequestGate.isFiller("That's."))

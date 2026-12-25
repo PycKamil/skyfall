@@ -162,7 +162,7 @@ struct FluidRecognitionTests {
         defer { session.stop() }
         var finals: [String] = []
         session.setHandler { event in
-            if case .final(let text, let ms, _) = event, !text.isEmpty {
+            if case .final(let text, let ms, _, _) = event, !text.isEmpty {
                 finals.append(text)
                 print("\(kind.displayName) final decode: \(Int(ms)) ms")
             }

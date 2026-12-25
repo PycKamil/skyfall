@@ -199,6 +199,9 @@ $bundle_localizations
 	     launch flag (SKYFALL_DEBUG=1 re-enables it in release builds). -->
 	<key>SkyfallBuildConfiguration</key>
 	<string>$build_configuration</string>
+	<!-- Newer language models (docs/RELEASING.md). -->
+	<key>SkyfallModelFeed</key>
+	<string>$MODEL_FEED_URL</string>
 	<!-- Microphone: local sherpa-onnx transcription of spoken requests. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Skyfall listens for your spoken requests through the local voice stack. Audio is processed on this Mac and never leaves it.</string>

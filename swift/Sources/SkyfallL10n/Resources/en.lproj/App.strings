@@ -6,6 +6,7 @@
 "menu.settings" = "Settings…";
 "menu.checkUpdates" = "Check for Updates…";
 "menu.updateTo" = "Update to %@…";
+"menu.newModel" = "Update Model to %@…";
 "menu.working" = "Working for %@";
 "menu.quit" = "Quit";
 
@@ -22,7 +23,6 @@
 "policy.allButton" = "Allow in All Apps";
 
 // Voice
-"voice.preview" = "Hi, I'm Skyfall. This is how I sound.";
 "voice.runtime" = "speech runtime";
 "voice.parakeet" = "Parakeet speech model";
 "voice.qwen3ASR" = "Qwen3-ASR speech model";

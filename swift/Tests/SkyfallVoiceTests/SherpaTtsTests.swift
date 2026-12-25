@@ -32,36 +32,71 @@ import Testing
                 ["Try e.g. U.S. English.", "然后用 v2.0.4。", "OK!"])
     }
 
-    @Test func englishCoverage() {
-        let words: Set<String> = ["opened", "safari", "hi", "i'm", "skyfall", "done"]
-        for text in ["Opened Safari.", "Hi, I'm Skyfall.", "Hi, I’m SKYFALL.", "你好，我是 Skyfall。",
-                     "Done — opened Safari!", "123.45 — 你好！", "…"] {
-            #expect(uncoveredKokoroEnglishWords(in: text, lexicon: words).isEmpty)
+    private static let lexicon = """
+        safari s ə f ˈ ɑ ɹ i
+        hi h ˈ I
+        email ˈ i m ˌ A l
+        invoice ˈ ɪ n v Y s
+        box b ˈ ɑ k s
+        want w ˈ ɑ n t
+        walk w ˈ ɔ k
+        reply ɹ ə p l ˈ I
+        drop d ɹ ˈ ɑ p
+        git ɡ ˈ ɪ t
+        hub h ˈ ʌ b
+        link l ˈ ɪ ŋ k
+        in ɪ n
+        p p ˈ i
+        d d ˈ i
+        f ˈ ɛ f
+        """
+
+    @Test("A word that is not in the lexicon is said from what is", arguments: [
+        ("emails", "ˈ i m ˌ A l z"), ("Anna's", "ˈ æ n ə z"), ("invoices", "ˈ ɪ n v Y s ᵻ z"), ("boxes", "b ˈ ɑ k s ᵻ z"),
+        ("wanted", "w ˈ ɑ n t ᵻ d"), ("walked", "w ˈ ɔ k t"), ("replies", "ɹ ə p l ˈ I z"), ("walking", "w ˈ ɔ k ɪ ŋ"),
+        ("dropped", "d ɹ ˈ ɑ p t"), ("GitHub", "ɡ ˈ ɪ t h ˌ ʌ b"), ("github", "ɡ ˈ ɪ t h ˌ ʌ b"),
+        ("LinkedIn", "l ˈ ɪ ŋ k t ɪ n"), ("Dropbox", "d ɹ ˈ ɑ p b ˌ ɑ k s"),
+        ("PDF", "p ˌ i d ˌ i ˈ ɛ f"), ("PDFs", "p ˌ i d ˌ i ˈ ɛ f s"),
+    ])
+    func derived(word: String, sounds: String) {
+        #expect(KokoroWords(lexicon: Self.lexicon).sounds(of: word).joined(separator: " ") == sounds)
+    }
+
+    @Test("Every word gets a pronunciation Kokoro has the signs for")
+    func neverSilent() {
+        let words = KokoroWords(lexicon: Self.lexicon)
+        let signs = Set("ʤIOWYAbdfhijklmnpstuvwzɑæɔəɛɜɡɪŋɹɾʃʌʒʧθᵊᵻðʊˈˌ".map { Substring(String($0)) })
+        for word in ["Kowalski", "Zabka", "Bzzt", "x", "Nguyen", "Szczecin", "rhythm", "AppXYZ", "o'clock", "qwertyuiop", "e"] {
+            let sounds = words.sounds(of: word)
+            #expect(!sounds.isEmpty && signs.isSuperset(of: sounds), "\(word): \(sounds)")
         }
-        for text in ["Opened Figma", "已打开 Figma。", "Done — opened FIGMA"] {
-            #expect(uncoveredKokoroEnglishWords(in: text, lexicon: words) == ["figma"])
-        }
-        #expect(uncoveredKokoroEnglishWords(in: "AppXYZ42 — Foo’s", lexicon: words) == ["appxyz", "foo's"])
+    }
+
+    @Test func marksAreTakenOff() {
+        #expect(KokoroWords.plain("Żabka, Kraków i Łódź — café, Straße") == "Zabka, Krakow i Lodz — cafe, Strasse")
+        #expect(KokoroWords.plain("你好，I’m Skyfall。") == "你好，I'm Skyfall。")
     }
 
     @Test func supplementalLexiconIsScopedToModelLifetime() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
-        let source = "SAFARI\ts a\n   Hi h i\n\nI'm a\n"
-        try source.write(to: file, atomically: true, encoding: .utf8)
+        try Self.lexicon.write(to: file, atomically: true, encoding: .utf8)
         let supplement: URL
         do {
             let lexicon = try KokoroLexicon(englishFile: file)
             supplement = lexicon.supplement
+            func lines() throws -> Set<Substring> { Set(try String(contentsOf: supplement, encoding: .utf8).split(separator: "\n")) }
             #expect(!supplement.path.contains(","))
-            #expect(lexicon.english == ["safari", "hi", "i'm", "opened", "skyfall"])
-            try withExtendedLifetime(lexicon) {
-                let text = try String(contentsOf: supplement, encoding: .utf8)
-                #expect(text == "skyfall s k ˈ I f ˌ ɔ l\nopened ˈ O p ᵊ n d\n")
-            }
+            #expect(try lines().isSuperset(of: ["skyfall s k ˈ I f ˌ ɔ l", "emails ˈ i m ˌ A l z"]))
+            #expect(try !lines().contains { $0.hasPrefix("safari ") })
+            #expect(try !lexicon.learn("Hi, emails. 你好"))
+            #expect(try lexicon.learn("Opened GitHub"))
+            #expect(try !lexicon.learn("github"))
+            #expect(try lines().contains("github ɡ ˈ ɪ t h ˌ ʌ b"))
+            #expect(try FileManager.default.attributesOfItem(atPath: supplement.path)[.posixPermissions] as? Int == 0o600)
         }
         #expect(!FileManager.default.fileExists(atPath: supplement.path))
-        #expect(try String(contentsOf: file, encoding: .utf8) == source)
+        #expect(try String(contentsOf: file, encoding: .utf8) == Self.lexicon)
     }
 
     @Test func missingModel() async {
@@ -85,13 +120,8 @@ import Testing
             #expect(audio.samples.allSatisfy { $0.isFinite })
             #expect(audio.samples.contains { abs($0) > 0.01 })
         }
-        for text in ["Opened Figma", "已打开 Figma。"] {
-            do {
-                _ = try await engine.generate(text, speakerId: 3, speed: 1)
-                Issue.record("Uncovered word reached the synthesizer")
-            } catch let error as SkyfallVoiceError {
-                #expect(error.description.contains("missing from the Kokoro lexicon"))
-            }
+        for text in ["Opened Figma", "已打开 Figma。", "Your emails and reminders: GitHub, Żabka."] {
+            #expect(try await engine.generate(text, speakerId: 3, speed: 1).samples.count > 2_400)
         }
         await #expect(throws: SkyfallVoiceError.self) {
             _ = try await engine.generate("Hello.", speakerId: 103, speed: 1)
