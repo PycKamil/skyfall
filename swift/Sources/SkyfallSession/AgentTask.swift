@@ -111,6 +111,8 @@ final class AgentTask: @unchecked Sendable {
     private var status: String?
     private var shownOnly = false
     private var isStopped = false
+    private var hadPersonClick = false
+    private var stepNotices: [String] = []
     private var waiting: CheckedContinuation<AgentReply, Never>?
     private var early: AgentReply?
 
@@ -138,6 +140,16 @@ final class AgentTask: @unchecked Sendable {
     var stopped: Bool {
         get { withLock { isStopped } }
         set { withLock { isStopped = newValue } }
+    }
+
+    /// True when the person clicked something themselves during this step.
+    var personClicked: Bool { withLock { hadPersonClick } }
+
+    /// Notices attached to a completed step (no visible change, browser behind, person click, etc.).
+    var notices: [String] { withLock { stepNotices } }
+
+    func addNotice(_ text: String) {
+        withLock { stepNotices.append(text) }
     }
 
     func note(_ event: SessionEvent) {
@@ -178,21 +190,38 @@ final class AgentTask: @unchecked Sendable {
     /// `changed` is false when the last step had no visible effect.
     func end(_ response: ResponseStatus, performed: [String], changed: Bool?, personClicked: Bool) {
         let result = withLock { () -> AgentReply in
+            hadPersonClick = personClicked
+            var notices: [String] = []
             var parts = performed.isEmpty ? [] : ["Done: " + performed.joined(separator: "; ") + "."]
-            if !performed.isEmpty, changed == false { parts.append("Nothing on the screen changed.") }
+            if !performed.isEmpty, changed == false {
+                let notice = "Nothing on the screen changed."
+                parts.append(notice)
+                notices.append(notice)
+            }
             if !performed.isEmpty, case .drag? = plan.last {
                 parts.append(
                     "The mouse moved along the lines. Skyfall cannot tell whether the app drew them: that needs a pen "
                         + "chosen in an open drawing toolbar. A `screenshot` shows it, if pictures are allowed."
                 )
             }
-            if let said, !said.isEmpty { parts.append(said) }
-            if shownOnly { parts.append("Skyfall showed the step to the person and did not do it.") }
+            if let said, !said.isEmpty {
+                parts.append(said)
+                notices.append(said)
+            }
+            if shownOnly {
+                let notice = "Skyfall showed the step to the person and did not do it."
+                parts.append(notice)
+                notices.append(notice)
+            }
             if response == .failed || (response == .cancelled && said == nil) {
                 parts.append("Not finished: \(status ?? "stopped").")
             }
             if parts.isEmpty { parts.append("Nothing was done.") }
-            if personClicked { parts.append(Self.personClickedNotice) }
+            if personClicked {
+                parts.append(Self.personClickedNotice)
+                notices.append(Self.personClickedNotice)
+            }
+            stepNotices = notices
             return AgentReply(parts.joined(separator: "\n"), isError: response != .completed || refused)
         }
         end(with: result)
@@ -247,6 +276,8 @@ extension RealSession {
                 )
             }
             return await picture(of: call.app, limits: limits)
+        case .batch:
+            return await runBatch(call, settings: settings, memory: memory, limits: limits)
         case .click, .type, .press, .scroll, .drag, .open:
             guard settings.access == .act, !limits.readsOnly else {
                 return AgentReply(
@@ -283,7 +314,9 @@ extension RealSession {
                 agent.memory.place = .init(pid: target.pid, app: target.appName)
             }
             if !reply.isError, let browser = browserBehind(target, after: agent.plan.first) {
-                reply.text += "\nThe page is in \(browser.name), which is not in front: `open` \(browser.name) before you go on."
+                let notice = "The page is in \(browser.name), which is not in front: `open` \(browser.name) before you go on."
+                reply.text += "\n" + notice
+                agent.addNotice(notice)
                 // A key meant for the page must not go to the other app.
                 agent.memory.place = .init(pid: browser.pid, app: browser.name)
             }
@@ -292,6 +325,173 @@ extension RealSession {
             agent.stopped = true
             stopAgentTask(agent)
         }
+    }
+
+    private static let allowedBatchActions: Set<String> = ["open", "click", "type", "press", "scroll", "look"]
+
+    private func runBatch(
+        _ call: AgentCall, settings: AgentSettings, memory: AgentMemory, limits: AgentLimits
+    ) async -> AgentReply {
+        guard let steps = call.steps, !steps.isEmpty, steps.count <= 20 else {
+            return AgentReply("Give between 1 and 20 steps in `steps`.", isError: true)
+        }
+        for (idx, item) in steps.enumerated() {
+            guard !item.action.isEmpty else {
+                return AgentReply(
+                    "Step \(idx + 1) is missing a valid `action` string. Allowed: open, click, type, press, scroll, look.",
+                    isError: true
+                )
+            }
+            guard Self.allowedBatchActions.contains(item.action) else {
+                return AgentReply(
+                    "Step \(idx + 1) has unsupported action \u{201C}\(item.action)\u{201D}. Allowed: open, click, type, press, scroll, look.",
+                    isError: true
+                )
+            }
+        }
+        let hasActionStep = steps.contains { $0.action != "look" }
+        if hasActionStep {
+            guard settings.access == .act, !limits.readsOnly else {
+                return AgentReply(
+                    "The person lets \(limits.readsOnly ? "this agent" : "coding agents") read the screen only (Skyfall, Settings \u{203A} Agents).",
+                    isError: true
+                )
+            }
+        }
+        guard let batch = beginBatch(client: call.client, limits: limits) else {
+            return AgentReply(
+                "Skyfall is busy with another request. Try again when it has finished.", isError: true
+            )
+        }
+        defer { endBatch(batch) }
+
+        var completed: [String] = []
+        var lastLookText: String?
+        var expectedPlace = memory.place
+
+        func prefixText() -> String {
+            completed.isEmpty
+                ? ""
+                : "Completed \(completed.count)/\(steps.count) steps:\n" + completed.joined(separator: "\n") + "\n"
+        }
+
+        for (idx, item) in steps.enumerated() {
+            if Task.isCancelled || batch.stopped {
+                return AgentReply(prefixText() + "Stopped at step \(idx + 1)/\(steps.count).", isError: true)
+            }
+            if limits.hasEnded() {
+                return AgentReply(prefixText() + AgentLimits.endedMessage, isError: true)
+            }
+            if item.action == "look" {
+                let lookReply = await look(at: item.app, find: item.find, memory: memory, limits: limits)
+                if Task.isCancelled || batch.stopped {
+                    return AgentReply(prefixText() + "Stopped at step \(idx + 1)/\(steps.count).", isError: true)
+                }
+                if lookReply.isError {
+                    return AgentReply(
+                        prefixText() + "Step \(idx + 1)/\(steps.count) (look) failed: \(lookReply.text)",
+                        isError: true
+                    )
+                }
+                completed.append("\(idx + 1). Look" + (item.app.map { " at \($0)" } ?? ""))
+                lastLookText = lookReply.text
+                expectedPlace = memory.place
+                continue
+            }
+            guard !isSystemPromptShowing() else {
+                return AgentReply(
+                    prefixText() + "Step \(idx + 1)/\(steps.count) (\(item.action)) paused: \(promptNotice)",
+                    isError: true
+                )
+            }
+            // Non-`open` steps must stay in the expected app; stop if focus changed between steps.
+            if item.action != "open", let expected = expectedPlace {
+                let current = await agentTarget()
+                if current.pid != expected.pid {
+                    let placeNote = placeInFront(current, limits: limits).map { " \($0)" } ?? ""
+                    return AgentReply(
+                        prefixText() + "Stopped before step \(idx + 1)/\(steps.count) (\(item.action)): \(expected.app) is no longer in front.\(placeNote)",
+                        isError: true
+                    )
+                }
+            }
+            guard let tool = AgentCall.Tool(rawValue: item.action) else {
+                return AgentReply("Step \(idx + 1) has invalid action \u{201C}\(item.action)\u{201D}.", isError: true)
+            }
+            var subcall = AgentCall(
+                tool: tool, client: call.client, app: item.app, find: item.find,
+                session: call.session, folder: call.folder
+            )
+            subcall.url = item.url
+            subcall.id = item.id
+            subcall.text = item.text
+            subcall.submit = item.submit
+            subcall.replace = item.replace
+            subcall.keys = item.keys
+            subcall.direction = item.direction
+            subcall.amount = item.amount
+
+            let agent: AgentTask
+            do {
+                agent = try await step(for: subcall, settings: settings, memory: memory)
+            } catch {
+                let reason = (error as? Refusal)?.text ?? "\(error)"
+                return AgentReply(
+                    prefixText() + "Step \(idx + 1)/\(steps.count) (\(item.action)) failed: \(reason)",
+                    isError: true
+                )
+            }
+            let reply = await run(agent)
+            if reply.isError {
+                return AgentReply(
+                    prefixText() + "Step \(idx + 1)/\(steps.count) (\(agent.title)) failed: \(reply.text)",
+                    isError: true
+                )
+            }
+            memory.note(agent.title)
+            let notices = agent.notices
+            let noticeSuffix = notices.isEmpty ? "" : " — " + notices.joined(separator: " ")
+            completed.append("\(idx + 1). \(agent.title)\(noticeSuffix)")
+            lastLookText = nil
+
+            if agent.personClicked {
+                if idx + 1 < steps.count {
+                    return AgentReply(
+                        prefixText() + "Stopped after step \(idx + 1)/\(steps.count): \(AgentTask.personClickedNotice)",
+                        isError: true
+                    )
+                }
+                break
+            }
+
+            if item.action == "open" {
+                expectedPlace = memory.place
+            } else {
+                let stepPlace = AgentMemory.Place(pid: agent.target.pid, app: agent.target.appName)
+                expectedPlace = stepPlace
+                let afterFront = await agentTarget()
+                if idx + 1 < steps.count, afterFront.pid != stepPlace.pid {
+                    let placeNote = placeInFront(afterFront, limits: limits).map { " \($0)" } ?? ""
+                    return AgentReply(
+                        prefixText() + "Stopped after step \(idx + 1)/\(steps.count): \(stepPlace.app) is no longer in front.\(placeNote)",
+                        isError: true
+                    )
+                }
+            }
+        }
+
+        var parts = ["Completed \(steps.count)/\(steps.count) steps:\n" + completed.joined(separator: "\n")]
+        if call.lookAfter == true, !Task.isCancelled, !batch.stopped, !limits.hasEnded() {
+            let lookReply = await look(at: nil, find: call.findAfter, memory: memory, limits: limits)
+            parts.append(lookReply.text)
+        } else if let lastLookText {
+            parts.append(lastLookText)
+        } else if let place = placeInFront(await agentTarget(), limits: limits) {
+            parts.append(place)
+        }
+        var finalReply = AgentReply(parts.joined(separator: "\n\n"), isError: false)
+        finalReply.what = "Ran \(steps.count) steps"
+        return finalReply
     }
 
     /// What a call asks for, as steps on controls the agent was shown.
@@ -339,10 +539,17 @@ extension RealSession {
                 throw Refusal("The text has control characters in it. Use `press` for keys.")
             }
             let submits = call.submit == true
+            let replaces = call.replace == true && element.role != "AXPopUpButton"
             let isSecret = element.role == SECURE_TEXT_ROLE
             let shown = isSecret ? "a password" : "\u{201C}\(text.prefix(60))\(text.count > 60 ? "\u{2026}" : "")\u{201D}"
-            title = "Type \(shown) in \u{201C}\(element.label)\u{201D}" + (submits ? " and press Return" : "")
-            plan = [.type(text: text, into: element)]
+            title = (replaces
+                ? "Replace text in \u{201C}\(element.label)\u{201D} with \(shown)"
+                : "Type \(shown) in \u{201C}\(element.label)\u{201D}")
+                + (submits ? " and press Return" : "")
+            let prefix: [PlannedAction] = replaces
+                ? [.click(element: element, x: element.center.x, y: element.center.y), .press(KeyCombo(modifiers: ["command"], key: "a"))]
+                : []
+            plan = prefix + [.type(text: text, into: element)]
                 + (submits ? [.press(KeyCombo(modifiers: [], key: "return"))] : [])
         case .press:
             guard let combo = call.keys.flatMap(agentKeys) else {
@@ -369,7 +576,7 @@ extension RealSession {
             plan = [.drag(lines: lines, on: element)]
         case .open:
             (title, plan) = try opening(call)
-        case .look, .screenshot, .stop, .connect:
+        case .look, .batch, .screenshot, .stop, .connect:
             throw Refusal("Nothing to do.")
         }
         return AgentTask(

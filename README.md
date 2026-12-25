@@ -429,10 +429,11 @@ to the network. Settings › Agents and the menu bar menu show which agents are 
 | Tool | What it does |
 | --- | --- |
 | `look` | Reads a window from top to bottom, text and controls together, each control with an id such as `[e12]`. With `find`, only the matching parts and menu commands. |
-| `click`, `type`, `scroll` | Work on the control with that id. `scroll` also works without one. |
+| `click`, `type`, `scroll` | Work on the control with that id. `type` accepts `replace: true` to clear existing text first, and `scroll` also works without one. |
 | `press` | Presses a key or a shortcut in the app the agent last looked at or opened. |
 | `drag` | Draws lines inside one control, such as the drawing area of a note, and never leaves it. |
 | `open` | Opens an app or a web address. |
+| `batch` | Runs up to 20 `open`, `click`, `type`, `press`, `scroll`, or `look` steps in order, stopping on any error, refusal, person click, or front-app change. |
 | `screenshot` | Sends a picture of a window to the agent. Off until Settings › Agents allows it. |
 | `stop` | Ends the running step. |
 

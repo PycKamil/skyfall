@@ -260,6 +260,8 @@
 "agents.busy" = "正在工作";
 "agents.changing" = "正在更改其设置…";
 "agents.closing" = "Skyfall 正在退出。";
+"agents.batch" = "执行 %ld 个步骤";
+"agents.batchOne" = "执行 1 个步骤";
 "agents.connected" = "%@ 已连接";
 "agents.connectedCount" = "已连接 %ld 个智能体";
 "agents.copied" = "已拷贝";

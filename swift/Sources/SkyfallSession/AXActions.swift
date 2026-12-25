@@ -71,6 +71,11 @@ public enum AXActions {
         let role = string(hit, kAXRoleAttribute as String) ?? ""
         let subrole = string(hit, kAXSubroleAttribute as String)
         let secure = isSecureField(role: role, subrole: subrole)
+        if role == "AXPopUpButton" {
+            _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            let set = AXUIElementSetAttributeValue(hit, kAXValueAttribute as CFString, text as CFTypeRef) == .success
+            return set && popUpSelected(text, in: hit)
+        }
         let wasFocused = isTrue(hit, kAXFocusedAttribute as String)
         _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         // Safari selects all of a page's field when it gets the focus. Nobody
@@ -188,16 +193,71 @@ public enum AXActions {
         return false
     }
 
+    /// Move keyboard focus to `element` via Accessibility without clicking it,
+    /// and verify via `kAXFocusedUIElementAttribute` that focus actually moved.
+    static func focus(_ element: Element, pid: pid_t) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        let found = element.ref?.element ?? Self.element(
+            at: CGPoint(x: element.center.x, y: element.center.y), pid: pid, label: element.label
+        )
+        guard let hit = found else { return false }
+        AXUIElementSetMessagingTimeout(hit, messagingTimeout)
+        guard AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success
+        else { return false }
+        for attempt in 0..<3 {
+            if attempt > 0 { usleep(20_000) }
+            if isFocusedElement(hit, pid: pid) { return true }
+        }
+        return false
+    }
+
     /// True when typing goes to `field`.
     static func isFocused(_ field: Element, pid: pid_t) -> Bool {
         guard let ref = field.ref else { return false }
+        return isFocusedElement(ref.element, pid: pid)
+    }
+
+    private static func isFocusedElement(_ target: AXUIElement, pid: pid_t) -> Bool {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, messagingTimeout)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
             let focused
         else { return false }
-        return CFEqual(focused, ref.element)
+        return CFEqual(focused, target)
+    }
+
+    /// True when a pop-up button's selected `AXValue` matches `text`
+    /// (case-insensitive prefix or substring match). Returns false when unreadable.
+    static func popUpValueMatches(_ text: String, current: String?) -> Bool {
+        let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !wanted.isEmpty,
+            let actual = current?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+            !actual.isEmpty
+        else { return false }
+        return actual.hasPrefix(wanted) || actual.contains(wanted)
+    }
+
+    /// True when `element`'s selected `AXValue` reads back matching `text`,
+    /// polling briefly for type-ahead selection to apply.
+    static func popUpSelected(_ text: String, in element: Element, pid: pid_t) -> Bool {
+        guard AXIsProcessTrusted() else { return false }
+        let found = element.ref?.element ?? Self.element(
+            at: CGPoint(x: element.center.x, y: element.center.y), pid: pid, label: element.label
+        )
+        guard let hit = found else { return false }
+        AXUIElementSetMessagingTimeout(hit, messagingTimeout)
+        return popUpSelected(text, in: hit)
+    }
+
+    private static func popUpSelected(_ text: String, in element: AXUIElement) -> Bool {
+        for attempt in 0..<4 {
+            if attempt > 0 { usleep(40_000) }
+            if popUpValueMatches(text, current: string(element, kAXValueAttribute as String)) {
+                return true
+            }
+        }
+        return false
     }
 
     /// False when `element` is scrolled out of view, so that a click at its

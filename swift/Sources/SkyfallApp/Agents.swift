@@ -138,6 +138,10 @@ final class AgentsModel: ObservableObject {
                 call.app.map { String($0.prefix(40)) } ?? l10n.string("agents.front", table: .settings)
             )
         case .open: l10n.format("agents.open", table: .settings, String((call.app ?? call.url ?? "").prefix(60)))
+        case .batch:
+            (call.steps?.count ?? 0) == 1
+                ? l10n.string("agents.batchOne", table: .settings)
+                : l10n.format("agents.batch", table: .settings, call.steps?.count ?? 0)
         case .stop, .connect: ""
         }
     }

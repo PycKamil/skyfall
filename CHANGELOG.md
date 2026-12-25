@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Batch steps and `replace` for agents:** coding agents have a `batch` tool to run up to
+  20 sequential steps (with optional `look_after`), `type` accepts `replace: true` to select
+  all before typing, and `look` shows the selected value of pop-up buttons (`<select>`).
 - **Connect a coding agent with one click:** Settings › Agents finds Claude Code, Codex and
   Cursor on this Mac, and Connect adds Skyfall to the agent's own settings; no command to
   copy. Other agents still get the JSON to paste.

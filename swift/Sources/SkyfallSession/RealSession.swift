@@ -562,6 +562,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private let agentBox = AgentBox()
     /// What is known of each connected agent.
     let agentMemories = AgentMemories()
+    /// Currently running MCP `batch`, tracked so `stop` and settings/limit changes
+    /// cancel it even between steps or during a `look`.
+    private var activeBatch: ActiveBatch?
     private var pointingValue = PointingSettings()
     private var pointerTrail = PointerTrail()
     /// The mouse at the end of the last thing said, until a request takes it.
@@ -802,6 +805,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Global stop: cancels any in-flight request (including during model
     /// inference), releases held inputs, and ends the plan at once.
     public func globalStop() {
+        withLock { activeBatch?.stop() }
         cancelCurrentRequest()
         // Also with no request: nothing stays held down.
         if canAct { _ = withLock { liveInputStorage?.releaseAllHeld() } }
@@ -2216,26 +2220,77 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     // MARK: Coding agents
 
+    final class ActiveBatch: @unchecked Sendable {
+        let client: String
+        let limits: AgentLimits
+        private let lock = NSLock()
+        private var isStopped = false
+
+        init(client: String, limits: AgentLimits) {
+            self.client = client
+            self.limits = limits
+        }
+
+        var stopped: Bool { lock.withLock { isStopped } }
+        func stop() { lock.withLock { isStopped = true } }
+    }
+
+    func beginBatch(client: String, limits: AgentLimits) -> ActiveBatch? {
+        withLock {
+            guard activeBatch == nil else { return nil }
+            let batch = ActiveBatch(client: client, limits: limits)
+            activeBatch = batch
+            return batch
+        }
+    }
+
+    func endBatch(_ batch: ActiveBatch) {
+        withLock {
+            if activeBatch === batch { activeBatch = nil }
+        }
+    }
+
     /// Stop what runs for `agent`, or for any agent; the person's own request
     /// goes on. False when there was nothing.
     @discardableResult
     public func stopAgentTask() -> Bool { stopAgentTask(nil) }
 
-    /// After a change of the settings: a step that runs under older limits
-    /// ends, also when it waits for an answer.
+    /// After a change of the settings: a step or batch that runs under older
+    /// limits ends, also when it waits for an answer or is between steps.
     public func stopAgentTask(unlessAllowedBy settings: AgentSettings) {
-        guard let agent = withLock({ request })?.agent else { return }
-        if settings.access == .look || settings.limits(for: agent.client) != agent.limits { stopAgentTask(agent) }
+        let (agent, batch) = withLock { (request?.agent, activeBatch) }
+        if let batch,
+            !settings.isOn || settings.access == .look || settings.limits(for: batch.client) != batch.limits
+        {
+            batch.stop()
+        }
+        if let agent,
+            !settings.isOn || settings.access == .look || settings.limits(for: agent.client) != agent.limits
+        {
+            stopAgentTask(agent)
+        }
     }
 
     @discardableResult
     func stopAgentTask(_ agent: AgentTask?) -> Bool {
-        guard let running = withLock({ () -> ActiveRequest? in
-            guard let its = request?.agent, agent == nil || its === agent else { return nil }
-            return requestStopLocked()
-        }) else { return false }
-        stop(running)
-        return true
+        let (running, stoppedBatch) = withLock { () -> (ActiveRequest?, Bool) in
+            let batchStopped: Bool
+            if agent == nil, let batch = activeBatch {
+                batch.stop()
+                batchStopped = true
+            } else {
+                batchStopped = false
+            }
+            guard let its = request?.agent, agent == nil || its === agent else {
+                return (nil, batchStopped)
+            }
+            return (requestStopLocked(), batchStopped)
+        }
+        if let running {
+            stop(running)
+            return true
+        }
+        return stoppedBatch
     }
 
     /// The agent has decided what to do: nothing is left to plan, only to
@@ -4008,13 +4063,40 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             /// The Return after it goes to the field that has the focus.
             let submits = forAgent && active.withLock { $0.planIndex + 1 < $0.plan.count }
             if inserted, !submits { return LivePostResult(ok: true, message: "typed") }
+            if liveAX, let into, into.role == "AXPopUpButton" {
+                guard AXActions.focus(into, pid: pid_t(pid)) else {
+                    return LivePostResult(
+                        ok: false,
+                        message: "could not focus \u{201C}\(into.label)\u{201D}; click it to open its menu instead"
+                    )
+                }
+                guard goesOn() else { return .interrupted }
+                // Web <select> type-ahead expects individual keystrokes.
+                for ch in text {
+                    guard goesOn() else { return .interrupted }
+                    input.postText(String(ch))
+                    usleep(25_000)
+                }
+                guard AXActions.popUpSelected(text, in: into, pid: pid_t(pid)) else {
+                    return LivePostResult(
+                        ok: false,
+                        message: "could not select \u{201C}\(text)\u{201D} in \u{201C}\(into.label)\u{201D}; click it to open its menu instead"
+                    )
+                }
+                return LivePostResult(ok: true, message: "typed")
+            }
+            let justSelectedAll: Bool = active.withLock { state in
+                guard state.planIndex >= 1, case .press(let prev) = state.plan[state.planIndex - 1]
+                else { return false }
+                return prev.keys == "cmd+a"
+            }
             // Selected text in the field stays selected without a click, and
             // typing replaces it.
             let replaces = !inserted && liveAX && into.map {
                 AXActions.selectPassword(in: $0, pid: pid_t(pid))
                     || hadSelection && AXActions.isFocused($0, pid: pid_t(pid))
             } ?? false
-            if let into, !replaces, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
+            if let into, !replaces, !justSelectedAll, !(forAgent && AXActions.isFocused(into, pid: pid_t(pid))) {
                 let c = Self.center(into)
                 let point = CGPoint(x: c.x, y: c.y)
                 guard await borrowMouse(active, while: goesOn) else { return .interrupted }
