@@ -48,6 +48,11 @@
 - **Fix:** with Speak replies on, Skyfall could take its own voice for a request: "Done —
   pressed Command T" was heard as "Done. Press." and pressed Return. Keys are said by name
   now, "Command T".
+- **Fix:** a hum, a "thank you" or a noise could press Return, which sends a message in a
+  chat, and "bye" offered to quit the app. A key is pressed only when the request can mean it.
+- **Fix (agents):** a password an agent typed into a web page in Chrome was kept in the
+  history, in the name of the step. If that happened to you, clear the history in
+  Settings › Privacy. A step that was refused is no longer reported as done too.
 - **More risky buttons ask first:** "Check out", "Merge pull request", "Deploy", "Shut
   Down", "Move to Bin", "Cancel subscription", "Close account" and others, and the
   common words in German, French, Italian, Portuguese and Dutch.

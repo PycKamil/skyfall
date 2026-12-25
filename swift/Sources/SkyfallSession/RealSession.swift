@@ -340,7 +340,7 @@ private func livePerformedSummary(_ action: PlannedAction) -> String {
     case .clickPoint(_, _, let target): return "click \(target)"
     case .press(let combo): return "press \(combo.display)"
     case .type(let text, let into):
-        if let into { return "type \"\(text)\" into \(into.label)" }
+        if let into { return "type \(isSecret(into) ? "a password" : "\"\(text)\"") into \(into.label)" }
         return "type \"\(text)\""
     case .scroll(let direction, let amount, _):
         return "scroll \(direction.rawValue) \(amount)"
@@ -3571,7 +3571,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             active.withLock {
                 $0.planIndex = index + 1
                 $0.actionCount += 1
-                $0.performedSummaries.append(livePerformedSummary(action))
+                // A refused step was not done.
+                if result.ok || active.agent == nil { $0.performedSummaries.append(livePerformedSummary(action)) }
                 $0.lastActionSignature = liveActionSignature(action)
                 $0.lastAction = action
                 $0.lastStepChanged = nil

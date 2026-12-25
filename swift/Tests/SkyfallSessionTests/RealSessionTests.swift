@@ -654,6 +654,9 @@ final class FakeModel: Model, @unchecked Sendable {
     func requestGateClassification() async throws {
         #expect(RequestGate.isFiller("Okay."))
         #expect(RequestGate.isFiller("Yeah."))
+        for hum in ["嗯。", "嗯嗯。", "Mm-hmm.", "Oh, thank you.", "谢谢。"] { #expect(RequestGate.isFiller(hum), "\(hum)") }
+        #expect(!RequestGate.isFiller("嗯，打开 Safari。"))
+        #expect(!RequestGate.isFiller("Thank you, open Safari."))
         #expect(RequestGate.isFiller("Um, uh."))
         #expect(RequestGate.isFiller("And then."))
         #expect(RequestGate.isFiller("That's."))
