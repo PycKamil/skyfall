@@ -2,7 +2,7 @@
 "about.again" = "Run Again…";
 "about.again.label" = "Run onboarding again";
 "about.auto" = "Check for updates automatically";
-"about.auto.detail" = "When it starts and once a day, Skyfall asks GitHub for a newer version. It installs one only when you say so.";
+"about.auto.detail" = "When it starts and once a day, Skyfall asks GitHub for a newer version and Hugging Face for a newer language model. It installs one only when you say so.";
 "about.check" = "Check for a new version";
 "about.checkNow" = "Check Now";
 "about.onboarding" = "Onboarding";
@@ -64,6 +64,13 @@
 "models.license.label" = "%@: %@";
 "models.licenses" = "Licenses";
 "models.mb" = "%.0f MB";
+"models.new" = "New model available";
+"models.new.update" = "Update";
+"models.new.progress" = "Model update";
+"models.new.size" = "%@ download. Skyfall keeps working meanwhile, and the old model is deleted when the new one works.";
+"models.new.waiting" = "Downloaded. Skyfall changes the model when it has nothing else to do.";
+"models.new.switching" = "Trying the new model. Requests wait until it is done, usually less than a minute.";
+"models.new.failed" = "Skyfall keeps the model it has. %@";
 "models.minutes" = "about %ld min left";
 "models.notInstalled" = "Not downloaded · %@";
 "models.parakeet" = "Parakeet";

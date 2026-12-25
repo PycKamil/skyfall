@@ -30,6 +30,8 @@ public struct ModelArtifact: Equatable, Identifiable, Sendable {
     public var licenseURL: String
     /// True when the file is Hugging Face-gated and needs the user's token.
     public var gated: Bool
+    /// The language model's number in the feed (`ModelRelease.version`).
+    public var version = InstalledModel.firstVersion
 
     public init(
         id: String, group: String, name: String, dest: String,
@@ -72,6 +74,20 @@ public struct ModelsLock: Equatable, Sendable {
         return shared + qwen3ASR
     }
 
+    /// The lock with the language model that is installed: a model update has
+    /// another size and address than the one this app came with.
+    func describing(_ installed: InstalledModel?) -> ModelsLock {
+        guard let installed else { return self }
+        var lock = self
+        for index in lock.artifacts.indices where lock.artifacts[index].dest == LITERT_MODEL_FILENAME {
+            lock.artifacts[index].version = installed.version
+            lock.artifacts[index].url = installed.url
+            lock.artifacts[index].sha256 = installed.sha256
+            lock.artifacts[index].bytes = installed.bytes
+        }
+        return lock
+    }
+
     // MARK: Parsing
 
     public enum LockError: Error, Equatable {
@@ -93,14 +109,17 @@ public struct ModelsLock: Equatable, Sendable {
                 throw LockError.missingKey("id/name/dest/url/sha256/bytes/license/license_url")
             }
             guard let size = Int64(bytes) else { throw LockError.missingKey("bytes (integer)") }
-            artifacts.append(
-                ModelArtifact(
-                    id: id, group: group, name: name, dest: dest,
-                    archive: draft["archive"], url: url, sha256: sha, bytes: size,
-                    license: license, licenseURL: licenseURL,
-                    gated: draft["gated"] == "true"
-                )
+            var artifact = ModelArtifact(
+                id: id, group: group, name: name, dest: dest,
+                archive: draft["archive"], url: url, sha256: sha, bytes: size,
+                license: license, licenseURL: licenseURL,
+                gated: draft["gated"] == "true"
             )
+            if let version = draft["version"] {
+                guard let number = Int(version) else { throw LockError.missingKey("version (integer)") }
+                artifact.version = number
+            }
+            artifacts.append(artifact)
             draft = [:]
         }
 

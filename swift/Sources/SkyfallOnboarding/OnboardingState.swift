@@ -68,6 +68,7 @@ public final class OnboardingState: ObservableObject {
         static let tryIt = "skyfall.onboarding.tryIt"
         static let statuses = "skyfall.onboarding.statuses"
         static let prepare = "skyfall.onboarding.prepare"
+        static let modelPutOff = "skyfall.modelUpdatePutOff"
     }
 
     private let defaults: UserDefaults
@@ -86,6 +87,12 @@ public final class OnboardingState: ObservableObject {
     @Published public internal(set) var downloading: Set<String> = []
     @Published public internal(set) var downloadProgress: [String: DownloadProgress] = [:]
     @Published public internal(set) var downloadPhase: DownloadPhase?
+
+    /// The model version the person answered "Later" to.
+    var modelOfferPutOff: Int? {
+        get { defaults.object(forKey: Keys.modelPutOff) as? Int }
+        set { defaults.set(newValue, forKey: Keys.modelPutOff) }
+    }
 
     /// Packages waiting for the current run to end, in order.
     @Published public internal(set) var queued: [ModelPackage] = []

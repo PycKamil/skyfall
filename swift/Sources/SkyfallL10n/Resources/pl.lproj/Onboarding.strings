@@ -143,6 +143,7 @@
 
 "error.license" = "Najpierw zaakceptuj licencję modelu.";
 "error.busy" = "Trwa inne pobieranie.";
+"model.trial.failed" = "Nowy model nie przeszedł testu na tym Macu.";
 "error.space" = "Za mało miejsca na dysku. Wolne: %@, potrzebne: %@.";
 "error.checksum" = "Suma kontrolna pobranego pliku się nie zgadza, więc plik został usunięty. Naciśnij Pobierz, aby spróbować ponownie.";
 "error.checksum.detail" = "niezgodna suma kontrolna (oczekiwano %@…, otrzymano %@…)";

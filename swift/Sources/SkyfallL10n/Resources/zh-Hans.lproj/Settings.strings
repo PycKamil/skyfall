@@ -2,7 +2,7 @@
 "about.again" = "重新运行…";
 "about.again.label" = "重新运行入门引导";
 "about.auto" = "自动检查更新";
-"about.auto.detail" = "Skyfall 启动时会向 GitHub 检查更新，之后每天检查一次。只有你同意后才会安装。";
+"about.auto.detail" = "Skyfall 启动时会向 GitHub 检查新版本，并向 Hugging Face 检查新的语言模型，之后每天检查一次。只有你同意后才会安装。";
 "about.check" = "检查新版本";
 "about.checkNow" = "立即检查";
 "about.onboarding" = "入门引导";
@@ -64,6 +64,13 @@
 "models.license.label" = "%@ 的许可协议为 %@";
 "models.licenses" = "许可协议";
 "models.mb" = "%.0f MB";
+"models.new" = "有新模型可用";
+"models.new.update" = "更新";
+"models.new.progress" = "模型更新";
+"models.new.size" = "需下载 %@。下载期间 Skyfall 可照常使用，新模型可用后才会删除旧模型。";
+"models.new.waiting" = "已下载。Skyfall 会在空闲时更换模型。";
+"models.new.switching" = "正在测试新模型。请求会等到测试完成，通常不到一分钟。";
+"models.new.failed" = "Skyfall 继续使用现有模型。%@";
 "models.minutes" = "约剩 %ld 分钟";
 "models.notInstalled" = "未下载 · %@";
 "models.parakeet" = "Parakeet";

@@ -843,6 +843,88 @@ private struct SettingsPane: View {
     }
 }
 
+/// A newer language model, under the installed one; nothing without an offer.
+private struct ModelUpdateRow: View {
+    @Environment(\.l10n) private var l10n
+    @ObservedObject var updater: ModelUpdater
+    /// Its progress is published here.
+    @ObservedObject var state: OnboardingState
+
+    var body: some View {
+        if let offer = updater.offer {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    Circle().fill(.blue).frame(width: 8, height: 8).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l10n.string("models.new", table: .settings))
+                        if let note = offer.notes[l10n.language.rawValue] ?? offer.notes["en"] {
+                            Text(note).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    buttons
+                }
+                if updater.stage == .downloading, !isFinishing {
+                    ProgressView(value: Double(updater.received), total: Double(max(offer.bytes, 1)))
+                        .accessibilityLabel(l10n.string("models.new.progress", table: .settings))
+                } else if updater.stage == .switching || isFinishing {
+                    ProgressView().progressViewStyle(.linear)
+                        .accessibilityLabel(l10n.string("models.new.progress", table: .settings))
+                }
+                status(offer).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var isFinishing: Bool { updater.stage == .downloading && state.downloadPhase == .verifying }
+
+    @ViewBuilder private var buttons: some View {
+        switch updater.stage {
+        case .idle, .failed:
+            if updater.isNew { Button(l10n.string("update.later", table: .settings)) { updater.putOff() } }
+            Button(l10n.string(isPaused ? "models.resume" : "models.new.update", table: .settings)) {
+                Task { await updater.install() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(state.isDownloading)
+        case .downloading:
+            Button(l10n.string("models.pause", table: .settings)) { updater.pause() }.disabled(isFinishing)
+        case .waiting, .switching:
+            EmptyView()
+        }
+    }
+
+    private var isPaused: Bool { updater.stage == .idle && updater.received > 0 }
+
+    @ViewBuilder private func status(_ offer: ModelRelease) -> some View {
+        switch updater.stage {
+        case .idle where isPaused:
+            Text(l10n.format("models.paused", table: .settings, size(updater.received), size(offer.bytes)))
+        case .idle:
+            Text(l10n.format("models.new.size", table: .settings, size(offer.bytes)))
+        case .downloading where isFinishing:
+            Text(l10n.string("models.finishing", table: .settings))
+        case .downloading:
+            Text(l10n.format("models.received", table: .settings, size(updater.received), size(offer.bytes)))
+                .monospacedDigit()
+        case .waiting:
+            Text(l10n.string("models.new.waiting", table: .settings))
+        case .switching:
+            Text(l10n.string("models.new.switching", table: .settings))
+        case .failed(let reason):
+            Label(
+                l10n.format("models.new.failed", table: .settings, reason),
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .foregroundStyle(.red)
+        }
+    }
+
+    private func size(_ bytes: Int64) -> String {
+        l10n.format("models.gb", table: .settings, Double(bytes) / 1_000_000_000)
+    }
+}
+
 /// The download rows of the Models tab, one section per package.
 private struct ModelsSections: View {
     @Environment(\.l10n) private var l10n
@@ -855,6 +937,7 @@ private struct ModelsSections: View {
         ForEach(controller.packages) { package in
             Section(l10n.string("models.\(package.id)", table: .settings)) {
                 row(package, status: controller.status(of: package))
+                if package.kind == .language { ModelUpdateRow(updater: controller.modelUpdater, state: state) }
             }
         }
         .alert(

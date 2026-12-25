@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **New language models without a new app:** once a day Skyfall looks for a newer language
+  model. A blue dot on the menu bar icon and Settings › Models offer it, and nothing is
+  downloaded before you click Update. Skyfall works with the old model meanwhile, tries the
+  new one when it is idle, and keeps the old one if the new one fails. "Check for updates
+  automatically" in Settings › About turns this off as well.
+
 ## 0.4.0 — 2026-12-24
 
 - **Connect a coding agent with one click:** Settings › Agents finds Claude Code, Codex and

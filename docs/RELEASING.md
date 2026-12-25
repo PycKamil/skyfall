@@ -151,6 +151,30 @@ stapled ticket.
 CI (`release.yml`) runs the same scripts when the signing secrets exist; the
 expected secret names are documented in `.github/workflows/release.yml`.
 
+## 9. A new language model, without a new app
+
+Installed apps read a signed list, `MODEL_FEED_URL` in `config/app.env`, and offer the
+newest model that is for them.
+
+Once, before the first list: `scripts/model_feed.swift key` makes the signing key in this
+Mac's login keychain and prints the public half, which goes into `MODEL_FEED_KEY`. Back up
+the key: only an app released with another one can replace it. Whoever has it can
+give a model to every user. While `MODEL_FEED_KEY` is empty the app does not look for models.
+
+For each model:
+
+1. Upload the file to the Hugging Face repository and note the revision. Never offer a URL
+   with `main` in it: the file behind it can change.
+2. Write the list (the format is at the top of `scripts/model_feed.swift`). `version` is one
+   more than the last, whatever the model is; the first model was 1. `file` is
+   `LITERT_MODEL_FILENAME` of the apps it works with. `secondOpinionThreshold` comes from
+   `bench second-opinion` with this model.
+3. `scripts/model_feed.swift sign LIST.json models.json`, then upload `models.json` last.
+   Apps see it within a day.
+
+To take a model back, offer the one before under a higher version. When the app's prompts
+change so that older models or apps no longer fit, change `LITERT_MODEL_FILENAME`.
+
 ## Verifying a downloaded build
 
 ```sh

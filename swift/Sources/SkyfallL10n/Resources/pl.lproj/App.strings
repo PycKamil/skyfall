@@ -6,6 +6,7 @@
 "menu.settings" = "Ustawienia…";
 "menu.checkUpdates" = "Sprawdź uaktualnienia…";
 "menu.updateTo" = "Uaktualnij do wersji %@…";
+"menu.newModel" = "Dostępny nowy model…";
 "menu.working" = "Pracuje dla: %@";
 "menu.quit" = "Zakończ";
 

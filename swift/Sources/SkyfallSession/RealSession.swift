@@ -2326,7 +2326,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         guard let model = await readyModel(),
             let score = try? modelWork.withLock({ try secondOpinion(context, model: model) })
         else { return "Skyfall\u{2019}s second opinion on this step is not available, so it asks you." }
-        return score >= SECOND_OPINION_THRESHOLD
+        let threshold = InstalledModel.load(from: modelsRoot)?.secondOpinionThreshold ?? SECOND_OPINION_THRESHOLD
+        return score >= threshold
             ? "Skyfall is not sure this step is harmless. It may spend, send, delete or change something." : nil
     }
 
@@ -4642,6 +4643,35 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             // A failed load is tried again, and reported, by the next request.
             modelWork.withLock { try? model?.setSpeculativeDecoding(ModelSettings().fasterAnswers) }
         }
+    }
+
+    /// Give the model back, let `work` change its files, and load what is there
+    /// then. Requests wait meanwhile, and two models are never in memory.
+    public func exchangeModel(_ work: @escaping @Sendable () throws -> Void) async throws {
+        var old: (any Model)?
+        // Marked as loading: a request waits for it instead of loading its own.
+        while !withLock({ () -> Bool in
+            if warmingModel { return false }
+            (old, warmedModel, warmingModel) = (warmedModel, nil, true)
+            return true
+        }) { try? await Task.sleep(for: .milliseconds(20)) }
+        let task = Task.detached(priority: .userInitiated) { [modelWork, model = Slot(old)] in
+            try modelWork.withLock {
+                model.value = nil // waits until it is out of memory
+                try work()
+            }
+        }
+        old = nil
+        let result = await task.result
+        withLock { warmingModel = false }
+        warmModel()
+        try result.get()
+    }
+
+    /// Hands over the last reference to a model.
+    private final class Slot: @unchecked Sendable {
+        var value: (any Model)?
+        init(_ value: (any Model)?) { self.value = value }
     }
 
     /// The warm-loaded model, waiting while the load is still in flight.

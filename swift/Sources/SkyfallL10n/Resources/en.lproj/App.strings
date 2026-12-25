@@ -6,6 +6,7 @@
 "menu.settings" = "Settings…";
 "menu.checkUpdates" = "Check for Updates…";
 "menu.updateTo" = "Update to %@…";
+"menu.newModel" = "New Model Available…";
 "menu.working" = "Working for %@";
 "menu.quit" = "Quit";
 

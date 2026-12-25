@@ -1152,7 +1152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings.demoMode = true
             settings.show()
         } else {
-            startSession(demo: demo || focusTest)
+            if !demo, !focusTest { ModelUpdater.recover() }
+        startSession(demo: demo || focusTest)
         }
         installOnboarding()
         installMenuBar()
@@ -1213,6 +1214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let onboarding, !onboarding.state.isDownloading else { return false }
         let snapshot = store.snapshot
         if case .installing = updates.model.state { return false }
+        if onboarding.modelUpdater.stage == .switching { return false }
         return snapshot.state != .acting && snapshot.state != .stopping
             && !snapshot.paused && !snapshot.confirming
             && (snapshot.request == nil || snapshot.response != nil)
@@ -1711,6 +1713,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var stopMenuItem: NSMenuItem?
     private var typeMenuItem: NSMenuItem?
     private var updateMenuItem: NSMenuItem?
+    private var newModelMenuItem: NSMenuItem?
+    private let newModelDot = NSView()
     private let policyMenu = NSMenu()
 
     private func installMenuBar() {
@@ -1748,6 +1752,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         add(l10n.string("menu.settings", table: .app), #selector(openSettings), key: ",")
         updateMenuItem = add(l10n.string("menu.checkUpdates", table: .app), #selector(checkForUpdates))
+        newModelMenuItem = add(l10n.string("menu.newModel", table: .app), #selector(openModelSettings))
+        newModelMenuItem?.isHidden = true
+        if let button = item.button { Self.pin(newModelDot, to: button) }
         // Only while an agent is there.
         let agentsItem = NSMenuItem(title: "", action: #selector(openAgentSettings), keyEquivalent: "")
         agentsItem.target = self
@@ -1771,6 +1778,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
         updateMenuState(snapshot: store.snapshot)
+    }
+
+    /// A blue dot on the corner of the icon, which itself has no color.
+    private static func pin(_ dot: NSView, to button: NSView) {
+        dot.wantsLayer = true
+        dot.layer?.backgroundColor = NSColor.systemBlue.cgColor
+        dot.layer?.cornerRadius = 3
+        dot.isHidden = true
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(dot)
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6), dot.heightAnchor.constraint(equalToConstant: 6),
+            dot.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: 7),
+            dot.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: 6 * (button.isFlipped ? -1 : 1)),
+        ])
     }
 
     private func updateMenuState(snapshot: SessionSnapshot) {
@@ -1842,7 +1864,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func installModelUpdates(_ updater: ModelUpdater) {
+        updater.isIdle = { [weak self] in
+            guard let self else { return true }
+            return self.canRelaunch && self.settings.agentsModel.working == nil
+        }
+        updater.exchange = { [weak self] work in
+            guard let real = self?.driver as? RealSession else { return try work() }
+            try await real.exchangeModel(work)
+        }
+        updater.$isNew
+            .sink { [weak self] isNew in self?.newModelDot.isHidden = !isNew }
+            .store(in: &subscriptions)
+        updater.$offer
+            .sink { [weak self] offer in self?.newModelMenuItem?.isHidden = offer == nil }
+            .store(in: &subscriptions)
+        updater.startAutomaticChecks { UpdateModel.checksAutomatically }
+    }
+
+    @objc private func openModelSettings() {
+        settings.select(.models)
+        openSettings()
+    }
+
     @objc private func checkForUpdates() {
+        Task { await onboarding?.modelUpdater.check() }
         updates.checkNow()
     }
 
@@ -2089,6 +2135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.refreshVoice() }
             .store(in: &subscriptions)
         settings.models = controller
+        if !autopilot { installModelUpdates(controller.modelUpdater) }
         if chooseInstalledSpeechEngine() { refreshVoice() }
         if let step = controller.launchStep() { controller.show(startingAt: step) }
     }

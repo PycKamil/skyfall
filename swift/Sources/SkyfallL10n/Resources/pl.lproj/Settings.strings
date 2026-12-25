@@ -2,7 +2,7 @@
 "about.again" = "Uruchom ponownie…";
 "about.again.label" = "Uruchom ponownie wprowadzenie";
 "about.auto" = "Automatycznie sprawdzaj uaktualnienia";
-"about.auto.detail" = "Po uruchomieniu i raz dziennie Skyfall pyta GitHub o nowszą wersję. Instaluje ją tylko za Twoją zgodą.";
+"about.auto.detail" = "Po uruchomieniu i raz dziennie Skyfall pyta GitHub o nowszą wersję, a Hugging Face o nowszy model językowy. Instaluje je tylko za Twoją zgodą.";
 "about.check" = "Sprawdź, czy jest nowa wersja";
 "about.checkNow" = "Sprawdź teraz";
 "about.onboarding" = "Wprowadzenie";
@@ -64,6 +64,13 @@
 "models.license.label" = "%@: %@";
 "models.licenses" = "Licencje";
 "models.mb" = "%.0f MB";
+"models.new" = "Dostępny jest nowy model";
+"models.new.update" = "Uaktualnij";
+"models.new.progress" = "Uaktualnienie modelu";
+"models.new.size" = "Do pobrania %@. Skyfall w tym czasie działa, a stary model usuwa dopiero, gdy nowy działa.";
+"models.new.waiting" = "Pobrano. Skyfall zmieni model, gdy nie będzie miał nic do zrobienia.";
+"models.new.switching" = "Sprawdzanie nowego modelu. Prośby zaczekają do końca, zwykle krócej niż minutę.";
+"models.new.failed" = "Skyfall zostaje przy dotychczasowym modelu. %@";
 "models.minutes" = "zostało około %ld min";
 "models.notInstalled" = "Nie pobrano · %@";
 "models.parakeet" = "Parakeet";
