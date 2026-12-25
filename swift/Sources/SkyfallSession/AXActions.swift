@@ -284,6 +284,84 @@ public enum AXActions {
         return hit
     }
 
+    struct RawAXNode {
+        var role: String
+        var title: String?
+        var description: String?
+        var value: String?
+    }
+
+    /// First non-empty accessibility name across title, description, and value.
+    static func firstNonEmptyLabel(_ candidates: [String?]) -> String {
+        candidates
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? ""
+    }
+
+    private static func rawNode(_ element: AXUIElement) -> RawAXNode {
+        RawAXNode(
+            role: string(element, kAXRoleAttribute as String) ?? "",
+            title: string(element, kAXTitleAttribute as String),
+            description: string(element, kAXDescriptionAttribute as String),
+            value: string(element, kAXValueAttribute as String)
+        )
+    }
+
+    /// Resolve a hit AX node and up to 3 parent nodes into an `Element` for
+    /// safety inspection, using the first non-empty name for both control and parents.
+    static func resolveHitElement(
+        hit: RawAXNode, parents: [RawAXNode], at point: CGPoint,
+        hitRef: AXRef? = nil, parentRefs: [AXRef?] = []
+    ) -> Element? {
+        let label = firstNonEmptyLabel([hit.title, hit.description, hit.value])
+        if !clickableRoles.contains(hit.role) {
+            for (index, parent) in parents.prefix(3).enumerated() {
+                let parentLabel = firstNonEmptyLabel([parent.title, parent.description, parent.value])
+                if clickableRoles.contains(parent.role), !parentLabel.isEmpty {
+                    let ref = index < parentRefs.count ? parentRefs[index] : nil
+                    return Element(
+                        id: "", role: parent.role, label: parentLabel,
+                        x: Double(point.x), y: Double(point.y), width: 1, height: 1, enabled: true,
+                        ref: ref
+                    )
+                }
+            }
+        }
+        guard !hit.role.isEmpty || !label.isEmpty else { return nil }
+        return Element(
+            id: "", role: hit.role, label: label,
+            x: Double(point.x), y: Double(point.y), width: 1, height: 1, enabled: true,
+            ref: hitRef
+        )
+    }
+
+    /// Read the live AX element under `point` in `pid` for safety inspection.
+    static func hitElement(at point: CGPoint, pid: pid_t) -> Element? {
+        guard AXIsProcessTrusted(), pid > 0, point.x.isFinite, point.y.isFinite,
+            let hit = element(at: point, pid: pid, label: nil)
+        else { return nil }
+        AXUIElementSetMessagingTimeout(hit, messagingTimeout)
+        let hitNode = rawNode(hit)
+        var parents: [RawAXNode] = []
+        var parentRefs: [AXRef?] = []
+        if !clickableRoles.contains(hitNode.role) {
+            var current = hit
+            for _ in 0..<3 {
+                var parent: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parent) == .success,
+                    let parent, CFGetTypeID(parent) == AXUIElementGetTypeID()
+                else { break }
+                current = parent as! AXUIElement
+                AXUIElementSetMessagingTimeout(current, messagingTimeout)
+                parents.append(rawNode(current))
+                parentRefs.append(AXRef(current))
+            }
+        }
+        return resolveHitElement(
+            hit: hitNode, parents: parents, at: point, hitRef: AXRef(hit), parentRefs: parentRefs
+        )
+    }
+
     /// The app whose window lies over `point` when the click is meant for
     /// `pid` (or for `element`, which can belong to a helper of that app); nil
     /// when nothing is in the way. The window list alone would report overlays

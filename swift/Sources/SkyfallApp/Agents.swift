@@ -128,6 +128,9 @@ final class AgentsModel: ObservableObject {
                 call.app.map { String($0.prefix(40)) } ?? l10n.string("agents.screen", table: .settings)
             )
         case .click: l10n.string("action.click", table: .settings)
+        case .clickPoint:
+            call.label.flatMap(AgentCall.shown).map { "\(l10n.string("action.click", table: .settings)) \($0)" }
+                ?? l10n.string("action.click", table: .settings)
         case .type: l10n.string("agents.type", table: .settings)
         case .press: l10n.string("agents.press", table: .settings)
         case .scroll: l10n.string("agents.scroll", table: .settings)

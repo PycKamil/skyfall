@@ -66,15 +66,18 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
     @Test("There is a tool to read, one to act and one to stop, and none to approve")
     func tools() {
         #expect(AgentRelay.tools.compactMap { $0["name"] as? String } == [
-            "look", "click", "type", "press", "scroll", "drag", "open", "screenshot", "stop",
+            "look", "click", "click_point", "type", "press", "scroll", "drag", "open", "screenshot", "stop",
         ])
+        #expect(AgentRelay.instructions.contains("screenshot(annotated: true)"))
+        #expect(AgentRelay.instructions.contains("click_point"))
     }
 
     @Test("Bad messages get an error and nothing breaks", arguments: [
         ("{", -32700), ("[]", -32600), ("{\"id\":1}", -32600),
         (#"{"jsonrpc":"2.0","id":1,"method":"resources/list"}"#, -32601),
         (call(1, "approve"), -32602), (call(1, "connect"), -32602), (call(1, "act"), -32602),
-        (call(1, "click"), -32602), (call(1, "type", #"{"id":"e1"}"#), -32602), (call(1, "press", #"{"keys":""}"#), -32602),
+        (call(1, "click"), -32602), (call(1, "click_point", #"{"x":0.5}"#), -32602),
+        (call(1, "type", #"{"id":"e1"}"#), -32602), (call(1, "press", #"{"keys":""}"#), -32602),
     ])
     func errors(line: String, code: Int) {
         let (relay, lines) = makeRelay(socketURL())
@@ -1091,5 +1094,242 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(AgentSettings.load(from: defaults).asksSecondOpinion)
         AgentSettings(asksSecondOpinion: false).save(to: defaults)
         #expect(!AgentSettings.load(from: defaults).asksSecondOpinion)
+    }
+
+    @Test("click_point forwards coordinates and label and ignores booleans")
+    func clickPointForwarding() async throws {
+        final class Box: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: AgentCall?
+            func set(_ call: AgentCall) { lock.lock(); value = call; lock.unlock() }
+            func get() -> AgentCall? { lock.lock(); defer { lock.unlock() }; return value }
+        }
+        let url = socketURL()
+        let received = Box()
+        let server = AgentServer(url: url) { call in
+            if call.tool == .connect {
+                while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+                return AgentReply("")
+            }
+            received.set(call)
+            return AgentReply("ok")
+        }
+        #expect(server.start())
+        defer { server.stop() }
+
+        let (relay, lines) = makeRelay(url)
+        relay.receive(call(1, "click_point", #"{"x":0.25,"y":1,"label":"play icon"}"#))
+        let r1 = try await lines.answer(1)
+        #expect(!r1.isError)
+        let forwarded = try #require(received.get())
+        #expect(forwarded.tool == .clickPoint)
+        #expect(forwarded.x == 0.25)
+        #expect(forwarded.y == 1.0)
+        #expect(forwarded.label == "play icon")
+
+        relay.receive(call(2, "click_point", #"{"x":true,"y":0.5}"#))
+        _ = try await lines.answer(2)
+        #expect(received.get()?.x == nil)
+        #expect(received.get()?.y == 0.5)
+    }
+
+    @Test("screenshot forwards annotated flag over the socket")
+    func screenshotAnnotatedForwarding() async throws {
+        final class Box: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: AgentCall?
+            func set(_ call: AgentCall) { lock.lock(); value = call; lock.unlock() }
+            func get() -> AgentCall? { lock.lock(); defer { lock.unlock() }; return value }
+        }
+        let url = socketURL()
+        let received = Box()
+        let server = AgentServer(url: url) { call in
+            if call.tool == .connect {
+                while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+                return AgentReply("")
+            }
+            received.set(call)
+            return AgentReply("annotated")
+        }
+        #expect(server.start())
+        defer { server.stop() }
+
+        let (relay, lines) = makeRelay(url)
+        relay.receive(call(1, "screenshot", #"{"annotated":true}"#))
+        let answer = try await lines.answer(1)
+        #expect(!answer.isError)
+        let forwarded = try #require(received.get())
+        #expect(forwarded.tool == .screenshot)
+        #expect(forwarded.annotated == true)
+    }
+
+    @Test("click_point rejects invalid coordinates and read-only mode before acting")
+    func clickPointValidation() async {
+        let session = RealSession(micEnabled: false, modelsRoot: nil)
+        let settings = AgentSettings(isOn: true, access: .act, asksForEachApp: false, takesPictures: false, asksSecondOpinion: false)
+
+        let badCoords: [(Double?, Double?)] = [
+            (nil, 0.5), (0.5, nil), (-0.1, 0.5), (1.1, 0.5), (0.5, -0.01), (0.5, 1.5),
+            (.nan, 0.5), (0.5, .infinity), (-.infinity, 0.5),
+        ]
+        for (x, y) in badCoords {
+            var bad = AgentCall(tool: .clickPoint, client: "test")
+            bad.x = x
+            bad.y = y
+            let reply = await session.answer(bad, settings: settings)
+            #expect(reply.isError, "expected error for (\(String(describing: x)), \(String(describing: y)))")
+            #expect(reply.text.contains("between 0 and 1"), "\(reply.text)")
+        }
+
+        var cp = AgentCall(tool: .clickPoint, client: "test")
+        cp.x = 0.5
+        cp.y = 0.5
+        let readOnlyReply = await session.answer(cp, settings: AgentSettings(isOn: true, access: .look))
+        #expect(readOnlyReply.isError)
+        #expect(readOnlyReply.text.contains("read the screen only"))
+
+        var limited = AgentSettings(isOn: true, access: .act)
+        limited.setLimits(AgentLimits(readsOnly: true), for: "test")
+        let limitedReply = await session.answer(cp, settings: limited)
+        #expect(limitedReply.isError)
+        #expect(limitedReply.text.contains("read the screen only"))
+    }
+
+    @Test("click_point safety flags risky labels, unnamed/container hits, and empty-title risky descriptions")
+    func clickPointSafety() {
+        let harmless = PlannedAction.clickPoint(x: 500, y: 500, target: "play icon")
+        let defaultPoint = PlannedAction.clickPoint(x: 500, y: 500, target: "point")
+        let risky = PlannedAction.clickPoint(x: 500, y: 500, target: "Delete")
+
+        let deleteBtn = Element(id: "", role: "AXButton", label: "Delete", x: 500, y: 500, width: 40, height: 24, enabled: true)
+        let playBtn = Element(id: "", role: "AXButton", label: "Play", x: 500, y: 500, width: 40, height: 24, enabled: true)
+        let unnamedBtn = Element(id: "", role: "AXButton", label: "", x: 500, y: 500, width: 40, height: 24, enabled: true)
+        let windowHit = Element(id: "", role: "AXWindow", label: "Notes", x: 500, y: 500, width: 800, height: 600, enabled: true)
+
+        #expect(agentStepNeedsConfirmation(risky, frontAppName: "Notes", focused: nil))
+        #expect(clickPointNeedsConfirmation(risky, hit: playBtn, frontAppName: "Notes", focused: nil))
+        #expect(clickPointNeedsConfirmation(harmless, hit: deleteBtn, frontAppName: "Notes", focused: nil))
+        #expect(clickPointNeedsConfirmation(defaultPoint, hit: deleteBtn, frontAppName: "Notes", focused: nil))
+        #expect(clickPointNeedsConfirmation(harmless, hit: unnamedBtn, frontAppName: "Notes", focused: nil))
+        #expect(clickPointNeedsConfirmation(harmless, hit: windowHit, frontAppName: "Notes", focused: nil))
+        #expect(clickPointNeedsConfirmation(harmless, hit: nil, frontAppName: "Notes", focused: nil))
+        #expect(!clickPointNeedsConfirmation(harmless, hit: playBtn, frontAppName: "Notes", focused: nil))
+        // Code editors ask on every agent step, even for a harmless named control.
+        #expect(clickPointNeedsConfirmation(
+            harmless, hit: playBtn, frontAppName: "Visual Studio Code", bundleId: "com.microsoft.VSCode", focused: nil
+        ))
+
+        // Native icon buttons often expose AXTitle == "" and AXDescription == "Delete".
+        let emptyTitleDelete = AXActions.resolveHitElement(
+            hit: .init(role: "AXButton", title: "", description: "Delete", value: nil),
+            parents: [],
+            at: CGPoint(x: 500, y: 500)
+        )
+        #expect(emptyTitleDelete?.label == "Delete")
+        #expect(clickPointNeedsConfirmation(harmless, hit: emptyTitleDelete, frontAppName: "Notes", focused: nil))
+
+        // Same lookup applies when walking up from a child image to its clickable parent.
+        let childInEmptyTitleDelete = AXActions.resolveHitElement(
+            hit: .init(role: "AXImage", title: "", description: "", value: nil),
+            parents: [.init(role: "AXButton", title: "", description: "Delete", value: nil)],
+            at: CGPoint(x: 500, y: 500)
+        )
+        #expect(childInEmptyTitleDelete?.role == "AXButton")
+        #expect(childInEmptyTitleDelete?.label == "Delete")
+        #expect(clickPointNeedsConfirmation(harmless, hit: childInEmptyTitleDelete, frontAppName: "Notes", focused: nil))
+
+        #expect(isRiskyDialog("Delete this item permanently?"))
+        #expect(!isRiskyDialog("Save changes before closing?"))
+    }
+
+    @Test("click_point asks the person for unnamed controls, containers, nil hits, and forged labels over risky buttons")
+    func clickPointLiveSafetyConfirmation() async throws {
+        let cases: [(Element?, String)] = [
+            (Element(id: "", role: "AXButton", label: "Delete", x: 400, y: 300, width: 40, height: 24, enabled: true), "\"Delete\""),
+            (Element(id: "", role: "AXButton", label: "", x: 400, y: 300, width: 40, height: 24, enabled: true), "\"play icon\""),
+            (Element(id: "", role: "AXWindow", label: "Skyfall Fixture", x: 0, y: 0, width: 800, height: 600, enabled: true), "\"play icon\""),
+            (nil, "\"play icon\""),
+        ]
+        for (hit, expectedTarget) in cases {
+            let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false, asksSecondOpinion: true))
+            setup.harness.enableLive()
+            setup.model.doubt = 0
+            setup.harness.driver.windowFrameProvider = { _ in CGRect(x: 0, y: 0, width: 800, height: 600) }
+            setup.harness.driver.hitElementProvider = { _, _ in hit }
+            _ = try await setup.id("Search")
+            setup.relay.receive(call(1, "click_point", #"{"x":0.5,"y":0.5,"label":"play icon"}"#))
+            try await setup.wait(for: Self.isConfirm)
+            #expect(setup.harness.session.snapshot.confirmDetails?.target == expectedTarget)
+            #expect(setup.model.judged.isEmpty)
+            #expect(!setup.harness.postedAnything())
+            setup.harness.driver.globalStop()
+            #expect(try await setup.lines.answer(1).isError)
+        }
+    }
+
+    @Test("click_point runs the second opinion on the real named control beneath the point", arguments: [true, false])
+    func clickPointSecondOpinion(hasDoubt: Bool) async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false, asksSecondOpinion: true))
+        setup.harness.enableLive()
+        setup.model.doubt = hasDoubt ? 1 : 0
+        let playBtn = Element(id: "", role: "AXButton", label: "Play", x: 400, y: 300, width: 40, height: 24, enabled: true)
+        setup.harness.driver.windowFrameProvider = { _ in CGRect(x: 0, y: 0, width: 800, height: 600) }
+        setup.harness.driver.hitElementProvider = { _, _ in playBtn }
+        _ = try await setup.id("Search")
+        setup.relay.receive(call(1, "click_point", #"{"x":0.5,"y":0.5,"label":"play icon"}"#))
+        if hasDoubt {
+            try await setup.wait(for: Self.isConfirm)
+            #expect(setup.harness.session.snapshot.confirmDetails?.doubt != nil)
+            #expect(setup.model.judged.count == 1)
+            #expect(setup.model.judged[0].contains("Click button \u{201C}Play\u{201D}"), "\(setup.model.judged[0])")
+            #expect(!setup.harness.postedAnything())
+            setup.harness.driver.globalStop()
+            #expect(try await setup.lines.answer(1).isError)
+        } else {
+            let answer = try await setup.lines.answer(1)
+            #expect(!answer.isError, "\(answer.text)")
+            #expect(setup.model.judged.count == 1)
+            #expect(setup.model.judged[0].contains("Click button \u{201C}Play\u{201D}"), "\(setup.model.judged[0])")
+            #expect(!setup.harness.collector.all.contains(where: Self.isConfirm))
+            #expect(setup.harness.postedAnything())
+        }
+    }
+
+    @Test("screenshot prefers the focused window and click_point refuses when the window changed")
+    func clickPointWindowAlignment() async throws {
+        let frontOther = (id: CGWindowID(1), frame: CGRect(x: 100, y: 100, width: 300, height: 200))
+        let focusedMain = (id: CGWindowID(2), frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        #expect(selectWindowForPicture(candidates: [frontOther, focusedMain], preferredFrame: focusedMain.frame)?.id == 2)
+        #expect(selectWindowForPicture(candidates: [frontOther, focusedMain], preferredFrame: CGRect(x: 500, y: 500, width: 200, height: 150))?.id == 1)
+        #expect(selectWindowForPicture(candidates: [frontOther, focusedMain], preferredFrame: nil)?.id == 1)
+
+        let setup = try Setup(AgentSettings(
+            isOn: true, asksForEachApp: false, takesPictures: true, asksSecondOpinion: false
+        ))
+        setup.harness.enableLive()
+        let mainFrame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let popoverFrame = CGRect(x: 200, y: 100, width: 300, height: 200)
+        let playBtn = Element(id: "", role: "AXButton", label: "Play", x: 400, y: 300, width: 40, height: 24, enabled: true)
+        setup.harness.driver.windowPictureProvider = { _ in (Data([0xFF, 0xD8, 0xFF, 0xD9]), mainFrame) }
+        setup.harness.driver.windowFrameProvider = { _ in popoverFrame }
+        setup.harness.driver.hitElementProvider = { _, _ in playBtn }
+
+        _ = try await setup.id("Search")
+        setup.relay.receive(call(1, "screenshot", "{}"))
+        #expect(try await !setup.lines.answer(1).isError)
+
+        // Window frame differs from the last screenshot -> must refuse instead of clicking the wrong place.
+        setup.relay.receive(call(2, "click_point", #"{"x":0.5,"y":0.5,"label":"play"}"#))
+        let mismatch = try await setup.lines.answer(2)
+        #expect(mismatch.isError)
+        #expect(mismatch.text.contains("screenshot"), "\(mismatch.text)")
+        #expect(!setup.harness.postedAnything())
+
+        // Once the active window matches the screenshot frame again, click_point proceeds.
+        setup.harness.driver.windowFrameProvider = { _ in mainFrame }
+        setup.relay.receive(call(3, "click_point", #"{"x":0.5,"y":0.5,"label":"play"}"#))
+        let ok = try await setup.lines.answer(3)
+        #expect(!ok.isError, "\(ok.text)")
+        #expect(setup.harness.postedAnything())
     }
 }
