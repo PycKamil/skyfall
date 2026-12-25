@@ -111,12 +111,14 @@ public final class VoiceAudioFeeder: @unchecked Sendable {
 /// Errors from the unified voice session.
 public enum UnifiedVoiceSessionError: Error, CustomStringConvertible {
     case parakeetUnavailable(String)
+    case gemmaAudioUnavailable(String)
     case appleUnavailable(String)
     case notStarted
 
     public var description: String {
         switch self {
         case .parakeetUnavailable(let message): return message
+        case .gemmaAudioUnavailable(let message): return message
         case .appleUnavailable(let message): return message
         case .notStarted: return "voice session not started"
         }
@@ -133,8 +135,21 @@ public final class UnifiedVoiceSession {
     private let eventContinuation: AsyncStream<VoicePipelineEvent>.Continuation
     private var handler: (@MainActor (VoicePipelineEvent) -> Void)?
 
+    /// Async audio transcription callback used by `VoiceEngineKind.gemmaAudio`.
+    public typealias AudioTranscriber = @Sendable (_ wav: URL, _ prompt: String) async throws -> String
+
+    /// Maximum installed app names included in the Gemma 4 Audio prompt.
+    /// Sized to cover user-installed apps alongside common macOS apps without
+    /// drowning the prompt in obscure system utilities.
+    nonisolated public static let maxGemmaAudioApps = 160
+    /// Maximum visible foreground screen terms included in the Gemma 4 Audio prompt.
+    nonisolated public static let maxGemmaAudioScreenTerms = 60
+
     // Parakeet state (Sherpa)
     private var parakeetEngine: VoiceEngine?
+    // Gemma 4 Audio state (Silero VAD + resident Gemma 4 multimodal audio encoder)
+    private var vadEngine: VoiceVadEngine?
+    private var audioTranscriber: AudioTranscriber?
     private var pendingSpeech = [Float]()
     private var lastPartialMs: Double = 0
     private var lastSpeakingMs: Double = 0
@@ -189,16 +204,19 @@ public final class UnifiedVoiceSession {
         self.handler = handler
     }
 
-    /// Start the session. For Parakeet, loads the Sherpa models.
+    /// Start the session. For Parakeet/Qwen3-ASR, loads the Sherpa models.
+    /// For Gemma 4 Audio, loads Silero VAD and wires the resident model callback.
     /// For Apple, installs speech assets if needed.
     public func start(
         modelsRoot: URL? = nil,
         silenceMs: Double = 300,
-        partialIntervalMs: Double = 1000
+        partialIntervalMs: Double = 1000,
+        audioTranscriber: AudioTranscriber? = nil
     ) async throws {
         self.modelsRoot = modelsRoot
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
+        self.audioTranscriber = audioTranscriber
         switch kind {
         case .parakeet, .qwen3ASR:
             guard let modelsRoot else {
@@ -214,6 +232,23 @@ public final class UnifiedVoiceSession {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("\(error)")
             }
             parakeetEngine = loaded
+
+        case .gemmaAudio:
+            guard let modelsRoot else {
+                throw UnifiedVoiceSessionError.gemmaAudioUnavailable("modelsRoot required for \(kind.displayName)")
+            }
+            guard audioTranscriber != nil else {
+                throw UnifiedVoiceSessionError.gemmaAudioUnavailable("audio transcriber required for \(kind.displayName)")
+            }
+            let loaded: VoiceVadEngine
+            do {
+                loaded = try await Task.detached(priority: .userInitiated) {
+                    try VoiceVadEngine(modelsRoot: modelsRoot, silenceMs: silenceMs)
+                }.value
+            } catch {
+                throw UnifiedVoiceSessionError.gemmaAudioUnavailable("\(error)")
+            }
+            vadEngine = loaded
 
         case .appleSpeechAnalyzer:
             let engine = Self.makeAppleEngine()
@@ -250,6 +285,9 @@ public final class UnifiedVoiceSession {
         case .parakeet, .qwen3ASR:
             flushParakeet()
             await decodeTail?.value
+        case .gemmaAudio:
+            flushGemmaAudio()
+            await decodeTail?.value
         case .appleSpeechAnalyzer:
             await flushApple()
         }
@@ -280,6 +318,8 @@ public final class UnifiedVoiceSession {
         switch kind {
         case .parakeet, .qwen3ASR:
             parakeetEngine?.segmenter.reset()
+        case .gemmaAudio:
+            vadEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
             consumersTask = nil
@@ -307,6 +347,8 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
         feeder.finish()
         parakeetEngine = nil
+        vadEngine = nil
+        audioTranscriber = nil
         appleEngine?.stop()
         appleEngine = nil
         eventContinuation.finish()
@@ -320,6 +362,8 @@ public final class UnifiedVoiceSession {
         switch kind {
         case .parakeet, .qwen3ASR:
             acceptParakeet(item.samples)
+        case .gemmaAudio:
+            acceptGemmaAudio(item.samples)
         case .appleSpeechAnalyzer:
             acceptApple(item.samples)
         }
@@ -428,6 +472,108 @@ public final class UnifiedVoiceSession {
         }
         pendingSpeech.removeAll()
         speechBuffered = false
+        setSpeaking(false)
+    }
+
+    // MARK: - Gemma 4 Audio path
+
+    /// Build the context-aware transcription prompt placed BEFORE the audio
+    /// input in LiteRT-LM so Gemma 4 sees language constraints, installed app
+    /// names, and visible on-screen terms before decoding the speech.
+    nonisolated public static func buildGemmaAudioPrompt(apps: [String], screenTerms: [String]) -> String {
+        var lines = [
+            "Transcribe this macOS voice command in Mandarin Chinese and/or English ONLY. Match exact spelling of app/UI names from this list when spoken:",
+        ]
+        let cleanApps = apps
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .prefix(maxGemmaAudioApps)
+        if !cleanApps.isEmpty {
+            lines.append("Installed apps: \(cleanApps.joined(separator: ", "))")
+        }
+        let cleanScreen = screenTerms
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .prefix(maxGemmaAudioScreenTerms)
+        if !cleanScreen.isEmpty {
+            lines.append("Visible on screen: \(cleanScreen.joined(separator: ", "))")
+        }
+        lines.append("Output ONLY the exact transcript, nothing else.")
+        return lines.joined(separator: "\n")
+    }
+
+    /// Normalize raw Gemma 4 Audio output: strip wrapping quotes/whitespace and
+    /// drop bracketed non-speech markers such as `[silence]` or `(noise)`.
+    nonisolated public static func cleanGemmaAudioTranscript(_ raw: String) -> String {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let quotePairs: [(Character, Character)] = [
+            ("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}"), ("\u{300C}", "\u{300D}"),
+        ]
+        for (open, close) in quotePairs {
+            if text.count >= 2, text.first == open, text.last == close {
+                text = String(text.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        if (text.hasPrefix("[") && text.hasSuffix("]")) || (text.hasPrefix("(") && text.hasSuffix(")")) {
+            return ""
+        }
+        return text
+    }
+
+    private func acceptGemmaAudio(_ samples: [Float]) {
+        guard let engine = vadEngine else { return }
+        let segments = engine.segmenter.accept(samples)
+        audioSamplesProcessed += samples.count
+
+        if !segments.isEmpty {
+            for segment in segments {
+                emitEndpoint(start: segment.start, end: segment.end)
+                enqueueGemmaAudioFinal(segment.samples)
+            }
+            setSpeaking(false)
+        } else {
+            setSpeaking(engine.segmenter.isSpeaking)
+        }
+    }
+
+    private func enqueueGemmaAudioFinal(_ samples: [Float]) {
+        guard !samples.isEmpty, let transcriber = audioTranscriber else { return }
+        let previous = decodeTail
+        let closed = uptimeMs()
+        let length = Double(samples.count - SpeechSegmenter.leadInSamples) / 16
+        let spoken = (closed - max(length, 0))...closed
+        let prompt = Self.buildGemmaAudioPrompt(
+            apps: AppIndex.shared.spokenNames(limit: Self.maxGemmaAudioApps),
+            screenTerms: screenHints
+        )
+        decodeTail = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            let started = uptimeMs()
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("skyfall-gemma-audio-\(UUID().uuidString).wav")
+            defer { try? FileManager.default.removeItem(at: tempURL) }
+            let raw: String
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try WavFile(sampleRate: 16_000, samples: samples).write(to: tempURL)
+                }.value
+                raw = try await transcriber(tempURL, prompt)
+            } catch {
+                return
+            }
+            let cleaned = Self.cleanGemmaAudioTranscript(raw)
+            guard !cleaned.isEmpty else { return }
+            self.emit(.final(text: cleaned, decodeMs: uptimeMs() - started, startedAt: started, spoken: spoken))
+        }
+    }
+
+    private func flushGemmaAudio() {
+        guard let engine = vadEngine else { return }
+        if let segment = engine.segmenter.flush(), segment.end > segment.start {
+            emitEndpoint(start: segment.start, end: segment.end)
+            enqueueGemmaAudioFinal(segment.samples)
+        }
         setSpeaking(false)
     }
 

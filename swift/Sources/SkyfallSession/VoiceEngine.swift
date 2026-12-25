@@ -105,3 +105,29 @@ public final class VoiceEngine: @unchecked Sendable {
         segmenter = SpeechSegmenter(detector: vad)
     }
 }
+
+/// Silero VAD-only engine for speech backends that don't load a sherpa-onnx
+/// recognizer (e.g. Gemma 4 Audio, which transcribes segmented clips directly
+/// with the resident multimodal model).
+public final class VoiceVadEngine: @unchecked Sendable {
+    public let library: SherpaLibrary
+    public let segmenter: SpeechSegmenter
+
+    public init(modelsRoot: URL, silenceMs: Double = 300) throws {
+        guard let libraryPath = sherpaLibraryPath(modelsRoot: modelsRoot) else {
+            throw VoiceEngineError.sherpaLibraryMissing
+        }
+        setenv("DYLD_LIBRARY_PATH", sherpaLibraryDirectory(libraryPath).path, 1)
+        library = try SherpaLibrary(path: libraryPath.path)
+
+        let vadModel = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")
+        guard FileManager.default.fileExists(atPath: vadModel.path) else {
+            throw VoiceEngineError.vadModelMissing
+        }
+        let vad = try SherpaVad(
+            library: library, vadModel: vadModel,
+            settings: VadSettings(minSilenceDuration: Float(silenceMs / 1000))
+        )
+        segmenter = SpeechSegmenter(detector: vad)
+    }
+}

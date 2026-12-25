@@ -150,6 +150,8 @@
 "voice.apple.detail" = "Best at the names of your apps · on this Mac, no extra model";
 "voice.engine" = "Speech engine";
 "voice.input" = "Voice input";
+"voice.gemmaAudio" = "Gemma 4 Audio (Experimental)";
+"voice.gemmaAudio.detail" = "Experimental · context-aware Mandarin, English and mixed speech, reuses the main model";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "Recommended · best at general commands, needs a download";
 "voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
@@ -239,6 +241,7 @@
 "voice.disconnected.detail" = "Not connected. Skyfall uses the system default until it is back.";
 "voice.language" = "Language";
 "voice.language.apple" = "Only for Apple SpeechAnalyzer.";
+"voice.language.gemmaAudio" = "Gemma 4 Audio uses installed apps and visible screen words to transcribe Mandarin, English and mixed speech.";
 "voice.language.qwen3ASR" = "Qwen3-ASR detects Mandarin, English and mixed speech automatically.";
 "voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean, Chinese, Spanish, Polish and French; its instant commands know English, Spanish, Polish and a little Korean.";
 "voice.level" = "Input level";

@@ -150,6 +150,8 @@
 "voice.apple.detail" = "Najlepiej zna nazwy Twoich aplikacji · na tym Macu, bez dodatkowego modelu";
 "voice.engine" = "Rozpoznawanie mowy";
 "voice.input" = "Sterowanie głosem";
+"voice.gemmaAudio" = "Gemma 4 Audio (eksperymentalny)";
+"voice.gemmaAudio.detail" = "Eksperymentalny · kontekstowy mandaryński, angielski i mowa mieszana, używa głównego modelu";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "Zalecane · najlepsze do ogólnych poleceń, wymaga pobrania";
 "voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
@@ -239,6 +241,7 @@
 "voice.disconnected.detail" = "Nie połączono. Do czasu powrotu urządzenia Skyfall używa domyślnego mikrofonu systemu.";
 "voice.language" = "Język";
 "voice.language.apple" = "Tylko dla Apple SpeechAnalyzer.";
+"voice.language.gemmaAudio" = "Gemma 4 Audio wykorzystuje nazwy zainstalowanych aplikacji i tekst na ekranie do rozpoznawania mandaryńskiego, angielskiego i mowy mieszanej.";
 "voice.language.qwen3ASR" = "Qwen3-ASR automatycznie rozpoznaje mandaryński, angielski i mowę mieszaną.";
 "voice.language.detail" = "Za pierwszym razem macOS pobiera język. Wykrywanie ryzykownych przycisków w Skyfall zna angielski, koreański, chiński, hiszpański, polski i francuski, a natychmiastowe polecenia – angielski, hiszpański, polski i trochę koreański.";
 "voice.level" = "Poziom wejściowy";

@@ -150,6 +150,8 @@
 "voice.apple.detail" = "最擅长识别 App 名称 · 在本机运行，无需额外模型";
 "voice.engine" = "语音识别引擎";
 "voice.input" = "语音输入";
+"voice.gemmaAudio" = "Gemma 4 Audio（实验性）";
+"voice.gemmaAudio.detail" = "实验性 · 结合 App 与屏幕上下文的中英文混说识别，复用主模型，无需额外语音模型";
 "voice.parakeet" = "Parakeet TDT 0.6B int8";
 "voice.parakeet.detail" = "最适合英语指令，听不懂中文，需下载模型";
 "voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
@@ -239,6 +241,7 @@
 "voice.disconnected.detail" = "麦克风未连接。重新连接前，Skyfall 会使用系统默认麦克风。";
 "voice.language" = "识别语言";
 "voice.language.apple" = "仅适用于 Apple SpeechAnalyzer。";
+"voice.language.gemmaAudio" = "Gemma 4 Audio 结合已安装 App 与当前屏幕内容，自动识别中文、英文及中英混说。";
 "voice.language.qwen3ASR" = "Qwen3-ASR 自动识别中文、英文及中英混说。";
 "voice.language.detail" = "首次使用时，macOS 会下载相应的语言。Skyfall 的高风险按钮检测支持英语、韩语、中文、西班牙语、波兰语和法语；即时指令支持英语、西班牙语、波兰语和少量韩语。";
 "voice.level" = "输入电平";

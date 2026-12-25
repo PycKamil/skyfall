@@ -728,6 +728,7 @@ private struct SettingsPane: View {
         switch kind {
         case .parakeet: "voice.parakeet"
         case .qwen3ASR: "voice.qwen3ASR"
+        case .gemmaAudio: "voice.gemmaAudio"
         case .appleSpeechAnalyzer: "voice.apple"
         }
     }
@@ -736,6 +737,7 @@ private struct SettingsPane: View {
         switch kind {
         case .parakeet: "voice.parakeet.detail"
         case .qwen3ASR: "voice.qwen3ASR.detail"
+        case .gemmaAudio: "voice.gemmaAudio.detail"
         case .appleSpeechAnalyzer: "voice.apple.detail"
         }
     }

@@ -18,6 +18,8 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
     case parakeet
     /// Qwen3-ASR 0.6B int8 via sherpa-onnx (Mandarin, English and mixed speech).
     case qwen3ASR
+    /// Gemma 4 E2B native audio encoder with live app and screen context.
+    case gemmaAudio
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
 
@@ -25,6 +27,7 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
         switch self {
         case .parakeet: return "Parakeet TDT 0.6B int8"
         case .qwen3ASR: return "Qwen3-ASR 0.6B int8"
+        case .gemmaAudio: return "Gemma 4 Audio (Experimental)"
         case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
         }
     }
@@ -33,6 +36,7 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
         switch self {
         case .parakeet: return "Recommended · best at general commands, needs a download"
         case .qwen3ASR: return "Mandarin, English and mixed speech · needs a download"
+        case .gemmaAudio: return "Experimental · context-aware Mandarin, English and mixed speech, reuses the main model"
         case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
         }
     }

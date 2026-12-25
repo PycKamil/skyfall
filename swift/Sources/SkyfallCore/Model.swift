@@ -138,6 +138,9 @@ public protocol Model: AnyObject {
     /// question of its own. `instructions` are kept prepared between calls.
     func judge(instructions: String, question: String, answers: [String]) throws -> [Double]
 
+    /// Multimodal audio transcription: transcribe `wav` guided by `prompt`.
+    func transcribeAudio(wav: URL, prompt: String, maxTokens: Int) throws -> String
+
     /// Use the drafter or not from now on. A loaded model loads again, and the
     /// old one is gone before that.
     func setSpeculativeDecoding(_ on: Bool) throws
@@ -186,6 +189,10 @@ extension Model {
 
     public func judge(instructions: String, question: String, answers: [String]) throws -> [Double] {
         throw SkyfallError("judge is unsupported by \(name)")
+    }
+
+    public func transcribeAudio(wav: URL, prompt: String, maxTokens: Int = 64) throws -> String {
+        throw SkyfallError("transcribeAudio is unsupported by \(name)")
     }
 
     // A backend without a drafter has nothing to change.
@@ -318,6 +325,24 @@ public func answerMessage(image: URL, question: String) -> String {
             .object([
                 ("text", .string(question)),
                 ("type", .string("text")),
+            ]),
+        ])),
+        ("role", .string("user")),
+    ]), sortedKeys: true)
+}
+
+/// The audio transcription message: prompt first (so language and screen
+/// context precede audio decoding), then the audio file path.
+public func audioTranscribeMessage(audio: URL, prompt: String) -> String {
+    JSON.stringify(.object([
+        ("content", .array([
+            .object([
+                ("text", .string(prompt)),
+                ("type", .string("text")),
+            ]),
+            .object([
+                ("path", .string(audio.path)),
+                ("type", .string("audio")),
             ]),
         ])),
         ("role", .string("user")),
@@ -474,6 +499,7 @@ public enum ModelRequest {
     /// Verification: does clicking this element perform the request?
     case verify(label: String, role: String, task: String)
     case judge(instructions: String, question: String, answers: [String])
+    case transcribeAudio(URL, prompt: String, maxTokens: Int)
     case shutdown
 }
 
@@ -758,6 +784,14 @@ private func inferenceLoop(paths: InferencePaths, requests: Mailbox<ModelRequest
                 guard let engine else { throw SkyfallError("engine not loaded") }
                 let result = try judgeOn(engine: engine, base: &judgeBase, baseKey: &judgeKey, instructions: instructions, question: question, answers: answers)
                 try? responses.send(.judged(result))
+            } catch {
+                try? responses.send(.failed("\(error)"))
+            }
+        case .transcribeAudio(let wav, let prompt, let maxTokens):
+            do {
+                guard let engine else { throw SkyfallError("engine not loaded") }
+                let text = try transcribeAudioOn(engine: engine, wav: wav, prompt: prompt, maxTokens: maxTokens)
+                try? responses.send(.generated(text))
             } catch {
                 try? responses.send(.failed("\(error)"))
             }
@@ -1066,6 +1100,15 @@ private func answerOn(engine: Engine, image: URL, question: String, progress: Re
     )
 }
 
+/// One audio-transcription conversation: context prompt followed by the WAV clip.
+private func transcribeAudioOn(engine: Engine, wav: URL, prompt: String, maxTokens: Int) throws -> String {
+    try converse(
+        engine: engine,
+        message: audioTranscribeMessage(audio: wav.resolvingSymlinksInPath(), prompt: prompt),
+        maxTokens: Int32(maxTokens)
+    ).text
+}
+
 /// One vision-grounding conversation: thinking off, greedy, 40-token cap.
 private func groundOn(engine: Engine, image: URL, target: String) throws -> GroundPoint {
     let raw = try converse(
@@ -1317,6 +1360,16 @@ public final class FfiModel: Model {
         recordCall()
         switch try request(.judge(instructions: instructions, question: question, answers: answers)) {
         case .judged(let result): return result
+        case .failed(let error): throw SkyfallError(error)
+        default: throw SkyfallError("unexpected FFI response")
+        }
+    }
+
+    public func transcribeAudio(wav: URL, prompt: String, maxTokens: Int = 64) throws -> String {
+        _ = try ensureReady()
+        recordCall()
+        switch try request(.transcribeAudio(wav, prompt: prompt, maxTokens: maxTokens)) {
+        case .generated(let text): return text
         case .failed(let error): throw SkyfallError(error)
         default: throw SkyfallError("unexpected FFI response")
         }

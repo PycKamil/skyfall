@@ -313,15 +313,20 @@ struct SpeechLanguageRow: View {
             ForEach(choices, id: \.self) { Text(Self.name($0, l10n: l10n)).tag($0) }
         } label: {
             Text(l10n.string("voice.language", table: .settings))
-            Text(engine == .appleSpeechAnalyzer
-                 ? l10n.string("voice.language.detail", table: .settings)
-                 : engine == .qwen3ASR
-                 ? l10n.string("voice.language.qwen3ASR", table: .settings)
-                 : l10n.string("voice.language.apple", table: .settings))
+            Text(Self.languageDetailKey(for: engine, l10n: l10n))
         }
         .pickerStyle(.menu)
         .disabled(engine != .appleSpeechAnalyzer)
         .task { languages = await AppleSpeechEngine.supportedLanguages() }
+    }
+
+    private static func languageDetailKey(for engine: VoiceEngineKind, l10n: L10n) -> String {
+        switch engine {
+        case .appleSpeechAnalyzer: l10n.string("voice.language.detail", table: .settings)
+        case .qwen3ASR: l10n.string("voice.language.qwen3ASR", table: .settings)
+        case .gemmaAudio: l10n.string("voice.language.gemmaAudio", table: .settings)
+        case .parakeet: l10n.string("voice.language.apple", table: .settings)
+        }
     }
 
     /// The chosen one is there before the list has loaded.

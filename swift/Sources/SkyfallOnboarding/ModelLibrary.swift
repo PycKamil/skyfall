@@ -109,7 +109,7 @@ extension OnboardingController {
             let kind: ModelPackage.Kind? = switch engine {
             case .parakeet: .voice
             case .qwen3ASR: .qwen3ASR
-            case .appleSpeechAnalyzer: nil
+            case .gemmaAudio, .appleSpeechAnalyzer: nil
             }
             return packages.first { $0.kind == kind }
         }

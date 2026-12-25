@@ -1322,7 +1322,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.voiceStarting(voiceEngineKind == .appleSpeechAnalyzer ? "Starting Apple speech…" : "Loading voice model…"))
+        let loadingMessage: String
+        switch voiceEngineKind {
+        case .appleSpeechAnalyzer: loadingMessage = "Starting Apple speech…"
+        case .gemmaAudio: loadingMessage = "Starting Gemma 4 Audio…"
+        case .parakeet, .qwen3ASR: loadingMessage = "Loading voice model…"
+        }
+        send(.voiceStarting(loadingMessage))
         do {
             try await startVoiceSession()
         } catch {
@@ -1341,6 +1347,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
         case .qwen3ASR:
             return "voice stack unavailable (sherpa-onnx dylib, Qwen3-ASR model or Silero VAD missing)"
+        case .gemmaAudio:
+            return "voice stack unavailable (sherpa-onnx dylib or Silero VAD missing for Gemma 4 Audio)"
         case .appleSpeechAnalyzer:
             return "Apple speech unavailable (\(error))"
         }
@@ -1354,16 +1362,53 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         await session.setHandler { [weak self] event in
             self?.handleVoiceEvent(event)
         }
+        let audioTranscriber: UnifiedVoiceSession.AudioTranscriber?
+        if kind == .gemmaAudio {
+            audioTranscriber = { [weak self] wav, prompt in
+                guard let self else { throw SkyfallError("session ended") }
+                return try await self.transcribeWithGemmaAudio(wav: wav, prompt: prompt)
+            }
+        } else {
+            audioTranscriber = nil
+        }
         try await session.start(
             modelsRoot: modelsRoot,
             silenceMs: vadSilenceMs,
-            partialIntervalMs: partialIntervalMs
+            partialIntervalMs: partialIntervalMs,
+            audioTranscriber: audioTranscriber
         )
         let feeder = session.feeder
         withLock {
             voiceSession = session
             voiceFeeder = feeder
         }
+    }
+
+    /// Transcribe a segmented WAV clip through the resident Gemma 4 model,
+    /// serialized on `modelWork` so it never races with planning or prefill.
+    private func transcribeWithGemmaAudio(wav: URL, prompt: String) async throws -> String {
+        try await Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { throw SkyfallError("session ended") }
+            let model: any Model
+            if let override = self.modelOverride {
+                model = override
+            } else {
+                self.warmModel()
+                if let warmed = await self.warmedModelOrWaiting() {
+                    model = warmed
+                } else {
+                    let spawned = try spawnModel(
+                        model: self.modelsRoot.appendingPathComponent(SkyfallCore.LITERT_MODEL_FILENAME),
+                        litertLib: nil, dispatchDir: nil
+                    )
+                    self.withLock { if self.warmedModel == nil { self.warmedModel = spawned } }
+                    model = spawned
+                }
+            }
+            return try self.modelWork.withLock {
+                try model.transcribeAudio(wav: wav, prompt: prompt, maxTokens: 64)
+            }
+        }.value
     }
 
     private func handleVoiceEvent(_ event: VoicePipelineEvent) {
@@ -1841,7 +1886,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let tree = try? self.treeFreshness.liveTree(frontPid: target.pid, excludePid: self.ownPid)
             self.withLock { self.prefetchingTree = false }
             if let elements = tree?.tree.elements {
-                if voiceEngineKind == .appleSpeechAnalyzer { screenWords.note(Self.screenWords(of: elements, in: target)) }
+                if usesScreenWords { screenWords.note(Self.screenWords(of: elements, in: target)) }
                 self.prefill(elements, target: target)
             }
         }
@@ -1849,15 +1894,19 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     // MARK: Names on the screen, for the speech recognizer
 
+    private var usesScreenWords: Bool {
+        voiceEngineKind == .appleSpeechAnalyzer || voiceEngineKind == .gemmaAudio
+    }
+
     private static func screenWords(of elements: [Element], in target: TargetInfo) -> ScreenWords.Found {
         ScreenWords.Found(pid: pid_t(target.pid), words: ScreenVocabulary.extract(
             elements: elements, appName: target.appName, windowTitle: target.location
         ))
     }
 
-    /// Follow the front app and window. Only Apple's recognizer takes hints.
+    /// Follow the front app and window for engines that accept screen context.
     private func watchScreenWords() {
-        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return }
+        guard usesScreenWords, treeFileOverride == nil, screenProbeOverride == nil else { return }
         screenWords.start(ownPid: pid_t(ownPid))
         treeFreshness.onWindowChange = { [weak self] in self?.screenWords.refresh() }
         screenWords.refresh()
@@ -1866,7 +1915,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Whether the screen may be read with nothing said yet: only while what is
     /// said next would be a request, and not while one is running.
     private func mayReadScreenWords() -> Bool {
-        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return false }
+        guard usesScreenWords, treeFileOverride == nil, screenProbeOverride == nil else { return false }
         let activation = voiceSettings.activation
         return withLock {
             guard micEnabled, mic != nil, request == nil else { return false }
