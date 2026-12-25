@@ -13,8 +13,8 @@ import SkyfallCore
 // ---------------------------------------------------------------------------
 
 public struct ModelRelease: Codable, Equatable, Sendable {
-    /// Counts up. To take a model back, offer the one before under a higher number.
-    public var version: Int
+    /// Only goes up. To take 1.1 back, offer the file of 1.0 as 1.2.
+    public var version: String
     /// `LITERT_MODEL_FILENAME` of the apps it is for. A model is trained on the
     /// app's prompts: when those change so that it no longer fits, the next
     /// model gets a new file name, and older apps pass over it.
@@ -27,7 +27,7 @@ public struct ModelRelease: Codable, Equatable, Sendable {
     public var secondOpinionThreshold: Double?
 
     public init(
-        version: Int, file: String, url: String, sha256: String, bytes: Int64,
+        version: String, file: String, url: String, sha256: String, bytes: Int64,
         notes: [String: String], secondOpinionThreshold: Double? = nil
     ) {
         self.version = version
@@ -83,10 +83,10 @@ public struct ModelFeed: Sendable {
     }
 
     /// The newest model this app can run, if it is newer than the installed one.
-    func newest(after installed: Int, file: String = LITERT_MODEL_FILENAME) async throws -> ModelRelease? {
+    func newest(after installed: String, file: String = LITERT_MODEL_FILENAME) async throws -> ModelRelease? {
         try Self.read(await load(), key: key)
-            .filter { $0.file == file && $0.version > installed }
-            .max { $0.version < $1.version }
+            .filter { $0.file == file && InstalledModel.isNewer($0.version, than: installed) }
+            .max { InstalledModel.isNewer($1.version, than: $0.version) }
     }
 
     static func read(_ data: Data, key: Curve25519.Signing.PublicKey) throws -> [ModelRelease] {

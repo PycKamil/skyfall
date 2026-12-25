@@ -89,8 +89,8 @@ public final class OnboardingState: ObservableObject {
     @Published public internal(set) var downloadPhase: DownloadPhase?
 
     /// The model version the person answered "Later" to.
-    var modelOfferPutOff: Int? {
-        get { defaults.object(forKey: Keys.modelPutOff) as? Int }
+    var modelOfferPutOff: String? {
+        get { defaults.string(forKey: Keys.modelPutOff) }
         set { defaults.set(newValue, forKey: Keys.modelPutOff) }
     }
 

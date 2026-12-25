@@ -9,7 +9,7 @@
 // The private key stays in this Mac's login keychain. Whoever has it can give
 // every user a model; if it is lost, a new key needs a new version of the app.
 //
-// LIST.json: [{"version": 2, "file": "gemma-4-E2B-skyfall_coreai_4k.litertlm",
+// LIST.json: [{"version": "1.1", "file": "gemma-4-E2B-skyfall_coreai_4k.litertlm",
 //   "url": "https://…", "sha256": "…", "bytes": 3193123456,
 //   "notes": {"en": "…", "pl": "…", "zh-Hans": "…"}, "secondOpinionThreshold": -9}]
 import CryptoKit
@@ -19,7 +19,7 @@ import Security
 let service = "io.github.pyckamil.skyfall.model-feed"
 
 struct Release: Codable {
-    var version: Int, file: String, url: String, sha256: String, bytes: Int64
+    var version: String, file: String, url: String, sha256: String, bytes: Int64
     var notes: [String: String]
     var secondOpinionThreshold: Double?
 }
@@ -54,9 +54,9 @@ func privateKey(making: Bool) -> Curve25519.Signing.PrivateKey {
 func checked(_ list: Data) -> [Release] {
     guard let models = try? JSONDecoder().decode([Release].self, from: list) else { fail("Not a list of models.") }
     for model in models {
-        guard model.version > 1, model.bytes > 0, model.url.hasPrefix("https://"), model.notes["en"] != nil,
+        guard model.version.range(of: #"^\d+\.\d+(\.\d+)?$"#, options: .regularExpression) != nil, model.bytes > 0, model.url.hasPrefix("https://"), model.notes["en"] != nil,
               model.sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
-        else { fail("Version \(model.version): needs a version over 1, bytes, an https url, a sha256 and an English note.") }
+        else { fail("Version \(model.version): needs a version such as 1.1, bytes, an https url, a sha256 and an English note.") }
     }
     guard Set(models.map { "\($0.file) \($0.version)" }).count == models.count else { fail("A version is there twice.") }
     return models
@@ -73,7 +73,7 @@ case ("sign", 3):
     let models = checked(list)
     let signature = try privateKey(making: false).signature(for: list)
     try JSONEncoder().encode(Envelope(models: list, signature: signature)).write(to: URL(fileURLWithPath: arguments[2]))
-    print("signed \(models.count) model(s), newest version \(models.map(\.version).max() ?? 0)")
+    print("signed \(models.count) model(s), newest version \(models.map(\.version).max { $0.compare($1, options: .numeric) == .orderedAscending } ?? "none")")
 case ("check", 2):
     guard let envelope = try? JSONDecoder().decode(Envelope.self, from: read(arguments[1])) else { fail("Not a signed list.") }
     guard privateKey(making: false).publicKey.isValidSignature(envelope.signature, for: envelope.models) else { fail("Wrong signature.") }

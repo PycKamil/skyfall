@@ -167,7 +167,7 @@ public final class ModelUpdater: ObservableObject {
                 version: old.version, url: old.url, sha256: old.sha256, bytes: old.bytes
             ))
             try await exchange {
-                // The very file that is installed, under a new number: nothing came.
+                // The very file that is installed, as a new version: nothing came.
                 guard new.sha256 != before.sha256 else { return try new.save(in: root) }
                 try ModelSwitch(modelsRoot: root).run(staged: staged, as: new, replacing: before, test: test)
             }

@@ -176,7 +176,7 @@ enum Snapshots {
 
         if let models = settings.models {
             let example = ModelRelease(
-                version: 2, file: "", url: "", sha256: "", bytes: 3_193_123_456,
+                version: "1.1", file: "", url: "", sha256: "", bytes: 3_193_123_456,
                 notes: ["en": "Finds buttons on the screen almost twice as often."]
             )
             let stages: [(String, ModelUpdater.Stage)] = [

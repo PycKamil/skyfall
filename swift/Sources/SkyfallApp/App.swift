@@ -1752,7 +1752,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         add(l10n.string("menu.settings", table: .app), #selector(openSettings), key: ",")
         updateMenuItem = add(l10n.string("menu.checkUpdates", table: .app), #selector(checkForUpdates))
-        newModelMenuItem = add(l10n.string("menu.newModel", table: .app), #selector(openModelSettings))
+        newModelMenuItem = add("", #selector(openModelSettings))
         newModelMenuItem?.isHidden = true
         if let button = item.button { Self.pin(newModelDot, to: button) }
         // Only while an agent is there.
@@ -1877,7 +1877,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] isNew in self?.newModelDot.isHidden = !isNew }
             .store(in: &subscriptions)
         updater.$offer
-            .sink { [weak self] offer in self?.newModelMenuItem?.isHidden = offer == nil }
+            .sink { [weak self] offer in
+                guard let self, let item = self.newModelMenuItem else { return }
+                item.title = offer.map { self.l10n.format("menu.newModel", table: .app, $0.version) } ?? ""
+                item.isHidden = offer == nil
+            }
             .store(in: &subscriptions)
         updater.startAutomaticChecks { UpdateModel.checksAutomatically }
     }

@@ -163,16 +163,19 @@ give a model to every user. While `MODEL_FEED_KEY` is empty the app does not loo
 
 For each model:
 
-1. Upload the file to the Hugging Face repository and note the revision. Never offer a URL
-   with `main` in it: the file behind it can change.
-2. Write the list (the format is at the top of `scripts/model_feed.swift`). `version` is one
-   more than the last, whatever the model is; the first model was 1. `file` is
+1. Pick the version. The first model was 1.0. The same base model trained further is 1.1,
+   1.2 and so on; another base model, or one that needs a new version of the app, is 2.0
+   and gets its own Hugging Face repository.
+2. Upload the file to the Hugging Face repository over the old one and tag that commit with
+   the version (`v1.1`). The tag is for people. In the list, use the URL with the commit
+   hash, never `main` or the tag: both can be moved.
+3. Write the list (the format is at the top of `scripts/model_feed.swift`). `file` is
    `LITERT_MODEL_FILENAME` of the apps it works with. `secondOpinionThreshold` comes from
    `bench second-opinion` with this model.
-3. `scripts/model_feed.swift sign LIST.json models.json`, then upload `models.json` last.
+4. `scripts/model_feed.swift sign LIST.json models.json`, then upload `models.json` last.
    Apps see it within a day.
 
-To take a model back, offer the one before under a higher version. When the app's prompts
+To take 1.1 back, offer the file of 1.0 as 1.2: versions only go up. When the app's prompts
 change so that older models or apps no longer fit, change `LITERT_MODEL_FILENAME`.
 
 ## Verifying a downloaded build

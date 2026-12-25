@@ -856,7 +856,7 @@ private struct ModelUpdateRow: View {
                 HStack(alignment: .center, spacing: 10) {
                     Circle().fill(.blue).frame(width: 8, height: 8).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(l10n.string("models.new", table: .settings))
+                        Text(l10n.format("models.new", table: .settings, offer.version))
                         if let note = offer.notes[l10n.language.rawValue] ?? offer.notes["en"] {
                             Text(note).font(.caption).foregroundStyle(.secondary)
                         }
@@ -1086,6 +1086,9 @@ private struct ModelsSections: View {
     }
 
     private func title(_ package: ModelPackage) -> String {
+        if package.kind == .language, let version = package.artifacts.first?.version {
+            return l10n.string("models.gemma", table: .settings) + " " + version
+        }
         let key = switch package.kind {
         case .language: "models.gemma"
         case .voice: "models.parakeet"

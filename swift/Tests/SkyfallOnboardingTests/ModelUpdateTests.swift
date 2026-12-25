@@ -12,7 +12,7 @@ private struct Space: VolumeSpaceProviding {
 @Suite struct ModelFeedTests {
     private let key = Curve25519.Signing.PrivateKey()
 
-    private func release(_ version: Int, file: String = LITERT_MODEL_FILENAME) -> ModelRelease {
+    private func release(_ version: String, file: String = LITERT_MODEL_FILENAME) -> ModelRelease {
         ModelRelease(version: version, file: file, url: "https://x/\(version)", sha256: "a", bytes: 1, notes: ["en": "n"])
     }
 
@@ -21,24 +21,24 @@ private struct Space: VolumeSpaceProviding {
         return try JSONEncoder().encode(["models": list, "signature": signer.signature(for: list)])
     }
 
-    private func newest(_ data: Data, after installed: Int = 1) async throws -> Int? {
+    private func newest(_ data: Data, after installed: String = "1.0") async throws -> String? {
         try await ModelFeed(key: key.publicKey) { data }.newest(after: installed)?.version
     }
 
     @Test("The newest model for this app is offered, and none that is not newer")
     func newest() async throws {
-        let data = try signed([release(3), release(2), release(9, file: "another.litertlm")], by: key)
-        #expect(try await newest(data) == 3)
-        #expect(try await newest(data, after: 3) == nil)
+        let data = try signed([release("1.9"), release("1.10"), release("1.2"), release("3.0", file: "another.litertlm")], by: key)
+        #expect(try await newest(data) == "1.10")
+        #expect(try await newest(data, after: "1.10") == nil)
     }
 
     @Test("A list signed by somebody else, or changed after signing, is refused")
     func signature() async throws {
         await #expect(throws: ModelFeed.FeedError.wrongSignature) {
-            try await newest(signed([release(2)], by: Curve25519.Signing.PrivateKey()))
+            try await newest(signed([release("1.1")], by: Curve25519.Signing.PrivateKey()))
         }
-        var parts = try JSONDecoder().decode([String: Data].self, from: signed([release(2)], by: key))
-        parts["models"] = try JSONEncoder().encode([release(5)])
+        var parts = try JSONDecoder().decode([String: Data].self, from: signed([release("1.1")], by: key))
+        parts["models"] = try JSONEncoder().encode([release("1.5")])
         let changed = try JSONEncoder().encode(parts)
         await #expect(throws: ModelFeed.FeedError.wrongSignature) { try await newest(changed) }
         await #expect(throws: ModelFeed.FeedError.unreadable) { try await newest(Data("<html>".utf8)) }
@@ -49,9 +49,9 @@ private struct Space: VolumeSpaceProviding {
 private final class Home {
     let base = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("skyfall.update.\(UUID().uuidString)")
     var root: URL { base.appendingPathComponent("models") }
-    var staged: URL { base.appendingPathComponent("staging/model-2") }
-    let old = InstalledModel(version: 1, url: "u1", sha256: "s1", bytes: 3)
-    let new = InstalledModel(version: 2, url: "u2", sha256: "s2", bytes: 4, secondOpinionThreshold: -8)
+    var staged: URL { base.appendingPathComponent("staging/model-1.1") }
+    let old = InstalledModel(version: "1.0", url: "u1", sha256: "s1", bytes: 3)
+    let new = InstalledModel(version: "1.1", url: "u2", sha256: "s2", bytes: 4, secondOpinionThreshold: -8)
 
     init() throws {
         try write("old", root.appendingPathComponent(LITERT_MODEL_FILENAME))
@@ -69,7 +69,7 @@ private final class Home {
 
     func read(_ path: String) -> String? { try? String(contentsOf: base.appendingPathComponent(path), encoding: .utf8) }
     var model: String? { read("models/\(LITERT_MODEL_FILENAME)") }
-    var version: Int? { InstalledModel.load(from: root)?.version }
+    var version: String? { InstalledModel.load(from: root)?.version }
     /// Nothing but these is left next to the models.
     var folders: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? []).sorted() }
 }
@@ -98,9 +98,9 @@ private final class Home {
                 throw ModelTrialFailed()
             }
         }
-        #expect(home.model == "old" && home.version == 1)
+        #expect(home.model == "old" && home.version == "1.0")
         #expect(home.read("models/litert-cache/c") == "old cache")
-        #expect(home.folders == ["models", "staging"] && home.read("staging/model-2") == nil)
+        #expect(home.folders == ["models", "staging"] && home.read("staging/model-1.1") == nil)
     }
 
     @Test("Wherever a crash stops the change, the next launch has the whole old model", arguments: 0...6)
@@ -121,7 +121,7 @@ private final class Home {
                 at: home.base.appendingPathComponent(from), to: home.base.appendingPathComponent(to))
         }
         try ModelSwitch(modelsRoot: home.root).recover()
-        #expect(home.model == "old" && home.version == 1)
+        #expect(home.model == "old" && home.version == "1.0")
         #expect(home.read("models/litert-cache/c") == "old cache")
         #expect(home.folders == ["models", "staging"])
     }
@@ -157,7 +157,7 @@ private final class Home {
     ) throws -> ModelUpdater {
         let digest = SHA256.hash(data: Data(bytes.utf8)).map { String(format: "%02x", $0) }.joined()
         let list = try JSONEncoder().encode([ModelRelease(
-            version: 2, file: LITERT_MODEL_FILENAME, url: "https://x/2", sha256: digest, bytes: 5, notes: ["en": "Better"]
+            version: "1.1", file: LITERT_MODEL_FILENAME, url: "https://x/2", sha256: digest, bytes: 5, notes: ["en": "Better"]
         )])
         let data = try JSONEncoder().encode(["models": list, "signature": key.signature(for: list)])
         return ModelUpdater(
@@ -171,16 +171,16 @@ private final class Home {
         let controller = try controller(home)
         let updater = try updater(controller)
         await updater.check()
-        #expect(updater.offer?.version == 2 && updater.isNew && home.model == "old")
+        #expect(updater.offer?.version == "1.1" && updater.isNew && home.model == "old")
         // The whole file is staged already, so the manager only checks it.
         await updater.install()
         #expect(updater.stage == .idle && updater.offer == nil && !updater.isNew)
-        #expect(home.model == "newer" && home.version == 2)
+        #expect(home.model == "newer" && home.version == "1.1")
         #expect(controller.lock.model.first?.bytes == 5 && controller.launchStep() != .download)
         await updater.check()
         #expect(updater.offer == nil)
         // The next launch knows it too.
-        #expect(try self.controller(home).lock.model.first?.version == 2)
+        #expect(try self.controller(home).lock.model.first?.version == "1.1")
     }
 
     @Test("It waits until nothing is being done")
@@ -213,7 +213,7 @@ private final class Home {
             await updater.install()
             let failed = if case .failed = updater.stage { true } else { false }
             #expect(failed)
-            #expect(home.model == "old" && controller.lock.model.first?.version == 1)
+            #expect(home.model == "old" && controller.lock.model.first?.version == "1.0")
             #expect(updater.offer != nil && !controller.state.isDownloading)
         }
     }
@@ -239,13 +239,13 @@ private final class Home {
             id: "m", group: "model", name: "", dest: LITERT_MODEL_FILENAME, archive: nil, url: "u2", sha256: "s2",
             bytes: 4, license: "", licenseURL: "", gated: false
         )]
-        lock.artifacts[0].version = 2
+        lock.artifacts[0].version = "1.1"
         #expect(InstalledModel.onDisk(in: home.root) == nil, "of another size")
         let handle = try FileHandle(forWritingTo: file)
         try handle.truncate(atOffset: UInt64(InstalledModel.first.bytes))
         try handle.close()
         let known = lock.describing(InstalledModel.onDisk(in: home.root)).artifacts[0]
-        #expect(known.version == 1 && known.sha256 == InstalledModel.first.sha256)
+        #expect(known.version == "1.0" && known.sha256 == InstalledModel.first.sha256)
     }
 
     /// With real models: a server on this Mac offers the new one, and the real
@@ -262,7 +262,7 @@ private final class Home {
         let controller = try OnboardingController(state: OnboardingState(defaults: defaults))
         Self.alive.append(controller)
         let release = ModelRelease(
-            version: 2, file: LITERT_MODEL_FILENAME, url: try #require(environment["UPDATE_URL"]),
+            version: "1.1", file: LITERT_MODEL_FILENAME, url: try #require(environment["UPDATE_URL"]),
             sha256: try #require(environment["UPDATE_SHA"]),
             bytes: try #require(environment["UPDATE_BYTES"].flatMap { Int64($0) }), notes: ["en": "n"]
         )
@@ -271,9 +271,9 @@ private final class Home {
         let updater = ModelUpdater(controller: controller, feed: ModelFeed(key: key.publicKey) { data })
         await updater.check()
         await updater.install()
-        print("ended as \(updater.stage), version \(InstalledModel.load(from: root)?.version ?? 0)")
+        print("ended as \(updater.stage), version \(InstalledModel.load(from: root)?.version ?? "none")")
         #expect((updater.stage == .idle) == (environment["UPDATE_FAILS"] == nil))
-        #expect((InstalledModel.load(from: root)?.version == 2) == (environment["UPDATE_FAILS"] == nil))
+        #expect((InstalledModel.load(from: root)?.version == "1.1") == (environment["UPDATE_FAILS"] == nil))
     }
 
     @Test("Without a model there is nothing to update")

@@ -30,7 +30,7 @@ public struct ModelArtifact: Equatable, Identifiable, Sendable {
     public var licenseURL: String
     /// True when the file is Hugging Face-gated and needs the user's token.
     public var gated: Bool
-    /// The language model's number in the feed (`ModelRelease.version`).
+    /// Of the language model (`ModelRelease.version`).
     public var version = InstalledModel.firstVersion
 
     public init(
@@ -115,10 +115,7 @@ public struct ModelsLock: Equatable, Sendable {
                 license: license, licenseURL: licenseURL,
                 gated: draft["gated"] == "true"
             )
-            if let version = draft["version"] {
-                guard let number = Int(version) else { throw LockError.missingKey("version (integer)") }
-                artifact.version = number
-            }
+            if let version = draft["version"] { artifact.version = version }
             artifacts.append(artifact)
             draft = [:]
         }

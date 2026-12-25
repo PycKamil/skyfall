@@ -64,7 +64,7 @@
 "models.license.label" = "%@: %@";
 "models.licenses" = "Licenses";
 "models.mb" = "%.0f MB";
-"models.new" = "New model available";
+"models.new" = "Update to version %@";
 "models.new.update" = "Update";
 "models.new.progress" = "Model update";
 "models.new.size" = "%@ download. Skyfall keeps working meanwhile, and the old model is deleted when the new one works.";

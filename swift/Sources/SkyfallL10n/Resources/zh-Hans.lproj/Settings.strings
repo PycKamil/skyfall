@@ -64,7 +64,7 @@
 "models.license.label" = "%@ 的许可协议为 %@";
 "models.licenses" = "许可协议";
 "models.mb" = "%.0f MB";
-"models.new" = "有新模型可用";
+"models.new" = "可更新到 %@ 版";
 "models.new.update" = "更新";
 "models.new.progress" = "模型更新";
 "models.new.size" = "需下载 %@。下载期间 Skyfall 可照常使用，新模型可用后才会删除旧模型。";

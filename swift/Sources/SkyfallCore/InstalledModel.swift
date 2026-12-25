@@ -4,7 +4,7 @@ import Foundation
 /// Models offered later have the name and often the size of the one before, so
 /// the file itself does not tell. Without a note it is the first one.
 public struct InstalledModel: Codable, Equatable, Sendable {
-    public static let firstVersion = 1
+    public static let firstVersion = "1.0"
     /// The one that was installed before there were notes.
     public static let first = InstalledModel(
         version: firstVersion,
@@ -14,19 +14,25 @@ public struct InstalledModel: Codable, Equatable, Sendable {
     )
     static let noteName = "installed-model.json"
 
-    public var version: Int
+    /// As in "1.1", the tag of the model on Hugging Face.
+    public var version: String
     public var url: String
     public var sha256: String
     public var bytes: Int64
     /// Each model weighs a yes differently. nil: `SECOND_OPINION_THRESHOLD`.
     public var secondOpinionThreshold: Double?
 
-    public init(version: Int, url: String, sha256: String, bytes: Int64, secondOpinionThreshold: Double? = nil) {
+    public init(version: String, url: String, sha256: String, bytes: Int64, secondOpinionThreshold: Double? = nil) {
         self.version = version
         self.url = url
         self.sha256 = sha256
         self.bytes = bytes
         self.secondOpinionThreshold = secondOpinionThreshold
+    }
+
+    /// 1.10 comes after 1.9.
+    public static func isNewer(_ version: String, than other: String) -> Bool {
+        version.compare(other, options: .numeric) == .orderedDescending
     }
 
     public static func note(in modelsRoot: URL) -> URL { modelsRoot.appendingPathComponent(noteName) }
