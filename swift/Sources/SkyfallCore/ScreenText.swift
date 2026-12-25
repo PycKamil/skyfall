@@ -92,16 +92,22 @@ func placed(_ line: ScreenLine, in part: CGRect) -> ScreenLine {
 /// Enough for a window that fills a Retina display.
 let SCREEN_TEXT_MAX_WIDTH: UInt32 = 2880
 
+private let cachedRecognitionLanguages: [String] = {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    let supported = (try? request.supportedRecognitionLanguages()) ?? []
+    let preferred = Locale.preferredLanguages.compactMap { language in
+        supported.first { $0 == language } ?? supported.first { $0.prefix(2) == language.prefix(2) }
+    }
+    return preferred.contains("en-US") ? preferred : preferred + ["en-US"]
+}()
+
 private func recognizeLines(_ image: CGImage) -> [ScreenLine] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     // Names of controls are not sentences: a "corrected" one is another one.
     request.usesLanguageCorrection = false
-    let supported = (try? request.supportedRecognitionLanguages()) ?? []
-    let preferred = Locale.preferredLanguages.compactMap { language in
-        supported.first { $0 == language } ?? supported.first { $0.prefix(2) == language.prefix(2) }
-    }
-    request.recognitionLanguages = preferred.contains("en-US") ? preferred : preferred + ["en-US"]
+    request.recognitionLanguages = cachedRecognitionLanguages
     try? VNImageRequestHandler(cgImage: image).perform([request])
     return (request.results ?? []).compactMap { line in
         guard let text = line.topCandidates(1).first?.string else { return nil }
