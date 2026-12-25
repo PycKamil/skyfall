@@ -29,6 +29,18 @@ final class OptionalTtsTests: XCTestCase {
         let suite = NSTemporaryDirectory() + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        // Setup should see the bundled version, independent of any older
+        // language model installed on the developer's Mac.
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let models = home.appendingPathComponent("models")
+        try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
+        let previous = ProcessInfo.processInfo.environment["SKYFALL_MODEL_PATH"]
+        setenv("SKYFALL_MODEL_PATH", models.path, 1)
+        defer {
+            if let previous { setenv("SKYFALL_MODEL_PATH", previous, 1) }
+            else { unsetenv("SKYFALL_MODEL_PATH") }
+            try? FileManager.default.removeItem(at: home)
+        }
         let controller = try OnboardingController(state: OnboardingState(defaults: defaults), lock: lock)
         XCTAssertEqual(controller.packages.map(\.kind), [.language, .voice, .qwen3ASR, .tts])
         XCTAssertEqual(controller.packages.last?.artifacts, lock.tts)
