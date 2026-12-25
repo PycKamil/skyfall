@@ -19,7 +19,7 @@ final class OptionalTtsTests: XCTestCase {
         XCTAssertEqual(tts.id, "kokoro-multi-lang-v1_1")
         XCTAssertEqual(tts.dest, "voice")
         XCTAssertEqual(tts.archive, "kokoro-multi-lang-v1_1.tar.bz2")
-        XCTAssertEqual(tts.url, "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2")
+        XCTAssertEqual(tts.url, "https://github.com/PycKamil/skyfall-models/releases/download/speech-1/kokoro-multi-lang-v1_1.tar.bz2")
         XCTAssertEqual(tts.bytes, 364_855_331)
         XCTAssertEqual(tts.sha256, "b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed")
         XCTAssertEqual(tts.license, "Apache-2.0")

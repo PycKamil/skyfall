@@ -252,13 +252,16 @@ layer, a router, and the route's turn:
 
 Vision is grounding for the click route, not a fallback for "the tree has no
 element": a miss on the tree routes to ask/decline like any other route
-answer. The exception is an explicit "click the …" that the router declines:
-it still gets the click route's turn, and a point found on the screenshot that
-way always needs a confirmation.
+answer. The exception is an explicit "click …", in any language, that the router
+declines or is unsure of: it still gets the click route's turn, and a point found
+on the screenshot that way always needs a confirmation.
 
 Before the model is asked for a point, the screenshot's text is read on the
 device (`ScreenText.swift`). When exactly one line of the front window says what
-was asked for and nothing else, that line is the target.
+was asked for and nothing else, that line is the target. Otherwise the model
+picks from the lines as it picks from the tree, looks at its pick a second time,
+and the click needs a confirmation. Only a request that names something visible
+("button", "icon", "photo") goes on to ask the model for a point.
 
 A request is first reduced to what the speaker settled on: "open Safari, actually
 open Notes" becomes "open Notes" (`Corrections.swift`).
@@ -408,8 +411,10 @@ Claude Code and other tools that speak the Model Context Protocol (MCP) can read
 windows and work in apps through Skyfall. The agent decides what to do; Skyfall does
 exactly that step, and asks you where it matters.
 
-**Set it up.** Turn it on in Settings › Agents (it is off by default), copy the command
-shown there and run it once in Terminal. For Claude Code it looks like this:
+**Set it up.** Turn it on in Settings › Agents (it is off by default) and click Connect next
+to Claude Code, Codex or Cursor, then start a new session of the agent. Skyfall uses the
+agent's own `mcp add` command, or adds one entry to `~/.cursor/mcp.json`; the ⋯ menu takes it
+out again. If an agent is not found, you can run the command yourself, for Claude Code:
 
 ```sh
 claude mcp add --scope user skyfall -- '/Applications/Skyfall.app/Contents/MacOS/Skyfall' --mcp

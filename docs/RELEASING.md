@@ -139,6 +139,11 @@ stapled ticket.
    copies find the update by them. A release marked as pre-release is not offered.
    Attach `build/Skyfall-<version>.dmg` (and `shasum -a 256` of it in the
    release notes).
+   Releases are immutable: once published, files can't be added or replaced. Create
+   the release as a draft, attach the DMG, and publish it last.
+   Every published release here must have a version as its tag: the updater reads them
+   all, and one it can't parse stops updates for everybody. Model files go to
+   `PycKamil/skyfall-models`.
 3. Notes: what changed (`CHANGELOG.md`), the model the onboarding downloads
    (Gemma 4 E2B Skyfall, ~3.2 GB, Apache-2.0), macOS 27 requirement, and the
    verification commands below.

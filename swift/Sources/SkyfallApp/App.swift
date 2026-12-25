@@ -310,12 +310,27 @@ final class PanelController {
         newestCard = card
         // A request that is over leaves its card as it was, to close.
         if cardShown, card.snapshot.isActive() { self.card = card }
-        if let pointer { pointerHost.rootView.content = pointer }
         self.targetPid = targetPid
+        if var pointer {
+            pointerTarget = pointer.action.point
+            pointer.origin = overlayScreen(for: pointerTarget).origin
+            pointerHost.rootView.content = pointer
+        }
         relayout(hasPointer: hasPointer)
     }
 
     typealias ScreenBounds = (frame: NSRect, visibleFrame: NSRect)
+
+    /// The point the pointer shows, in the coordinates of ``DisplaySpace``.
+    private var pointerTarget: CGPoint?
+
+    /// The screen to draw on for `point`, and where its corner is. The point
+    /// decides, not the app's window: the menu bar may be on another display.
+    private func overlayScreen(for point: CGPoint?) -> (frame: NSRect, origin: CGPoint) {
+        let space = DisplaySpace(screens: NSScreen.screens.map(\.frame))
+        let frame = point.flatMap { space.screen(at: $0) } ?? targetScreen.frame
+        return (frame, space.origin(of: frame))
+    }
 
     /// Screens can be empty between displays or in a headless test runner.
     /// Keep measuring the panels until there is a screen to position them on.
@@ -371,7 +386,7 @@ final class PanelController {
 
         // Pointer preview: the whole target screen, click-through.
         if hasPointer ?? (pointerPanel.isVisible) {
-            pointerPanel.setFrame(frame, display: true)
+            pointerPanel.setFrame(overlayScreen(for: pointerTarget).frame, display: true)
         }
         // Ripples share the pointer preview's screen and coordinate space.
         ripplePanel.setFrame(frame, display: true)
@@ -404,12 +419,13 @@ final class PanelController {
         )
     }
 
-    /// Drop a click ripple at `point` (the pointer preview's coordinate
-    /// space) on the click-through overlay.
+    /// Drop a click ripple at `point`, in the coordinates of
+    /// ``DisplaySpace``, on the click-through overlay.
     func ripple(at point: CGPoint) {
-        ripplePanel.setFrame(targetScreen.frame, display: true)
+        let screen = overlayScreen(for: point)
+        ripplePanel.setFrame(screen.frame, display: true)
         ripplePanel.orderFrontRegardless()
-        rippleStore.addRipple(at: point)
+        rippleStore.addRipple(at: CGPoint(x: point.x - screen.origin.x, y: point.y - screen.origin.y))
     }
 
     var isBarUnfolded: Bool { barExpanded && barPanel.isVisible }
@@ -584,28 +600,28 @@ final class PanelController {
     func showPointer() { pointerPanel.orderFrontRegardless() }
     func hidePointer() { pointerPanel.orderOut(nil) }
 
-    /// The screen whose on-screen window belongs to `pid` (CGWindowList needs
-    /// no permissions for window bounds/owner).
+    /// The screen with the middle of the front window of `pid`.
     private func screenForWindow(of pid: Int32) -> NSScreen? {
-        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-            return nil
-        }
-        for window in info {
-            guard let owner = window[kCGWindowOwnerPID as String] as? Int32, owner == pid else { continue }
-            guard let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let x = bounds["X"] as? CGFloat, let y = bounds["Y"] as? CGFloat,
-                  let w = bounds["Width"] as? CGFloat, let h = bounds["Height"] as? CGFloat else { continue }
-            let windowFrame = CGRect(x: x, y: y, width: w, height: h) // top-left origin
-            for screen in NSScreen.screens {
-                // Convert the window's top-left rect into the screen's
-                // bottom-left frame.
-                let appKitY = screen.frame.maxY - windowFrame.maxY
-                if screen.frame.contains(CGRect(x: windowFrame.minX, y: appKitY, width: windowFrame.width, height: windowFrame.height)) {
-                    return screen
-                }
-            }
-        }
-        return nil
+        guard let window = frontWindowFrame(pid: pid) else { return nil }
+        let screens = NSScreen.screens
+        let frame = DisplaySpace(screens: screens.map(\.frame)).screen(at: CGPoint(x: window.midX, y: window.midY))
+        return screens.first { $0.frame == frame }
+    }
+}
+
+/// Controls and windows are placed from the top-left corner of the main
+/// display, down. AppKit places screens from its bottom-left corner, up.
+struct DisplaySpace {
+    /// As `NSScreen.screens` lists them: the main display first.
+    var screens: [NSRect]
+
+    /// The top-left corner of a screen, where a panel that covers it starts.
+    func origin(of screen: NSRect) -> CGPoint {
+        CGPoint(x: screen.minX, y: (screens.first?.maxY ?? screen.maxY) - screen.maxY)
+    }
+
+    func screen(at point: CGPoint) -> NSRect? {
+        screens.first { CGRect(origin: origin(of: $0), size: $0.size).contains(point) }
     }
 }
 

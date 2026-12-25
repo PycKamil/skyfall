@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Connect a coding agent with one click:** Settings › Agents finds Claude Code, Codex and
+  Cursor on this Mac, and Connect adds Skyfall to the agent's own settings; no command to
+  copy. Other agents still get the JSON to paste.
+- **One list of agents:** Settings › Agents shows each agent once, right under the switch,
+  with its sessions and limits; Limits and Remove are in its ⋯ menu. While agents are off
+  the rest of the tab is hidden.
 - **Agents ask for each step in a code editor:** Xcode, VS Code, Cursor, Zed, the JetBrains
   apps and others can run commands, so each click, key and text of a coding agent there
   waits for your click, and the question shows the text. Your own requests work as before.
@@ -11,6 +17,12 @@
   on the screenshot about a fifth less (M5 Max). A small drafter that was already in the
   model file guesses the next words and the model checks them, so only the
   wording may differ slightly. Settings › Models turns it off.
+- **Clicks on text the app does not describe:** some apps leave buttons out of what they
+  tell macOS. "Click Reject all" was then turned down with the button in plain sight,
+  unless the request said "button" or "icon". Now Skyfall reads the text in the front
+  window and picks the line that fits, in all six languages. "Click the button to remove
+  this sheet" finds "Delete Sheet" too; when the words differ, it asks before it clicks.
+  Needs Screen Recording, as before.
 - **Ardia:** "new tab", "reload", "go back" and the other browser commands work at once
   in the Ardia browser, Skyfall reads the pages open in it, and "open github.com in Ardia"
   opens them there.
@@ -43,6 +55,9 @@
   A long error keeps its whole instruction: it wraps onto a second line instead.
 - **Fix:** "Open Dia" did nothing while Dia was already open: the helper app inside it
   runs under the same name, so the name meant two apps. Such helpers are no longer listed.
+- **Fix:** with several displays, the pointer and the ring around a click are in the right
+  place on each of them. They were off on every display but the main one, and the bar could
+  come up on a display without the app.
 - **Fix:** "Close this Activity Monitor window" now closes the window only when that app
   is in front; requests about another app or several actions are left to the planner.
 - **Fix:** Terminal is recognized in every language of macOS. Under names such as
@@ -61,6 +76,18 @@
 - **Fix:** typing replaces the text you selected in a web field instead of adding to it,
   a new password replaces the one the browser filled in, and text in a web page's field
   you had not clicked is kept.
+
+## 0.3.3 — 2026-12-24
+
+- **Fix:** checking for updates failed with "The data couldn't be read because it isn't in
+  the correct format". The speech models were in the same place as the app's versions, and
+  Skyfall took them for one. They have a place of their own now.
+
+## 0.3.2 — 2026-12-24
+
+- **Fix:** the Parakeet voice model could not be downloaded: "The downloaded file didn't
+  match its checksum". The file had been replaced where Skyfall got it from. The speech
+  models now come from Skyfall's own releases, where they stay as they are.
 
 ## 0.3.1 — 2026-12-24
 

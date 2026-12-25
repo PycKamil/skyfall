@@ -23,6 +23,8 @@ public struct Language: Sendable {
     public let answers: AnswerWords
     /// Opening and quitting apps (AppRequests.swift).
     let apps: AppRequestWords
+    /// Asking for a click (Clicks.swift).
+    let clicks: ClickWords
     /// How a name written in this language's letters sounds (Sounds.swift);
     /// nil for Latin letters, which app names have anyway.
     var sounds: (@Sendable (_ name: String) -> String?)?

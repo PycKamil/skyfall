@@ -70,7 +70,7 @@ cp "$runtime/wheels/extract/macos_arm64/libLiteRtDispatch_AppleCoreAI.dylib" \
 echo "==> extracting the sherpa-onnx dylibs"
 # The voice stack dlopen's libsherpa-onnx-c-api.dylib, which links
 # @rpath/libonnxruntime.dylib; both ship in Contents/Frameworks. The tarball
-# is the same GitHub release asset config/models.lock pins for onboarding.
+# is the same file config/models.lock pins for onboarding.
 sherpa_version="$SHERPA_ONNX_VERSION"
 sherpa_url="https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpa_version}/sherpa-onnx-v${sherpa_version}-osx-arm64-shared.tar.bz2"
 sherpa_tar="$runtime/sherpa-onnx-v${sherpa_version}-osx-arm64-shared.tar.bz2"

@@ -42,7 +42,7 @@ import SkyfallSession
         #expect(AgentLimits(apps: [:]).summary(at: now) == "No apps")
         #expect(AgentLimits(until: now.addingTimeInterval(-1)).summary(at: now).hasPrefix("Ended"))
         #expect(AgentLimits(until: now.addingTimeInterval(60)).summary(at: now).hasPrefix("Until"))
-        #expect(AgentLimitsSection.names(connected: ["Codex", "Codex"], limited: ["Claude Code"]) == ["Claude Code", "Codex"])
+        #expect(AgentPresence.names(connected: ["Codex", "Codex"], limited: ["Claude Code"]) == ["Claude Code", "Codex"])
     }
 
     @Test("The setup command survives a path with spaces and quotes")
