@@ -40,7 +40,9 @@ struct ReplyEcho {
         else { return .user }
         let heard = Self.tokens(text)
         guard !heard.isEmpty else { return .user }
-        if words.first == Self.done, let judged = judgeConfirmation(heard) { return judged }
+        if words.first == Self.done {
+            if let judged = judgeConfirmation(heard) { return judged }
+        } else if !RequestGate.isAnswer(text), Self.soundsLikePart(heard, of: words), !Self.endsInStop(heard, words) { return .echo }
         if heard.count <= 3 {
             return repeats(heard) ? .echo : .user
         }
@@ -74,6 +76,33 @@ struct ReplyEcho {
         words.indices.contains { start in
             words.count - start >= heard.count && zip(words[start...], heard).allSatisfy(Self.same)
         }
+    }
+
+    private static func endsInStop(_ heard: [String], _ words: [String]) -> Bool {
+        heard.count > 1 && RequestGate.isStop(heard.last!) && !words.contains(heard.last!)
+    }
+
+    /// Whether the letters are somewhere in the reply, with one in four wrong:
+    /// "E-mails from Krakow" for "emails from Kraków". Words alone are no
+    /// measure, a pause cuts them and a recognizer splits and joins them.
+    private static func soundsLikePart(_ heard: [String], of words: [String]) -> Bool {
+        func letters(_ words: [String]) -> [Character] {
+            Array(words.joined().replacingOccurrences(of: "ł", with: "l").folding(options: .diacriticInsensitive, locale: nil))
+        }
+        let piece = letters(heard), whole = letters(words)
+        guard piece.count >= 5 else { return false }
+        // The edit distance to the nearest part: starting anywhere is free.
+        var row = [Int](repeating: 0, count: whole.count + 1)
+        for (index, letter) in piece.enumerated() {
+            var diagonal = row[0]
+            row[0] = index + 1
+            for place in whole.indices {
+                let changed = diagonal + (whole[place] == letter ? 0 : 1)
+                diagonal = row[place + 1]
+                row[place + 1] = min(changed, row[place] + 1, diagonal + 1)
+            }
+        }
+        return row.min()! * 4 <= piece.count
     }
 
     private static let done = "done"

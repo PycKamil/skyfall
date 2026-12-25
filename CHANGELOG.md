@@ -46,8 +46,10 @@
   plays a sample. Kokoro, a more natural voice for English and Chinese, is an optional
   download in Settings › Models; pick it under Voice › Replies.
 - **Fix:** with Speak replies on, Skyfall could take its own voice for a request: "Done —
-  pressed Command T" was heard as "Done. Press." and pressed Return. Keys are said by name
-  now, "Command T".
+  pressed Command T" was heard as "Done. Press." and pressed Return. A piece of a longer
+  answer could start a request too. Keys are said by name now, "Command T".
+- **Fix:** Kokoro reads whole answers. It did not know "emails", "apps" or "GitHub", and
+  the system voice took over in the middle of a reply.
 - **Fix:** a hum, a "thank you" or a noise could press Return, which sends a message in a
   chat, and "bye" offered to quit the app. A key is pressed only when the request can mean it.
 - **Fix (agents):** a password an agent typed into a web page in Chrome was kept in the

@@ -47,6 +47,22 @@ import Testing
         #expect(echo("Done — clicked Stop").judge("Done. Click stop.", speechBeganMs: 1200) == .echo)
     }
 
+    @Test("A piece of a long answer is known by its letters", arguments: [
+        "E-mails from GitHub.", "Arrived from Krakow.", "Linked in and Spotify", "three emails from git hub",
+    ])
+    func piece(heard: String) {
+        let reply = echo("You have three emails from GitHub, LinkedIn and Spotify. They arrived from Kraków.")
+        #expect(reply.judge(heard, speechBeganMs: 1200) == .echo)
+    }
+
+    @Test("A request during a long answer counts", arguments: [
+        "Open the first one", "Click reply", "Open Spotify settings", "Yes", "Scroll down", "Archive them all", "Close the window",
+    ])
+    func requestOverAnswer(heard: String) {
+        let reply = echo("You have three emails from GitHub, LinkedIn and Spotify. They arrived from Kraków.")
+        #expect(reply.judge(heard, speechBeganMs: 1200) == .user)
+    }
+
     @Test("Chinese said over an English question counts")
     func chineseAnswer() {
         #expect(echo("Which one do you mean?").judge("第一个", speechBeganMs: 1200) == .user)
