@@ -109,7 +109,8 @@ extension OnboardingController {
             let kind: ModelPackage.Kind? = switch engine {
             case .parakeet: .voice
             case .qwen3ASR: .qwen3ASR
-            case .appleSpeechAnalyzer: nil
+            // FluidAudio models live outside the bundled package library.
+            case .appleSpeechAnalyzer, .ultra, .redux, .phonon2: nil
             }
             return packages.first { $0.kind == kind }
         }

@@ -612,6 +612,9 @@ final class OnboardingControllerTests: XCTestCase {
 
         for item in qwen.artifacts { try installFake(item, manager: subject.manager) }
         XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .qwen3ASR)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .ultra), .ultra)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .redux), .redux)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .phonon2), .phonon2)
         XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .appleSpeechAnalyzer), .appleSpeechAnalyzer)
 
         // A paused download of the chosen one is waited for.
