@@ -8,6 +8,10 @@ extension Language {
         ),
         // The verbs come first: Grammar.swift. The other names: AppIndex.aliases.
         apps: AppRequestWords(kinds: ["app", "application", "browser"]),
+        clicks: ClickWords(
+            before: ["click on the", "click the", "click on", "click", "tap on the", "tap the", "tap on", "tap"],
+            kinds: ["button", "link", "tab"]
+        ),
         safety: SafetyWords(
             acts: [
                 .delete: WordList(words: ["delete", "remove", "erase", "empty trash", "discard", "overwrite"]),

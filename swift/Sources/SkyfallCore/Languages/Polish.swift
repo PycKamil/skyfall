@@ -39,6 +39,10 @@ extension Language {
                 "przypomnień": "reminders", "przypomnien": "reminders",
             ]
         ),
+        clicks: ClickWords(
+            before: CommandWords.each(["kliknij", "kliknąć", "kliknac", "klik"], ["na", "w", ""]),
+            kinds: ["przycisk", "guzik", "link", "zakładkę", "zakladke", "kartę", "karte"]
+        ),
         safety: SafetyWords(
             acts: [
                 // "Ostatnio usunięte" is a folder: whole words.
