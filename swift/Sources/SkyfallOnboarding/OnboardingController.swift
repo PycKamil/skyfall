@@ -43,8 +43,13 @@ public final class OnboardingController {
     public let manager: DownloadManager
     private let preparer = ModelPreparer()
 
-    /// The committed download manifest (bundle copy, else repo config).
-    public let lock: ModelsLock
+    /// The committed download manifest (bundle copy, else repo config), with
+    /// the installed language model in place of the one the app came with.
+    public private(set) var lock: ModelsLock
+    private let bundledLock: ModelsLock
+
+    /// A newer language model, offered in Settings.
+    public private(set) lazy var modelUpdater = ModelUpdater(controller: self, feed: ModelFeed())
 
     private var window: NSWindow?
     /// The practice request is in flight (set by the Try-it step, cleared by
@@ -87,7 +92,8 @@ public final class OnboardingController {
     ) throws {
         self.state = state
         self.l10n = l10n
-        self.lock = try lock ?? ModelsLock.bundledOrRepo()
+        bundledLock = try lock ?? ModelsLock.bundledOrRepo()
+        self.lock = bundledLock
         self.manager = manager ?? DownloadManager()
         let (onProgress, onPhase) = (self.manager.onProgress, self.manager.onPhase)
         self.manager.onProgress = { [weak self] value in
@@ -104,9 +110,16 @@ public final class OnboardingController {
                 state.downloadPhase = value
             }
         }
+        readInstalledModel()
     }
 
     public var modelsRoot: URL { SkyfallCore.modelRoot() }
+
+    /// The language model on disk is another one now.
+    func readInstalledModel() {
+        state.objectWillChange.send() // Settings shows the version and watches the state
+        lock = bundledLock.describing(InstalledModel.onDisk(in: modelsRoot))
+    }
 
     /// The artifacts the user selected: the model always, voice optionally.
     /// Apple SpeechAnalyzer needs no downloads; Parakeet and Qwen3-ASR need
@@ -244,6 +257,11 @@ public final class OnboardingController {
                     try manager.install(artifact, modelsRoot: root)
                 }.value
                 state.setDownloadStatus(.verified, for: artifact.id)
+                if artifact.dest == LITERT_MODEL_FILENAME, InstalledModel.load(from: modelsRoot) == nil {
+                    try? InstalledModel(
+                        version: artifact.version, url: artifact.url, sha256: artifact.sha256, bytes: artifact.bytes
+                    ).save(in: modelsRoot)
+                }
                 if artifact.group == "tts" {
                     replyModelChanged?()
                 } else {
@@ -369,7 +387,7 @@ public final class OnboardingController {
     /// Refused (0) while a download runs.
     @discardableResult
     public func remove(_ package: ModelPackage) -> Int64 {
-        guard !state.isDownloading else { return 0 }
+        guard !state.isDownloading, modelUpdater.stage != .switching else { return 0 }
         let keptIDs = Set(
             packages
                 .filter { $0.kind != package.kind && hasOwnFiles($0) }
@@ -405,6 +423,7 @@ public final class OnboardingController {
                 // What the runtime compiled from the model, over 1 GB; it is
                 // named after the file's date, so a new download never uses it.
                 targets.append(root.appendingPathComponent("litert-cache"))
+                targets.append(InstalledModel.note(in: root))
                 state.setPrepareDone(false)
             }
             installedCache[artifact.id] = nil
@@ -434,6 +453,8 @@ public final class OnboardingController {
                 try? fileManager.removeItem(at: directory)
             }
         }
+        // A download after this gets the model of the app again.
+        readInstalledModel()
         return freed
     }
 

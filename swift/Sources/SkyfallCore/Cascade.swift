@@ -870,6 +870,39 @@ func keyComboFromReply(_ reply: String) -> KeyCombo? {
     return KeyCombo(machine: text).flatMap { $0.isPressable ? $0 : nil }
 }
 
+/// What a request says when it means a key that is pressed alone.
+private let keyNames: [String: [String]] = [
+    "return": ["return", "enter", "submit", "send", "confirm", "go", "ok", "zatwierdź", "wyślij", "potwierdź", "intro",
+        "enviar", "envía", "confirmar", "entrée", "envoyer", "valider", "eingabe", "senden", "回车", "回車", "发送", "發送", "确认",
+        "엔터", "보내", "확인"],
+    "escape": ["escape", "esc", "cancel", "close", "dismiss", "exit", "leave", "anuluj", "zamknij", "cancelar", "cerrar",
+        "annuler", "fermer", "退出", "取消", "关闭", "취소", "닫"],
+    "delete": ["delete", "backspace", "erase", "remove", "clear", "usuń", "skasuj", "borra", "borrar", "eliminar",
+        "effacer", "supprimer", "删除", "刪除", "삭제", "지워"],
+    "space": ["space", "spacebar", "play", "pause", "spacja", "espacio", "espace", "空格", "播放", "暂停", "스페이스"],
+    "tab": ["tab", "field", "next", "previous"],
+    "up": ["up", "previous", "above", "góra", "górę", "arriba", "haut", "上", "위"],
+    "down": ["down", "next", "below", "dół", "abajo", "bas", "下", "아래"],
+    "left": ["left", "back", "previous", "lewo", "izquierda", "gauche", "左", "왼쪽"],
+    "right": ["right", "forward", "next", "prawo", "derecha", "droite", "右", "오른쪽"],
+]
+
+/// Whether a key the model wrote down can be what was asked for. It writes one
+/// for anything: Return for "thank you", which sends a message, and ⌘Q for "bye".
+func requestAllows(_ combo: KeyCombo, task: String) -> Bool {
+    let lowered = task.lowercased()
+    let said = words(lowered)
+    if combo.modifiers.isEmpty || combo.modifiers == ["shift"] {
+        guard let names = keyNames[combo.key] else { return said.contains(combo.key.lowercased()) }
+        // Chinese and Korean words are not apart from the ones around them.
+        return names.contains { name in
+            said.contains(name) || (name.unicodeScalars.contains { $0.value > 0x2E80 } && lowered.contains(name))
+        }
+    }
+    // One word is no description of a shortcut; Chinese has no spaces.
+    return said.count >= 2 || lowered.unicodeScalars.filter { $0.value > 0x2E80 && $0.properties.isAlphabetic }.count >= 3
+}
+
 /// The open-type verbs: the open route may only produce `open` when the
 /// request carries one of them.
 let OPEN_VERB_PREFIXES = [
@@ -1926,7 +1959,7 @@ func routeTurn(
             } ?? "shortcuts: answered none with p = \(rustDoubleString(shortcutDecision.p))"
         }
         let reply = try model.generate(routePrompt(route, task: args.task, summary: summary), maxTokens: 24)
-        if let combo = keyComboFromReply(reply) {
+        if let combo = keyComboFromReply(reply), requestAllows(combo, task: args.task) {
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
                 timings: timings, note: note
@@ -1935,7 +1968,8 @@ func routeTurn(
             result.actions = [.press(combo)]
             return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
-        return ask("Which keys?")
+        return ask(words(args.task).contains { ["press", "hit", "push", "key", "keys"].contains($0) }
+            ? "Which keys?" : unsureQuestion(args.task))
     case .type:
         // Typing: the payload gate and the field target. A request that only
         // mentions a field ("focus the search field") carries no text to

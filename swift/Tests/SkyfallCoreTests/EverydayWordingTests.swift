@@ -194,6 +194,25 @@ import Testing
         #expect(keyComboFromReply("⌘T") == KeyCombo(machine: "cmd+t"))
     }
 
+    @Test("A key the model wrote down is pressed only when the request can mean it")
+    func inventedKeys() throws {
+        func allows(_ keys: String, _ task: String) throws -> Bool {
+            requestAllows(try #require(KeyCombo(machine: keys)), task: task)
+        }
+        for task in ["Thank you.", "嗯。", "谢谢。", "Yeah.", "The.", "Tomorrow maybe"] {
+            #expect(try !allows("return", task), "\(task)")
+        }
+        #expect(try !allows("cmd+q", "Bye."))
+        #expect(try !allows("cmd+d", "Eliminar"))
+        #expect(try allows("return", "hit the enter key"))
+        #expect(try allows("return", "naciśnij enter"))
+        #expect(try allows("return", "按回车"))
+        #expect(try allows("escape", "get out of this, cancel it"))
+        #expect(try allows("cmd+plus", "make the text larger"))
+        #expect(try allows("cmd+plus", "放大字体"))
+        #expect(try allows("7", "the 7 please"))
+    }
+
     @Test("A no is not read as a command", arguments: ["don't close this tab", "No, don't close this tab please"])
     func negated(_ task: String) {
         #expect(parseRequest(task) == nil)

@@ -204,6 +204,8 @@ final class LiveHarness: @unchecked Sendable {
             liveSettings: LiveSettings(defaults: defaults),
             actionLog: log
         )
+        // Not the speakers of the Mac that runs the tests.
+        driver.playsAloud = { false }
         driver.treeFileOverride = tree
         driver.eventPosterOverride = poster
         driver.eventTapOverride = tap

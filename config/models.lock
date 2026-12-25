@@ -9,7 +9,8 @@
 #
 # The model URL is pinned to one Hugging Face revision, so a later upload cannot
 # break the hash check of a shipped app. To move to a new one, change the
-# revision, sha256 and bytes together.
+# revision, sha256 and bytes together, and give the [model] block the `version` it
+# has in the list of models (docs/RELEASING.md, section 9).
 #
 # The speech files are copies in the releases of PycKamil/skyfall-models. The
 # project they come from replaces files under its `asr-models` and `tts-models`

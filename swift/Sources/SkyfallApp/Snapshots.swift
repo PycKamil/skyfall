@@ -174,6 +174,39 @@ enum Snapshots {
             }
         }
 
+        if let models = settings.models {
+            let example = ModelRelease(
+                version: "1.1", file: "", url: "", sha256: "", bytes: 3_193_123_456,
+                notes: ["en": "Finds buttons on the screen almost twice as often."]
+            )
+            let stages: [(String, ModelUpdater.Stage)] = [
+                ("offer", .idle), ("waiting", .waiting), ("trying", .switching),
+                ("failed", .failed(l10n.string("model.trial.failed", table: .onboarding))),
+            ]
+            for (name, stage) in stages {
+                models.modelUpdater.show(example, stage)
+                try renderInWindow(
+                    settings.snapshotView(.models),
+                    size: NSSize(width: SettingsTab.width, height: 420), dark: name == "trying",
+                    l10n: l10n, to: dir, name: "settings-models-update-\(name)"
+                )
+            }
+        }
+
+        for dark in [false, true] {
+            let sample = ReplySample()
+            sample.isPlaying = dark
+            try renderInWindow(
+                Form {
+                    Section(l10n.string("voice.replies", table: .settings)) {
+                        ReplyVoiceRows(speaks: true, sample: sample, playSample: {}, engineChanged: {}, showModels: {})
+                    }
+                }.formStyle(.grouped),
+                size: NSSize(width: SettingsTab.width, height: 270), dark: dark,
+                l10n: l10n, to: dir, name: "settings-replies-\(dark ? "dark" : "light")"
+            )
+        }
+
         for (name, words) in [("empty", [:]), ("filled", ["get hub": "GitHub", "duck line": "Dockline"])] {
             try renderInWindow(
                 Form { SpeechCorrectionsSection(words: words) }.formStyle(.grouped),

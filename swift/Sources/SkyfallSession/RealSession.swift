@@ -340,7 +340,7 @@ private func livePerformedSummary(_ action: PlannedAction) -> String {
     case .clickPoint(_, _, let target): return "click \(target)"
     case .press(let combo): return "press \(combo.display)"
     case .type(let text, let into):
-        if let into { return "type \"\(text)\" into \(into.label)" }
+        if let into { return "type \(isSecret(into) ? "a password" : "\"\(text)\"") into \(into.label)" }
         return "type \"\(text)\""
     case .scroll(let direction, let amount, _):
         return "scroll \(direction.rawValue) \(amount)"
@@ -554,6 +554,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Typed while another request ran; starts as soon as that one has ended.
     private var nextRequest: String?
     private var replyEcho = ReplyEcho()
+    /// Whether the microphone can hear the replies (tests say so themselves).
+    var playsAloud: () -> Bool = AudioOutputs.playAloud
     /// Until then speech needs no wake phrase.
     private var awakeUntilMs: Double = 0
     private var questionAskedMs: Double = 0
@@ -889,7 +891,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     /// The voice reads `text` aloud from now on.
     public func replyStarted(_ text: String) {
-        withLock { replyEcho.started(text, atMs: uptimeMs()) }
+        let aloud = playsAloud()
+        withLock { replyEcho.started(text, atMs: uptimeMs(), aloud: aloud) }
     }
 
     public func replyEnded() {
@@ -1389,8 +1392,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 timeline?.noteSegment(startSample: start, endSample: end)
                 if let timeline { timeline.noteEndpoint(at: timeline.mark(now)) }
             }
-        case .final(let text, let decodeMs, let startedAt):
-            processDecodedFinal(text, decodeMs: decodeMs, started: startedAt)
+        case .final(let text, let decodeMs, let startedAt, let spoken):
+            processDecodedFinal(text, decodeMs: decodeMs, started: startedAt, spoken: spoken)
         }
     }
 
@@ -1476,8 +1479,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if earlyEndpoint { closeEndpointEarly() }
     }
 
-    private func heardWhileReplying(_ text: String) -> ReplyEcho.Heard {
-        withLock { replyEcho.judge(text, speechBeganMs: speechBeganMs ?? uptimeMs()) }
+    private func heardWhileReplying(_ text: String, spoken: ClosedRange<Double>? = nil) -> ReplyEcho.Heard {
+        let now = uptimeMs()
+        return withLock { replyEcho.judge(text, spoken: spoken ?? min(speechBeganMs ?? now, now)...now) }
     }
 
     /// The request in what was said: without the fillers before it and
@@ -1718,7 +1722,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         )
     }
 
-    func processDecodedFinal(_ text: String, decodeMs: Double, started: Double) {
+    func processDecodedFinal(_ text: String, decodeMs: Double, started: Double, spoken: ClosedRange<Double>? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let collecting = withLock { () -> Bool in
@@ -1727,7 +1731,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return true
         }
         if collecting { return }
-        switch heardWhileReplying(trimmed) {
+        switch heardWhileReplying(trimmed, spoken: spoken) {
         case .user: break
         case .echo:
             vadDebugLog("final: own reply heard, dropped")
@@ -2326,7 +2330,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         guard let model = await readyModel(),
             let score = try? modelWork.withLock({ try secondOpinion(context, model: model) })
         else { return "Skyfall\u{2019}s second opinion on this step is not available, so it asks you." }
-        return score >= SECOND_OPINION_THRESHOLD
+        let threshold = InstalledModel.load(from: modelsRoot)?.secondOpinionThreshold ?? SECOND_OPINION_THRESHOLD
+        return score >= threshold
             ? "Skyfall is not sure this step is harmless. It may spend, send, delete or change something." : nil
     }
 
@@ -3571,7 +3576,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             active.withLock {
                 $0.planIndex = index + 1
                 $0.actionCount += 1
-                $0.performedSummaries.append(livePerformedSummary(action))
+                // A refused step was not done.
+                if result.ok || active.agent == nil { $0.performedSummaries.append(livePerformedSummary(action)) }
                 $0.lastActionSignature = liveActionSignature(action)
                 $0.lastAction = action
                 $0.lastStepChanged = nil
@@ -4641,6 +4647,35 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             // A failed load is tried again, and reported, by the next request.
             modelWork.withLock { try? model?.setSpeculativeDecoding(ModelSettings().fasterAnswers) }
         }
+    }
+
+    /// Give the model back, let `work` change its files, and load what is there
+    /// then. Requests wait meanwhile, and two models are never in memory.
+    public func exchangeModel(_ work: @escaping @Sendable () throws -> Void) async throws {
+        var old: (any Model)?
+        // Marked as loading: a request waits for it instead of loading its own.
+        while !withLock({ () -> Bool in
+            if warmingModel { return false }
+            (old, warmedModel, warmingModel) = (warmedModel, nil, true)
+            return true
+        }) { try? await Task.sleep(for: .milliseconds(20)) }
+        let task = Task.detached(priority: .userInitiated) { [modelWork, model = Slot(old)] in
+            try modelWork.withLock {
+                model.value = nil // waits until it is out of memory
+                try work()
+            }
+        }
+        old = nil
+        let result = await task.result
+        withLock { warmingModel = false }
+        warmModel()
+        try result.get()
+    }
+
+    /// Hands over the last reference to a model.
+    private final class Slot: @unchecked Sendable {
+        var value: (any Model)?
+        init(_ value: (any Model)?) { self.value = value }
     }
 
     /// The warm-loaded model, waiting while the load is still in flight.

@@ -580,6 +580,33 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
     }
 
+    func testTheInstalledSpeechEngineIsUsedInsteadOfAMissingOne() throws {
+        let artifacts = sharedVoiceArtifacts()
+        let subject = try controller(artifacts)
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwen = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+        // Nothing is there to change to.
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .parakeet)
+
+        for item in qwen.artifacts { try installFake(item, manager: subject.manager) }
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .qwen3ASR)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .appleSpeechAnalyzer), .appleSpeechAnalyzer)
+
+        // A paused download of the chosen one is waited for.
+        let own = try XCTUnwrap(artifacts.first { $0.id == "parakeet-tdt-0.6b-v3-int8" })
+        let staged = subject.manager.stagedURL(for: own, modelsRoot: modelsRoot)
+        try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 256).write(to: staged)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .parakeet)
+        try FileManager.default.removeItem(at: staged)
+
+        // With both, the choice stays; removing the chosen one moves it.
+        for item in parakeet.artifacts { try installFake(item, manager: subject.manager) }
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .qwen3ASR), .qwen3ASR)
+        _ = subject.remove(qwen)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .qwen3ASR), .parakeet)
+    }
+
     func testRemovingOneVoicePackageKeepsSharedFilesForInstalledSibling() throws {
         let artifacts = sharedVoiceArtifacts()
         let subject = try controller(artifacts)

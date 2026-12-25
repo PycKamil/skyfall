@@ -91,3 +91,23 @@ public enum AudioInputs {
         return value?.takeRetainedValue() as String?
     }
 }
+
+enum AudioOutputs {
+    /// False when the sound goes to headphones. Bluetooth is taken for them;
+    /// anything unknown may be a speaker.
+    static func playAloud() -> Bool {
+        func value<T: FixedWidthInteger>(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, _: T.Type) -> T? {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+            var value = T.zero
+            var size = UInt32(MemoryLayout<T>.size)
+            return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr ? value : nil
+        }
+        guard let device = value(
+            AudioInputs.system, kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, AudioDeviceID.self
+        ) else { return true }
+        let transport = value(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, UInt32.self)
+        if transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE { return false }
+        let headphones: UInt32 = 0x6864_706E // 'hdpn'
+        return value(device, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput, UInt32.self) != headphones
+    }
+}
