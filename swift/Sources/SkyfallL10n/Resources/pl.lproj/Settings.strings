@@ -69,7 +69,7 @@
 "models.new.progress" = "Uaktualnienie modelu";
 "models.new.size" = "Do pobrania %@. Skyfall w tym czasie działa, a stary model usuwa dopiero, gdy nowy działa.";
 "models.new.waiting" = "Pobrano. Skyfall zmieni model, gdy nie będzie miał nic do zrobienia.";
-"models.new.switching" = "Sprawdzanie nowego modelu. Prośby zaczekają do końca, zwykle krócej niż minutę.";
+"models.new.switching" = "Sprawdzanie nowego modelu. Polecenia zaczekają, aż się skończy, zwykle krócej niż minutę.";
 "models.new.failed" = "Skyfall zostaje przy dotychczasowym modelu. %@";
 "models.minutes" = "zostało około %ld min";
 "models.notInstalled" = "Nie pobrano · %@";
@@ -281,7 +281,7 @@
 "agents.list" = "Agenci";
 "agents.live" = "Połączony";
 "agents.live.detail" = "Teraz w użyciu";
-"agents.live.folder" = "W użyciu w „%@”";
+"agents.live.folder" = "Używany w „%@”";
 "agents.look" = "Czytać ekran";
 "agents.look.detail" = "Widzą tekst okien i przyciski. Niczego nie klikają.";
 "agents.mcp" = "Dodaj to do ustawień MCP agenta.";
