@@ -304,6 +304,17 @@ private final class OpenedAddresses: @unchecked Sendable {
         #expect(done.mouseDowns == 1)
     }
 
+    @Test("Synthesized mouseDown and mouseUp carry clickState 1 and Skyfall tag")
+    func mouseEventsCarryClickState() throws {
+        let src = CGEventSource(stateID: .privateState)
+        let down = try #require(CGEventPoster.makeMouseEvent(source: src, type: .leftMouseDown, at: CGPoint(x: 10, y: 20)))
+        let up = try #require(CGEventPoster.makeMouseEvent(source: src, type: .leftMouseUp, at: CGPoint(x: 10, y: 20)))
+        #expect(down.getIntegerValueField(.mouseEventClickState) == 1)
+        #expect(up.getIntegerValueField(.mouseEventClickState) == 1)
+        #expect(down.getIntegerValueField(.eventSourceUserData) == SKYFALL_EVENT_TAG)
+        #expect(up.getIntegerValueField(.eventSourceUserData) == SKYFALL_EVENT_TAG)
+    }
+
     @Test("Everything else is pressed once, also when nothing on the screen changes", arguments: [
         ("AXButton", true), ("AXRadioButton", true), ("AXButton", false),
     ])
