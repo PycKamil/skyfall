@@ -248,9 +248,9 @@
 "voice.level" = "Poziom wejściowy";
 "voice.off" = "Nie słucha";
 "voice.ignoreMac" = "Ignoruj dźwięk z tego Maca";
-"voice.ignoreMac.missing" = "Nie działa z tym mikrofonem. Spróbuj innego, wybranego w ustawieniach dźwięku.";
+"voice.ignoreMac.missing" = "Nie działa z tym mikrofonem. Zezwól na nagrywanie ekranu w Ustawieniach systemowych albo użyj mikrofonu wybranego w ustawieniach dźwięku.";
 "voice.ignoreMac.replies" = "Włączone, gdy Skyfall czyta odpowiedzi.";
-"voice.ignoreMac.detail" = "Dzięki temu film nie zostanie wzięty za Ciebie. Wymaga mikrofonu wybranego w ustawieniach dźwięku.";
+"voice.ignoreMac.detail" = "Dzięki temu film nie zostanie wzięty za Ciebie. Z mikrofonem innym niż wybrany w ustawieniach dźwięku wymaga nagrywania ekranu.";
 
 /* Agents */
 "action.click" = "Kliknij";

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **"Ignore sound from this Mac" works with any microphone:** until now it did nothing with a
+  USB or Bluetooth microphone chosen in Settings. Skyfall now takes most of a video or of
+  its own replies out of that microphone's sound itself, on this Mac. Speak louder than the
+  video; loud music still gets in the way. It needs Screen Recording, which
+  is how it learns what the Mac plays; macOS shows its recording sign while sound plays.
+
 ## 0.4.0 — 2026-12-25
 
 - **New language models without a new app:** once a day Skyfall looks for a newer language

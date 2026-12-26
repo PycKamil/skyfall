@@ -95,8 +95,8 @@ struct EchoWatch {
 
 class MicSource: @unchecked Sendable {
     private var engine = AVAudioEngine()
-    /// 16 kHz mono float samples, plus the chunk's RMS level.
-    var onChunk: (([Float], Double) -> Void)?
+    /// 16 kHz mono, plus the chunk's RMS level.
+    var onChunk: ((CleanedSound, Double) -> Void)?
     /// True when echo cancellation is wanted and does not work. Not while the
     /// microphone is silent, which says nothing about it.
     var onEchoCancellation: ((Bool) -> Void)?
@@ -117,6 +117,8 @@ class MicSource: @unchecked Sendable {
     /// What `listen` set up. Not read back from the engine: with echo
     /// cancellation that names another device.
     private var setup: Setup?
+    /// Skyfall's own echo cancellation, for microphones macOS has none for.
+    private var ownCanceller: OwnEchoCancellation?
 
     init(deviceUID: String? = nil, cancelsEcho: Bool = false) {
         self.deviceUID = deviceUID
@@ -130,8 +132,8 @@ class MicSource: @unchecked Sendable {
         var device: AudioDeviceID?
         var cancelsEcho: Bool
 
-        /// Echo cancellation always listens to the system's input. For another
-        /// microphone it is left out; `ReplyEcho` still knows the replies.
+        /// The echo cancellation of macOS always listens to the system's input.
+        /// Another microphone gets Skyfall's own (`OwnEchoCancellation`).
         init(
             wanted: AudioDeviceID?, systemDefault: AudioDeviceID?, cancelsEcho: Bool,
             echoFailedOn: AudioDeviceID? = nil
@@ -250,18 +252,24 @@ class MicSource: @unchecked Sendable {
         starts += 1
         let start = starts
         let undecided = echoWatch.map { !$0.decided } ?? false
-        input.installTap(onBus: 0, bufferSize: 2400, format: nil) { [weak self] buffer, _ in
+        let own = cancelsEcho && !setup.cancelsEcho ? startOwnCanceller() : nil
+        if own == nil { stopOwnCanceller() }
+        input.installTap(onBus: 0, bufferSize: 2400, format: nil) { [weak self] buffer, when in
             guard let (samples, rms) = resampler.convert(buffer) else { return }
             if let self, let verdict = echoWatch?.add(samples: samples.count, rms: rms) {
                 restarts.async { self.follow(verdict, start: start, device: systemDefault) }
             }
-            self?.onChunk?(samples, rms)
+            if let own {
+                own.heard(samples, at: AVAudioTime.seconds(forHostTime: when.hostTime) - resampler.heldBack)
+            } else {
+                self?.onChunk?(CleanedSound(voice: samples, judged: samples), rms)
+            }
         }
         engine.prepare()
         try engine.start()
         // Works here: a microphone it failed on before gets a new try.
         if setup.cancelsEcho { echoFailedOn = nil }
-        onEchoCancellation?(cancelsEcho && !setup.cancelsEcho && !undecided)
+        onEchoCancellation?(cancelsEcho && !setup.cancelsEcho && !undecided && own == nil)
     }
 
     private func follow(_ verdict: EchoWatch.Verdict, start: Int, device: AudioDeviceID?) {
@@ -277,7 +285,7 @@ class MicSource: @unchecked Sendable {
             echoFailedOn = nil
             restart(attemptsLeft: 5)
         case .notWorking:
-            onEchoCancellation?(true)
+            onEchoCancellation?(ownCanceller == nil)
         }
     }
 
@@ -286,6 +294,19 @@ class MicSource: @unchecked Sendable {
     private func renewEngine() {
         engine = AVAudioEngine()
         observeEngine()
+    }
+
+    /// nil without the library or Screen Recording.
+    private func startOwnCanceller() -> OwnEchoCancellation? {
+        if ownCanceller == nil {
+            ownCanceller = OwnEchoCancellation { [weak self] sound, rms in self?.onChunk?(sound, rms) }
+        }
+        return ownCanceller
+    }
+
+    private func stopOwnCanceller() {
+        ownCanceller?.stop()
+        ownCanceller = nil
     }
 
     private func startEchoCancellation() throws {
@@ -317,10 +338,51 @@ class MicSource: @unchecked Sendable {
         removeDeviceListener()
         restarts.sync {
             stopped = true
+            stopOwnCanceller()
             if let observer { NotificationCenter.default.removeObserver(observer) }
             observer = nil
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
+        }
+    }
+}
+
+/// Takes what the Mac plays out of any microphone's sound.
+final class OwnEchoCancellation: @unchecked Sendable {
+    /// Both sounds meet here, so the audio thread waits for nothing.
+    private let queue = DispatchQueue(label: "skyfall.echo", qos: .userInteractive)
+    private var aligner: EchoAligner
+    private let system: SystemSound
+    private let deliver: (CleanedSound, Double) -> Void
+
+    init?(deliver: @escaping (CleanedSound, Double) -> Void) {
+        guard SystemSound.isAllowed else { return nil }
+        self.deliver = deliver
+        aligner = EchoAligner(canceller: EchoCanceller())
+        system = SystemSound(queue: queue)
+        system.onCapturing = { [weak self] on in
+            guard let self else { return }
+            send(aligner.setCapturing(on))
+        }
+        system.onSamples = { [weak self] samples, time in
+            guard let self else { return }
+            send(aligner.played(samples, at: time))
+        }
+        system.start()
+    }
+
+    /// `time`: of the first sample, in seconds of the host clock.
+    func heard(_ samples: [Float], at time: Double) {
+        queue.async { self.send(self.aligner.heard(samples, at: time)) }
+    }
+
+    func stop() { system.stop() }
+
+    private func send(_ sounds: [CleanedSound]) {
+        for sound in sounds where !sound.voice.isEmpty {
+            // Of what counts as speech: a video must not move the waveform.
+            let power = sound.judged.reduce(0) { $0 + Double($1 * $1) } / Double(sound.judged.count)
+            deliver(sound, power.squareRoot())
         }
     }
 }
@@ -337,6 +399,12 @@ final class MicResampler {
     private var converter: AVAudioConverter?
     private var channel = 0
     private let firstChannelOnly: Bool
+    /// Seconds given to the converter and got from it.
+    private var given = 0.0
+    private var got = 0.0
+    /// How much older than the buffer's the first sample of the last result is: the converter keeps some back, up to
+    /// 30 ms and not always the same.
+    private(set) var heldBack = 0.0
 
     init(firstChannelOnly: Bool = false) {
         self.firstChannelOnly = firstChannelOnly
@@ -370,6 +438,8 @@ final class MicResampler {
                 commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false
             ) else { return nil }
             converter = AVAudioConverter(from: mono, to: Self.target)
+            given = 0
+            got = 0
         }
         guard let converter,
             let input = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: buffer.frameLength),
@@ -389,6 +459,9 @@ final class MicResampler {
             status.pointee = .haveData
             return input
         }
+        heldBack = given - got
+        given += Double(count) / rate
+        got += Double(output.frameLength) / 16000
         return (Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength))), rms)
     }
 }

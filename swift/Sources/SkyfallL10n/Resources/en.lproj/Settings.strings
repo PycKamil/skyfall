@@ -248,9 +248,9 @@
 "voice.level" = "Input level";
 "voice.off" = "Not listening";
 "voice.ignoreMac" = "Ignore sound from this Mac";
-"voice.ignoreMac.missing" = "Not working with this microphone. Try another one, chosen in Sound settings.";
+"voice.ignoreMac.missing" = "Not working with this microphone. Allow Screen Recording in System Settings, or use the microphone chosen in Sound settings.";
 "voice.ignoreMac.replies" = "On while Skyfall speaks its replies.";
-"voice.ignoreMac.detail" = "So that a video is not taken for you. Needs the microphone chosen in Sound settings.";
+"voice.ignoreMac.detail" = "So that a video is not taken for you. With any other microphone than the one in Sound settings it needs Screen Recording.";
 
 /* Agents */
 "action.click" = "Click";

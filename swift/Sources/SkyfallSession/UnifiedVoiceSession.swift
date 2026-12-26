@@ -32,11 +32,16 @@ public enum VoicePipelineEvent: Sendable {
     case final(text: String, decodeMs: Double, startedAt: Double, spoken: ClosedRange<Double>? = nil)
 }
 
+private struct VoiceChunk: Sendable {
+    var generation: Int
+    var sound: CleanedSound
+}
+
 /// Thread-safe audio intake. The mic tap and WAV replay call `feed` from
 /// whatever thread produced the chunk; the session consumes in order.
 public final class VoiceAudioFeeder: @unchecked Sendable {
     private let lock = NSLock()
-    private var continuation: AsyncStream<(generation: Int, samples: [Float])>.Continuation?
+    private var continuation: AsyncStream<VoiceChunk>.Continuation?
     private var generation = 0
     private var pending = 0
     private var processed = 0
@@ -44,7 +49,7 @@ public final class VoiceAudioFeeder: @unchecked Sendable {
     public init() {}
 
     fileprivate func attach(
-        _ continuation: AsyncStream<(generation: Int, samples: [Float])>.Continuation
+        _ continuation: AsyncStream<VoiceChunk>.Continuation
     ) {
         lock.lock()
         self.continuation = continuation
@@ -68,14 +73,16 @@ public final class VoiceAudioFeeder: @unchecked Sendable {
     }
 
     /// Enqueue one 16 kHz mono chunk. Safe to call from the audio thread.
-    public func feed(_ samples: [Float]) {
-        guard !samples.isEmpty else { return }
+    public func feed(_ samples: [Float]) { feed(CleanedSound(voice: samples, judged: samples)) }
+
+    func feed(_ sound: CleanedSound) {
+        guard !sound.voice.isEmpty else { return }
         lock.lock()
         pending += 1
         let generation = self.generation
         let continuation = self.continuation
         lock.unlock()
-        continuation?.yield((generation, samples))
+        continuation?.yield(VoiceChunk(generation: generation, sound: sound))
     }
 
     fileprivate func noteProcessed(generation consumed: Int) {
@@ -171,7 +178,7 @@ public final class UnifiedVoiceSession {
         var continuation: AsyncStream<VoicePipelineEvent>.Continuation!
         events = AsyncStream(bufferingPolicy: .unbounded) { continuation = $0 }
         eventContinuation = continuation
-        let (stream, audioContinuation) = AsyncStream<(generation: Int, samples: [Float])>.makeStream(
+        let (stream, audioContinuation) = AsyncStream<VoiceChunk>.makeStream(
             bufferingPolicy: .unbounded
         )
         feeder.attach(audioContinuation)
@@ -321,24 +328,26 @@ public final class UnifiedVoiceSession {
 
     // MARK: - Audio intake
 
-    private func consume(_ item: (generation: Int, samples: [Float])) async {
+    private func consume(_ item: VoiceChunk) async {
         defer { feeder.noteProcessed(generation: item.generation) }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
         case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
-            acceptParakeet(item.samples)
+            acceptParakeet(item.sound)
         case .appleSpeechAnalyzer:
-            acceptApple(item.samples)
+            // One sound decides and is written down here: the voice alone would bring words of a video along.
+            acceptApple(item.sound.judged)
         }
     }
 
     // MARK: - Parakeet path
 
-    private func acceptParakeet(_ samples: [Float]) {
+    private func acceptParakeet(_ sound: CleanedSound) {
+        let samples = sound.voice
         guard let engine = parakeetEngine else { return }
         let now = uptimeMs()
-        let segments = engine.segmenter.accept(samples)
-        let paused = pauseDetector.accept(samples)
+        let segments = engine.segmenter.accept(samples, judged: sound.judged)
+        let paused = pauseDetector.accept(sound.judged)
         audioSamplesProcessed += samples.count
 
         if let last = segments.last {

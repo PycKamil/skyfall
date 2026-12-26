@@ -248,9 +248,9 @@
 "voice.level" = "输入电平";
 "voice.off" = "未在聆听";
 "voice.ignoreMac" = "忽略这台 Mac 发出的声音";
-"voice.ignoreMac.missing" = "对当前麦克风无效。请在“声音”设置中选择其他麦克风。";
+"voice.ignoreMac.missing" = "对当前麦克风无效。请在“系统设置”中允许屏幕录制，或使用“声音”设置中选择的麦克风。";
 "voice.ignoreMac.replies" = "Skyfall 朗读回复时会自动开启。";
-"voice.ignoreMac.detail" = "避免把视频的声音当成你说的话。需要使用“声音”设置中选择的麦克风。";
+"voice.ignoreMac.detail" = "避免把视频的声音当成你说的话。如果使用的不是“声音”设置中选择的麦克风，则需要屏幕录制权限。";
 
 /* Agents */
 "action.click" = "点按";
