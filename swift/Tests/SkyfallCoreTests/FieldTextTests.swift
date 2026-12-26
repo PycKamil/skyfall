@@ -63,6 +63,43 @@ final class SilentModel: Model, @unchecked Sendable {
         #expect(fieldTarget([bar, city], task: "focus the smart search field")?.label == "smart search field")
     }
 
+    @Test("ARIA combobox search inputs beat the browser address bar without hijacking plain typing")
+    func comboboxSearchField() {
+        #expect(isTextField("AXComboBox"))
+        #expect(!isTextField("AXPopUpButton"))
+        let addressBar = item("Address and search bar", "AXTextField")
+        let ytSearch = item("Search", "AXComboBox")
+        let comment = item("Add a comment", "AXTextArea")
+        #expect(searchFieldTarget([addressBar, ytSearch, comment])?.label == "Search")
+        #expect(searchFieldTarget([addressBar, ytSearch, comment])?.role == "AXComboBox")
+        #expect(fieldNamed("search", in: [addressBar, ytSearch, comment])?.label == "Search")
+        // Plain typing prefers the ordinary text area over the header search combobox.
+        #expect(fieldTarget([addressBar, ytSearch, comment], task: "type hello")?.label == "Add a comment")
+        // Without an ordinary field, a page combobox still beats the address bar.
+        #expect(fieldTarget([addressBar, ytSearch], task: "type hello")?.label == "Search")
+        #expect(fieldTarget([addressBar, ytSearch, comment], task: "focus the address bar")?.label == "Address and search bar")
+
+        // A toolbar combobox before a document editor loses plain typing to the document.
+        let fontSize = item("Font size", "AXComboBox")
+        let document = item("Document", "AXTextArea")
+        #expect(fieldTarget([fontSize, document], task: "type hello")?.label == "Document")
+        #expect(fieldNamed("font size", in: [fontSize, document])?.label == "Font size")
+
+        // Ties in fieldNamed break in favour of the ordinary text field over a combobox.
+        let countryCode = item("Phone country code", "AXComboBox")
+        let phoneNumber = item("Phone number", "AXTextField")
+        #expect(fieldNamed("phone", in: [countryCode, phoneNumber])?.label == "Phone number")
+        #expect(fieldNamed("phone country code", in: [countryCode, phoneNumber])?.label == "Phone country code")
+        #expect(fieldNamed("phone", in: [countryCode, item("Phone extension", "AXComboBox")]) == nil)
+
+        // Firefox-style engine address bars are not treated as the page's search box.
+        let ffBar = item("Search with DuckDuckGo or enter address", "AXComboBox")
+        #expect(searchFieldTarget([ffBar, ytSearch])?.label == "Search")
+        #expect(searchFieldTarget([ffBar]) == nil)
+        #expect(fieldTarget([ffBar, ytSearch], task: "type hello")?.label == "Search")
+        #expect(fieldTarget([ffBar, ytSearch], task: "focus the address bar")?.label == ffBar.label)
+    }
+
     @Test("Two fields are filled in turn, and an unknown one is asked about")
     func twoFields() throws {
         let goal = "Type Oak Road in the street field and Berlin in the city field"
