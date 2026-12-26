@@ -249,7 +249,10 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Vaciar papelera", "Vaciar basurero", "Trasladar a la papelera", "Trasladar al basurero", "Quitar", "Descartar",
         "Enviar", "Enviar mensaje", "Enviar de todos modos", "Publicar…", "Pagar", "Pagar ahora", "Comprar", "Comprar ahora",
         "Realizar pedido", "Finalizar compra", "Transferir", "Transferencia", "Hacer transferencia", "Realizar una transferencia",
-        "Confirmar", "Restablecer", "Restablecer contraseña", "Desinstalar",
+        "Transferir ahora", "Transferir dinero a Ana", "Transferir $200 a Ana",
+        // Also Move To in the macOS of Latin America; it may be money, so it asks.
+        "Transferir a Ana", "Transferir a…",
+        "Confirmar", "Restablecer", "Restablecer contraseña", "Restaurar configuración de Casa…", "Desinstalar",
         "Cerrar sesión", "Cerrar sesión de Ana…", "Salir", "Salir de Safari", "Forzar salida",
     ])
     func risky(label: String) {
@@ -280,7 +283,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     @Test("Requests in the forms people use, with and without the accent", arguments: [
         "elimina este correo", "borra esta nota", "bórralo", "elimínalo", "eliminalo", "vacía la papelera", "envía el mensaje",
         "envia el mensaje", "envíalo", "mándaselo a Ana", "paga el pedido", "cómpralo", "publica la entrada", "cierra sesión",
-        "cerrar sesion", "salir de Safari", "desinstala esta app",
+        "cerrar sesion", "salir de Safari", "desinstala esta app", "transfiere 200 pesos a Ana", "quiero transferirle 200 pesos",
     ])
     func requests(task: String) {
         #expect(needsConfirmation(task: task, label: ""))

@@ -568,6 +568,7 @@ public struct OnboardingRootView: View {
     private var overallProgressLine: String {
         var parts = [l10n.format("download.progress", table: .onboarding, overallFraction * 100)]
         switch phase {
+        case .retrying: parts.append(string("download.retrying"))
         case .verifying: parts.append(string("download.verifying"))
         case .installing: parts.append(string("download.installing"))
         default:

@@ -34,6 +34,27 @@ import Testing
     ])
     func otherLanguages(label: String) { #expect(asks(control(label))) }
 
+    @Test("And in Spanish, as macOS and the web word them in Spain and in Latin America", arguments: [
+        "Anular suscripción", "Cancelar suscripción", "Cancelar la suscripción a “Boletín”", "Cancelar mi membresía",
+        "Darse de baja", "Cancelar pedido", "Cancelar reservación", "Cerrar cuenta", "Desactivar mi cuenta",
+        "Bloquear remitente", "Bloquear al remitente", "Bloquear a esta persona", "Bloquear este contacto", "Bloquear y reportar",
+        "Reiniciar…", "Reiniciar ahora", "Apagar…", "Apagar equipo…", "Revocar código de acceso", "Fusionar", "Combinar",
+        "Suscribirse", "SUSCRIBIRSE E INSTALAR", "Empezar prueba gratis", "Iniciar periodo de prueba gratis", "Mejorar plan",
+        "Reservar", "Reservar ahora", "RESERVAR EL LIBRO", "Pedido anticipado", "Donar", "Limpiar historial", "Implementar",
+    ])
+    func spanish(label: String) {
+        #expect(asks(control(label)))
+        #expect(asks(control(label, "AXMenuItem")))
+        #expect(asks(control(label.decomposedStringWithCanonicalMapping)))
+    }
+
+    @Test("Spanish names that only sound like it do not", arguments: [
+        "Bloquear", "Bloquear pantalla", "Bloquear nota", "Bloque de cita", "Desactivar", "Desplegar menú", "Combinar celdas",
+        "Fusionar duplicados", "Suscripciones", "Reservas", "Planes", "Mi cuenta", "Actualizar ahora", "Limpiar",
+        "Reiniciando el Mac", "Cómo cancelar una suscripción y recuperar tu dinero",
+    ])
+    func harmlessInSpanish(label: String) { #expect(!asks(control(label))) }
+
     @Test("Names that only sound like it do not", arguments: [
         "Merge Cells", "Block Quote", "Bookmarks", "Book Club", "Deployments", "Subscriptions", "Cancel",
         "Clear Formatting", "Restarting your Mac", "Check Spelling", "Reply All", "Share", "Archive", "Wissen", "Abbrechen",
@@ -48,6 +69,8 @@ import Testing
         #expect(!asks(control("Deploy to Kubernetes", "AXLink")))
         #expect(!asks(control("Check out our blog", "AXLink")))
         #expect(asks(control("Unsubscribe", "AXLink")))
+        #expect(asks(control("Cancelar la suscripción", "AXLink")))
+        #expect(!asks(control("Donar sangre", "AXLink")))
     }
 
     @Test("A place found by looking is judged by its description")

@@ -53,9 +53,33 @@ public struct AppIndex: Sendable {
         "browser": "safari",
     ]
 
+    /// Said for whichever browser the person uses. Safari, by the aliases, only
+    /// when macOS names no other.
+    static let browserWords: Set<String> = [
+        "browser", "web browser", "default browser", "브라우저", "navigateur", "navegador",
+        "przeglądarka", "przeglądarkę", "przeglądarki", "przegladarka", "przegladarke", "przegladarki",
+    ]
+
+    /// The bundle id of the app macOS opens web links with.
+    private let defaultBrowser: String?
+
+    private static func systemBrowser() -> String? {
+        guard let link = URL(string: "https://example.com"),
+              let app = NSWorkspace.shared.urlForApplication(toOpen: link) else { return nil }
+        return Bundle(url: app)?.bundleIdentifier
+    }
+
+    /// The person's browser, when "browser" is all that was said.
+    private func browser(for query: String) -> AppRef? {
+        guard AppIndex.browserWords.contains(query), let defaultBrowser else { return nil }
+        return apps.first { $0.bundleId == defaultBrowser }
+    }
+
     /// Build the index. `scanDirs`/`running` exist for tests; `nil` uses the
-    /// defaults (scan directories + NSWorkspace running applications).
-    public init(scanDirs: [URL]? = nil, running: [AppRef]? = nil) {
+    /// defaults (scan directories + NSWorkspace running applications), and
+    /// only then is the default browser asked of macOS.
+    public init(scanDirs: [URL]? = nil, running: [AppRef]? = nil, defaultBrowser: String? = nil) {
+        self.defaultBrowser = defaultBrowser ?? (scanDirs == nil && running == nil ? AppIndex.systemBrowser() : nil)
         var byBundle: [String: AppRef] = [:]
         let dirs = scanDirs ?? AppIndex.defaultScanDirs
         if let cached = AppIndex.loadCached(dirs: dirs) {
@@ -227,6 +251,7 @@ public struct AppIndex: Sendable {
         // "the" alone is no name, though it starts "The Unarchiver".
         guard !query.isEmpty, !["my", "the", "an", "a"].contains(query) else { return .none }
         let queryWords = AppIndex.spaced(query)
+        if let browser = browser(for: query) { return .found(browser) }
         if let alias = AppIndex.aliases[query], !alias.isEmpty, alias != query {
             // Aliases resolve through the normal exact-match path.
             return resolve(alias)
@@ -403,6 +428,7 @@ public struct AppIndex: Sendable {
     /// Unlike `resolve`, the start of a name is not enough.
     func named(_ raw: String) -> AppRef? {
         let query = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        if let browser = browser(for: query) { return browser }
         let key = AppIndex.joined(AppIndex.aliases[query] ?? query)
         // Two Korean syllables can be a name, two letters are not.
         guard key.count >= 3 || (key.count == 2 && !key.utf8.contains { $0 < 0x80 }) else { return nil }

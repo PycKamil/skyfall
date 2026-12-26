@@ -11,7 +11,8 @@
 
 <p align="center">
   <a href="https://github.com/PycKamil/skyfall/releases/latest"><strong>Download for macOS</strong></a><br>
-  <sub>Alpha · Apple silicon · macOS 27 or later · downloads a 3.2 GB model during setup</sub>
+  <sub>Alpha · Apple silicon · macOS 27 or later · downloads a 3.2 GB model during setup</sub><br>
+  <sub>Or install with <a href="https://formulae.brew.sh/cask/skyfall">Homebrew</a>: <code>brew install --cask skyfall</code></sub>
 </p>
 
 <p align="center">
@@ -277,8 +278,8 @@ open Notes" becomes "open Notes" (`Corrections.swift`).
 
 The decide prompt addresses 51 elements. On larger screens
 `screenCandidates` ranks what it shows by label match (stems and common
-synonyms) and keeps text fields in reach; when the click route finds nothing
-there, the remaining elements are scored in up to three further batches, with
+synonyms) and keeps text fields in reach; when the click route or a later step
+finds nothing there, the remaining elements are scored in up to three further batches, with
 a stricter threshold.
 
 Repeated requests in one conversation reuse work: the live AX walk is cached
@@ -373,11 +374,17 @@ drawing is an example with the app's default timings. What happens on the way:
   running request. Your speech corrections are applied last, except to text you
   ask Skyfall to type.
 
-With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken
-out of the signal when the system's default microphone is in use. "Speak replies"
-turns this on too, and what still sounds like the reply is ignored. Through speakers, only "stop", "yes" and
-"no" count while it speaks; on headphones you can talk over
-it.
+With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken out
+of the signal. For the microphone of the Sound settings macOS does it. For any other one
+Skyfall does: ScreenCaptureKit tells it what the Mac plays (this needs Screen Recording,
+and runs only while something plays), and WebRTC's echo canceller
+([swift-aec3](https://github.com/PycKamil/swift-aec3)) subtracts that from the
+microphone. Two sounds come out: one with the voice whole, which is transcribed, and one
+with the echo turned down further, which decides whether anyone speaks
+(`EchoCanceller.swift`; `skyfall-voice-bench echo-rooms` measures it in simulated rooms,
+with `--recorded` on recordings from a real one, which are harder). "Speak replies"
+turns this on too, and what still sounds like the reply is ignored. Through speakers,
+only "stop", "yes" and "no" count while it speaks; on headphones you can talk over it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
 download. It gets the names of your apps and of what is on the screen
