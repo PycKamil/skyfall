@@ -127,9 +127,15 @@ public func lineSaying(_ phrase: String, in lines: [ScreenLine], area: CGRect? =
     guard exact.isEmpty else { return nil }
     let iconPrefixed = inArea.filter { line in
         let tokens = words(line.text)
-        return tokens.count == wanted.count + 1
-            && tokens[0].count == 1
-            && Array(tokens.dropFirst()) == wanted
+        if tokens.count == wanted.count + 1, tokens[0].count == 1, Array(tokens.dropFirst()) == wanted {
+            return true
+        }
+        // Vision OCR on Retina often merges a leading icon glyph directly onto
+        // a CJK label with no space (e.g. "品工作台"). Require 3+ chars to
+        // avoid 2-char verb+noun collisions like "发消息" matching "消息".
+        return tokens.count == 1 && wanted.count == 1
+            && wanted[0].count >= 3 && !wanted[0].allSatisfy(\.isASCII)
+            && tokens[0].count == wanted[0].count + 1 && tokens[0].hasSuffix(wanted[0])
     }
     return iconPrefixed.count == 1 ? iconPrefixed[0] : nil
 }

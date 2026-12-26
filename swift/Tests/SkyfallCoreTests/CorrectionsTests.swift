@@ -169,9 +169,10 @@ import Testing
 
     @Test("A unique line with a leading 1-char OCR icon artifact still matches")
     func iconPrefixedLine() {
-        let lines = [line("消息", y: 0.1), line("品 工作台", y: 0.3), line("P 微盘", y: 0.5)]
-        #expect(lineSaying("工作台", in: lines)?.text == "品 工作台")
+        let lines = [line("发消息", y: 0.1), line("品工作台", y: 0.3), line("P 微盘", y: 0.5)]
+        #expect(lineSaying("工作台", in: lines)?.text == "品工作台")
         #expect(lineSaying("微盘", in: lines)?.text == "P 微盘")
+        #expect(lineSaying("消息", in: lines) == nil)
         #expect(lineSaying("工作", in: lines) == nil)
     }
 
