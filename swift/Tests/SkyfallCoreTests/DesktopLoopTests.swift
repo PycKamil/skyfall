@@ -21,12 +21,23 @@ struct URLParseTests {
         #expect(validateHTTPURL("javascript:alert(1)") == nil)
         #expect(validateHTTPURL("file:///etc/passwd") == nil)
         #expect(validateHTTPURL("https://example.com") == "https://example.com")
+        #expect(validateHTTPURL("http://127.0.0.1:8765/") == "http://127.0.0.1:8765/")
+        #expect(validateHTTPURL("http://1.2.3.400/") == nil)
+        #expect(validateHTTPURL("http://1.2/") == nil)
     }
 
     @Test func searchOnSiteBuildsAQueryURL() {
         let parsed = parseOpenURL("search for attention on arxiv")
         #expect(parsed?.url.contains("arxiv.org") == true)
         #expect(parsed?.url.contains("attention") == true)
+    }
+
+    @Test("The browser an address is asked for in", arguments: [
+        ("open github.com in Ardia", "ardia"), ("search for cats on youtube in Ardia.", "ardia"),
+        ("open github.com using google chrome", "chrome"), ("open github.com", nil),
+    ])
+    func namedBrowser(text: String, browser: String?) throws {
+        #expect(try #require(parseOpenURL(text)).browser == browser)
     }
 
     @Test("A verb that lost its space is not part of the address", arguments: [
@@ -96,6 +107,43 @@ struct DisplayTests {
         #expect(display.contains(x: 100, y: 50))
         #expect(!display.contains(x: 300, y: 50))
     }
+
+    @Test("Mouse fallback converts AppKit Y against main display height when another display sits below")
+    func mouseFallbackWithDisplayBelowMain() {
+        let main = DisplayGeometry(id: 1, x: 0, y: 0, width: 1440, height: 900, captureIndex: 1)
+        let below = DisplayGeometry(id: 2, x: 0, y: 900, width: 1920, height: 1080, captureIndex: 2)
+        let displays = [main, below]
+
+        // Center of main in AppKit: (720, 450) -> Quartz (720, 450)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 720, y: 450)) == main)
+        // Center of lower display in AppKit: (960, -540) -> Quartz (960, 1440)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 960, y: -540)) == below)
+    }
+
+    @Test("Mouse fallback finds the lower region of a taller side-by-side display")
+    func mouseFallbackWithTallerSideDisplay() {
+        let main = DisplayGeometry(id: 1, x: 0, y: 0, width: 1440, height: 900, captureIndex: 1)
+        let right = DisplayGeometry(id: 2, x: 1440, y: 0, width: 2560, height: 1440, captureIndex: 2)
+        let displays = [main, right]
+
+        // Near bottom of right display in AppKit: (2000, -450) -> Quartz (2000, 1350)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 2000, y: -450)) == right)
+        // Center of main in AppKit: (720, 450) -> Quartz (720, 450)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 720, y: 450)) == main)
+    }
+
+    @Test("Mouse fallback still works when a display sits above main, and window takes precedence")
+    func mouseFallbackAboveMainAndWindowPrecedence() {
+        let main = DisplayGeometry(id: 1, x: 0, y: 0, width: 2560, height: 1440, captureIndex: 1)
+        let above = DisplayGeometry(id: 2, x: 200, y: -1080, width: 1920, height: 1080, captureIndex: 2)
+        let displays = [main, above]
+
+        // Center of upper display in AppKit: (1160, 1980) -> Quartz (1160, -540)
+        #expect(resolveTargetDisplay(displays: displays, window: nil, mouse: CGPoint(x: 1160, y: 1980)) == above)
+        // Window on upper display wins even when pointer is on main.
+        let windowOnAbove = CGRect(x: 300, y: -900, width: 800, height: 600)
+        #expect(resolveTargetDisplay(displays: displays, window: windowOnAbove, mouse: CGPoint(x: 500, y: 500)) == above)
+    }
 }
 
 struct SafetyGateTests {
@@ -152,6 +200,40 @@ struct SafetyGateTests {
         #expect(needsConfirmationAction(task: "type ls", action: typed, frontAppName: "Terminal"))
         #expect(isDeniedTypedText("sudo rm -rf /"))
         #expect(!isDeniedTypedText("hello world"))
+    }
+
+    @Test("Terminal asks first whatever macOS calls it", arguments: [
+        ("Терминал", "com.apple.Terminal"), ("ターミナル", "com.apple.Terminal"), ("Pääte", "com.apple.Terminal"),
+        ("Renamed", "com.mitchellh.ghostty"),
+    ])
+    func terminalByBundleId(name: String, bundleId: String) {
+        let enter = KeyCombo(machine: "return")!
+        func asks(_ action: PlannedAction, _ bundleId: String?) -> Bool {
+            needsConfirmationAction(task: "go on", action: action, frontAppName: name, bundleId: bundleId)
+        }
+        for action in [PlannedAction.type(text: "ls", into: nil), .press(enter)] {
+            #expect(asks(action, bundleId))
+            #expect(!asks(action, "com.apple.Notes"))
+            #expect(agentStepNeedsConfirmation(action, frontAppName: name, bundleId: bundleId, focused: nil))
+            let decision = finish(
+                Decision(task: "go on", stage: .rule, actions: [action]), totalStarted: .now(),
+                frontApp: FrontAppInfo(name: name, bundleId: bundleId)
+            )
+            #expect(decision.needsConfirmation)
+        }
+        #expect(needsConfirmationPress(combo: KeyCombo(machine: "cmd+return")!, frontAppName: name, bundleId: bundleId))
+    }
+
+    @Test("Return in Mail and Messages asks first whatever macOS calls them", arguments: [
+        ("Почта", "com.apple.mail"), ("メール", "com.apple.mail"), ("Nachrichten", "com.apple.MobileSMS"),
+        ("Messaggi", "com.apple.MobileSMS"),
+    ])
+    func chatByBundleId(name: String, bundleId: String) {
+        for keys in ["return", "cmd+return"] {
+            let combo = KeyCombo(machine: keys)!
+            #expect(needsConfirmationPress(combo: combo, frontAppName: name, bundleId: bundleId, task: "go on"))
+            #expect(!needsConfirmationPress(combo: combo, frontAppName: name, bundleId: "com.apple.Notes", task: "go on"))
+        }
     }
 
     @Test func harmlessLabelsSkipConfirmation() {

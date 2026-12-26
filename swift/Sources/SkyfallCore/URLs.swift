@@ -65,7 +65,9 @@ private func isValidHost(_ host: String) -> Bool {
     if host.contains("..") || host.hasPrefix(".") || host.hasSuffix(".") { return false }
     let labels = host.split(separator: ".")
     guard labels.count >= 2 else { return false }
+    if labels.count == 4, labels.allSatisfy({ UInt8($0) != nil }) { return true }
     let tld = labels.last!.lowercased()
+    guard Int(tld) == nil else { return false }
     guard validTLDs.contains(tld) || tld.count >= 2 else { return false }
     return labels.allSatisfy { label in
         !label.isEmpty && label.count <= 63
@@ -127,7 +129,7 @@ public func parseOpenURL(_ text: String) -> OpenURLRequest? {
     var browser: String?
     if let range = lowered.range(of: " in ") ?? lowered.range(of: " on ") ?? lowered.range(of: " using ") {
         let tail = String(lowered[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-        if ["safari", "chrome", "google chrome", "firefox", "brave", "edge", "arc"].contains(tail) {
+        if ["safari", "chrome", "google chrome", "firefox", "brave", "edge", "arc", "ardia"].contains(tail) {
             browser = tail == "google chrome" ? "chrome" : tail
             lowered = String(lowered[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
         }

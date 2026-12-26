@@ -9,17 +9,28 @@
 #
 # The model URL is pinned to one Hugging Face revision, so a later upload cannot
 # break the hash check of a shipped app. To move to a new one, change the
-# revision, sha256 and bytes together.
+# revision, sha256 and bytes together, and give the [model] block the `version` it
+# has in the list of models (docs/RELEASING.md, section 9).
+#
+# The speech files are copies in the releases of PycKamil/skyfall-models. The
+# project they come from replaces files under its `asr-models` and `tts-models`
+# tags, and that broke the download in 0.3.1. For a new file, add a release
+# there and change url, sha256 and bytes together. Never host them in the app's
+# own repository: the updater reads all its releases and fails on a tag that is
+# not a version.
 #
 # The model SHA-256 equals the locally verified copy:
 #   shasum -a 256 models/gemma-4-E2B-skyfall_coreai_4k.litertlm
 
+# The newest model of the list, or a new user is offered an update right after
+# setup. The id names the partial download: a new file needs a new one.
 [model]
-id: gemma-4-E2B-skyfall_coreai_4k
+id: gemma-4-E2B-skyfall_coreai_4k-1.1
+version: 1.1
 name: Gemma 4 E2B Skyfall (Core AI, 4k context)
 dest: gemma-4-E2B-skyfall_coreai_4k.litertlm
-url: https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai/resolve/3b011f7cc4efee7ea2b7d17cc629ec04f8060104/gemma-4-E2B-skyfall_coreai_4k.litertlm
-sha256: 205e18aeb786ebbc435af080a42545948f90e974969baae90482993c3fc57278
+url: https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai/resolve/8d9ce5cb45c29009c2b47b0e5e83878f56d0c901/gemma-4-E2B-skyfall_coreai_4k.litertlm
+sha256: e843e31a6697bad728db5e8125efcf5c9b0e9a34a44e49db49f82829293d9232
 bytes: 3193123456
 license: Apache-2.0
 license_url: https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai#licence
@@ -29,7 +40,7 @@ gated: false
 id: sherpa-onnx-runtime
 name: sherpa-onnx runtime (macOS arm64, shared)
 dest: voice/sherpa-onnx
-url: https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-1/sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
 sha256: c90764fa60b1a9df34e67e2770a41d1f55e7e412c0f8a38cf43415b5ab8e028e
 bytes: 32212661
 license: Apache-2.0
@@ -40,7 +51,7 @@ archive: sherpa-onnx-v2.0.4-osx-arm64-shared.tar.bz2
 id: parakeet-tdt-0.6b-v3-int8
 name: Parakeet TDT 0.6B v3 (int8)
 dest: voice
-url: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-1/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
 sha256: a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1
 bytes: 488251891
 license: CC-BY-4.0 (model weights), Apache-2.0 (packaging)
@@ -51,9 +62,35 @@ archive: sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
 id: silero-vad-v5
 name: Silero VAD v5
 dest: voice/silero_vad_v5.onnx
-url: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad_v5.onnx
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-1/silero_vad_v5.onnx
 sha256: 6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396
 bytes: 2313101
 license: MIT
 license_url: https://github.com/snakers4/silero-vad/blob/master/LICENSE
 gated: false
+
+# Optional spoken replies, installed only from Settings > Models.
+[tts]
+id: kokoro-multi-lang-v1_1
+name: Kokoro v1.1-zh (Chinese & English neural TTS)
+dest: voice
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-1/kokoro-multi-lang-v1_1.tar.bz2
+sha256: b78e1ac42b852e839cceaafbe88f66806bf5860992d1d7b9a3f2ad1198427aed
+bytes: 364855331
+license: Apache-2.0
+license_url: https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh
+gated: false
+archive: kokoro-multi-lang-v1_1.tar.bz2
+
+# Optional multilingual speech engine (Mandarin, English and mixed speech).
+[qwen3asr]
+id: qwen3-asr-0.6b-int8
+name: Qwen3-ASR 0.6B (Multilingual, int8)
+dest: voice
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2
+sha256: 393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96
+bytes: 878702423
+license: Apache-2.0
+license_url: https://github.com/QwenLM/Qwen3-ASR/blob/main/LICENSE
+gated: false
+archive: sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2

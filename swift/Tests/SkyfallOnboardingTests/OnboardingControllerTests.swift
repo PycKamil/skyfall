@@ -543,4 +543,192 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(subject.status(of: voice), .installed)
         XCTAssertTrue(subject.state.queued.isEmpty)
     }
+
+    // MARK: Shared voice artifacts (Parakeet & Qwen3-ASR)
+
+    private func sharedVoiceArtifacts() -> [ModelArtifact] {
+        [
+            artifact(id: "sherpa-onnx-runtime", group: "voice", dest: "voice/sherpa-onnx", archive: "sherpa.tar.bz2"),
+            artifact(id: "parakeet-tdt-0.6b-v3-int8", group: "voice", dest: "voice", archive: "parakeet.tar.bz2"),
+            artifact(id: "silero-vad-v5", group: "voice", dest: "voice/silero_vad_v5.onnx"),
+            artifact(id: "qwen3-asr-0.6b-int8", group: "qwen3asr", dest: "voice", archive: "qwen3-asr.tar.bz2"),
+        ]
+    }
+
+    private func installFake(_ artifact: ModelArtifact, manager: DownloadManager) throws {
+        let dest = manager.installedURL(artifact, modelsRoot: modelsRoot)
+        let data = Data(repeating: 1, count: max(1, Int(artifact.bytes)))
+        if artifact.archive != nil {
+            try FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+            try data.write(to: dest.appendingPathComponent("weights.onnx"))
+        } else {
+            try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: dest)
+        }
+    }
+
+    func testSharedVoiceFilesDoNotMakeUnstartedPackagePaused() throws {
+        let artifacts = sharedVoiceArtifacts()
+        let subject = try controller(artifacts)
+        let parakeetPkg = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwenPkg = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+
+        // Install Parakeet (runtime + parakeet + vad): Qwen3-ASR has not been
+        // started, so shared files must not make it appear paused (.partial).
+        for item in parakeetPkg.artifacts {
+            try installFake(item, manager: subject.manager)
+        }
+        XCTAssertEqual(subject.status(of: parakeetPkg), .installed)
+        XCTAssertEqual(subject.status(of: qwenPkg), .notInstalled)
+
+        // Once Qwen3-ASR has its own staged download bytes, it reports .partial.
+        let qwenOnly = try XCTUnwrap(artifacts.first { $0.id == "qwen3-asr-0.6b-int8" })
+        let staged = subject.manager.stagedURL(for: qwenOnly, modelsRoot: modelsRoot)
+        try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 256).write(to: staged)
+        if case .partial(let received) = subject.status(of: qwenPkg) {
+            XCTAssertGreaterThan(received, 0)
+        } else {
+            XCTFail("Expected .partial when Qwen3-ASR has staged bytes, got \(subject.status(of: qwenPkg))")
+        }
+
+        // Reverse: only Qwen3-ASR installed -> Parakeet is .notInstalled, not .partial.
+        try FileManager.default.removeItem(at: staged)
+        _ = subject.remove(parakeetPkg)
+        for item in qwenPkg.artifacts {
+            try installFake(item, manager: subject.manager)
+        }
+        XCTAssertEqual(subject.status(of: qwenPkg), .installed)
+        XCTAssertEqual(subject.status(of: parakeetPkg), .notInstalled)
+    }
+
+    /// The shared files are part of both packages, but only the one that was
+    /// started may say that it downloads.
+    func testDownloadingOnePackageLeavesItsSiblingAlone() async throws {
+        let body = Data(repeating: 7, count: 1000)
+        let sha = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+        StubDownloadProtocol.reset()
+        func item(_ id: String, _ group: String) -> ModelArtifact {
+            let url = "http://127.0.0.1:1/\(id).bin"
+            StubDownloadProtocol.install(.init(url: url, body: body))
+            return ModelArtifact(
+                id: id, group: group, name: id, dest: "\(id).bin", archive: nil, url: url,
+                sha256: sha, bytes: 1000, license: "MIT", licenseURL: "https://example.com", gated: false
+            )
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubDownloadProtocol.self]
+        let subject = try controller(
+            [
+                item("sherpa-onnx-runtime", "voice"), item("parakeet", "voice"),
+                item("silero-vad-v5", "voice"), item("qwen", "qwen3asr"),
+            ],
+            manager: DownloadManager(session: URLSession(configuration: configuration)))
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwen = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+
+        async let first = subject.runDownloads(artifacts: qwen.artifacts)
+        while !subject.state.isDownloading { await Task.yield() }
+        XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
+        switch subject.status(of: qwen) {
+        case .downloading, .finishing: break
+        default: XCTFail("got \(subject.status(of: qwen))")
+        }
+        _ = await first
+        XCTAssertEqual(subject.status(of: qwen), .installed)
+
+        // The other way round, with the sibling installed.
+        async let second = subject.runDownloads(artifacts: parakeet.artifacts)
+        while !subject.state.isDownloading { await Task.yield() }
+        XCTAssertEqual(subject.status(of: qwen), .installed)
+        _ = await second
+        XCTAssertEqual(subject.status(of: parakeet), .installed)
+    }
+
+    func testFailedDownloadOfOnePackageLeavesItsSiblingAlone() async throws {
+        // Nothing listens at these addresses, so every file fails.
+        let subject = try controller(sharedVoiceArtifacts())
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwen = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+        _ = await subject.runDownloads(artifacts: qwen.artifacts)
+        guard case .failed = subject.status(of: qwen) else {
+            return XCTFail("got \(subject.status(of: qwen))")
+        }
+        XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
+    }
+
+    func testAPausedDownloadOfTheFirstModelIsNotContinuedWithANewerOne() throws {
+        let staging = modelsRoot.deletingLastPathComponent().appendingPathComponent("staging")
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let old = staging.appendingPathComponent("gemma-4-E2B-skyfall_coreai_4k")
+        let new = staging.appendingPathComponent("gemma-4-E2B-skyfall_coreai_4k-1.1")
+        for file in [old, new] { try Data([1]).write(to: file) }
+        func model(_ id: String) -> ModelArtifact {
+            ModelArtifact(
+                id: id, group: "model", name: id, dest: "m.bin", url: "http://127.0.0.1:1/m", sha256: "0", bytes: 9,
+                license: "MIT", licenseURL: "https://example.com", gated: false
+            )
+        }
+        _ = try controller([model("gemma-4-E2B-skyfall_coreai_4k")])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
+        _ = try controller([model("gemma-4-E2B-skyfall_coreai_4k-1.1")])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.path))
+    }
+
+    func testTheInstalledSpeechEngineIsUsedInsteadOfAMissingOne() throws {
+        let artifacts = sharedVoiceArtifacts()
+        let subject = try controller(artifacts)
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwen = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+        // Nothing is there to change to.
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .parakeet)
+
+        for item in qwen.artifacts { try installFake(item, manager: subject.manager) }
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .qwen3ASR)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .appleSpeechAnalyzer), .appleSpeechAnalyzer)
+
+        // A paused download of the chosen one is waited for.
+        let own = try XCTUnwrap(artifacts.first { $0.id == "parakeet-tdt-0.6b-v3-int8" })
+        let staged = subject.manager.stagedURL(for: own, modelsRoot: modelsRoot)
+        try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 256).write(to: staged)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .parakeet)
+        try FileManager.default.removeItem(at: staged)
+
+        // With both, the choice stays; removing the chosen one moves it.
+        for item in parakeet.artifacts { try installFake(item, manager: subject.manager) }
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .qwen3ASR), .qwen3ASR)
+        _ = subject.remove(qwen)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .qwen3ASR), .parakeet)
+    }
+
+    func testRemovingOneVoicePackageKeepsSharedFilesForInstalledSibling() throws {
+        let artifacts = sharedVoiceArtifacts()
+        let subject = try controller(artifacts)
+        let parakeetPkg = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwenPkg = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+
+        for item in artifacts {
+            try installFake(item, manager: subject.manager)
+        }
+        XCTAssertEqual(subject.status(of: parakeetPkg), .installed)
+        XCTAssertEqual(subject.status(of: qwenPkg), .installed)
+
+        // Removing Parakeet must leave the shared runtime and VAD in place for Qwen3-ASR.
+        _ = subject.remove(parakeetPkg)
+        XCTAssertEqual(subject.status(of: parakeetPkg), .notInstalled)
+        XCTAssertEqual(subject.status(of: qwenPkg), .installed)
+
+        let runtime = try XCTUnwrap(artifacts.first { $0.id == "sherpa-onnx-runtime" })
+        let vad = try XCTUnwrap(artifacts.first { $0.id == "silero-vad-v5" })
+        XCTAssertTrue(subject.manager.isPresent(runtime, modelsRoot: modelsRoot))
+        XCTAssertTrue(subject.manager.isPresent(vad, modelsRoot: modelsRoot))
+
+        // Removing the remaining voice package removes the shared runtime and VAD too.
+        _ = subject.remove(qwenPkg)
+        XCTAssertEqual(subject.status(of: qwenPkg), .notInstalled)
+        XCTAssertFalse(subject.manager.isPresent(runtime, modelsRoot: modelsRoot))
+        XCTAssertFalse(subject.manager.isPresent(vad, modelsRoot: modelsRoot))
+    }
 }

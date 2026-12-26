@@ -44,4 +44,54 @@ import Testing
         #expect(opened.outcome(enabled: false, wanted: opened) == .discard)
         #expect(opened.outcome(enabled: false, wanted: MicChoice(deviceUID: nil, cancelsEcho: false)) == .discard)
     }
+
+    /// Chunks of 0.1 s until there is a verdict, or `seconds` are over.
+    private func feed(_ watch: inout EchoWatch, seconds: Double, rms: Double) -> EchoWatch.Verdict? {
+        for _ in 0..<Int(seconds * 10) {
+            if let verdict = watch.add(samples: 1600, rms: rms) { return verdict }
+        }
+        return nil
+    }
+
+    @Test("Echo cancellation comes back after the microphone was silent")
+    func silentMicrophone() {
+        // The lid is closed while Skyfall listens, for a short or a long time.
+        for closed in [0.5, 60] {
+            var watch = EchoWatch.cancelling()
+            #expect(feed(&watch, seconds: 5, rms: 0.01) == nil)
+            #expect(feed(&watch, seconds: 3, rms: 0) == .leaveOut)
+            watch = watch.withoutCancellation()
+            #expect(feed(&watch, seconds: closed, rms: 0) == nil)
+            #expect(feed(&watch, seconds: 1, rms: 0.01) == .tryAgain)
+        }
+        // It was closed from the start; opening it restarts the engine.
+        var watch = EchoWatch.cancelling()
+        #expect(feed(&watch, seconds: 3, rms: 0) == .leaveOut)
+        watch = watch.withoutCancellation()
+        #expect(feed(&watch, seconds: 60, rms: 0) == nil)
+        watch.restarted()
+        #expect(feed(&watch, seconds: 1, rms: 0.01) == .tryAgain)
+    }
+
+    @Test("Echo cancellation that only delivers silence is given up")
+    func silentEchoCancellation() {
+        var watch = EchoWatch.cancelling()
+        #expect(feed(&watch, seconds: 3, rms: 0) == .leaveOut)
+        watch = watch.withoutCancellation()
+        // A microphone may need a moment.
+        #expect(feed(&watch, seconds: 0.5, rms: 0) == nil)
+        #expect(feed(&watch, seconds: 1, rms: 0.01) == .notWorking)
+        // For good: no restart each time the microphone is muted.
+        #expect(feed(&watch, seconds: 10, rms: 0) == nil)
+        #expect(feed(&watch, seconds: 1, rms: 0.01) == nil)
+    }
+
+    @Test("A short silence changes nothing")
+    func shortSilence() {
+        var watch = EchoWatch.cancelling()
+        for _ in 0..<5 {
+            #expect(feed(&watch, seconds: 1.5, rms: 0) == nil)
+            #expect(feed(&watch, seconds: 0.1, rms: 0.01) == nil)
+        }
+    }
 }

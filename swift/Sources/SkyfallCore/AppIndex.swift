@@ -187,8 +187,17 @@ public struct AppIndex: Sendable {
     /// Extensions and XPC services run as processes of their own, but have no
     /// window to open: "Trackpad (System Settings)", or the
     /// "ThemeWidgetControlViewService" of an app that is open.
-    static func isHelper(_ bundleURL: URL?) -> Bool {
-        ["appex", "xpc"].contains(bundleURL?.pathExtension ?? "")
+    ///
+    /// An app can also keep helper apps inside its own bundle that run under
+    /// its name without a Dock icon (a browser's "Browser Helper.app" is
+    /// called like the browser). With the app open its name would mean two
+    /// apps, and "open" would not know which. An app with a Dock icon inside
+    /// another one (Xcode's Simulator) is an app of its own.
+    static func isHelper(_ bundleURL: URL?, inDock: Bool = true) -> Bool {
+        guard let bundleURL else { return false }
+        if ["appex", "xpc"].contains(bundleURL.pathExtension) { return true }
+        let inside = bundleURL.deletingLastPathComponent().pathComponents.contains { $0.hasSuffix(".app") }
+        return inside && !inDock
     }
 
     private static func runningApplications() -> [AppRef] {
@@ -196,8 +205,9 @@ public struct AppIndex: Sendable {
         var seen: Set<String> = []
         for application in NSWorkspace.shared.runningApplications {
             guard let bundleId = application.bundleIdentifier, !seen.contains(bundleId) else { continue }
+            // Before the id counts as seen: a helper can share it with its app.
+            if isHelper(application.bundleURL, inDock: application.activationPolicy == .regular) { continue }
             seen.insert(bundleId)
-            if isHelper(application.bundleURL) { continue }
             let name = application.localizedName ?? URL(fileURLWithPath: application.bundleURL?.path ?? "")
                 .deletingPathExtension().lastPathComponent
             result.append(AppRef(bundleId: bundleId, name: name, url: application.bundleURL?.path))
@@ -317,6 +327,14 @@ public struct AppIndex: Sendable {
         guard !key.isEmpty else { return false }
         return Language.nicknames[key] == AppIndex.joined(app.name)
             || localNames[app.bundleId]?.contains { AppIndex.joined($0) == key } == true
+    }
+
+    /// True when the name is an app's in another language or a nickname, and no
+    /// app calls itself that.
+    func isOnlyTranslated(_ name: String) -> Bool {
+        let key = AppIndex.joined(name)
+        return AppIndex.aliases[name] == nil && apps.contains { isCalled($0, key) }
+            && !apps.contains { AppIndex.joined($0.name) == key }
     }
 
     /// `resolve` for a name with something attached: a particle, or

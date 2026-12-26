@@ -28,53 +28,6 @@ extension AgentLimits {
     }
 }
 
-struct AgentLimitsSection: View {
-    @Environment(\.l10n) private var l10n
-    @Binding var agents: AgentSettings
-    /// Agents that are there now, by the name they are shown with.
-    let connected: [String]
-
-    private struct Edited: Identifiable { let id: String }
-    @State private var edited: Edited?
-
-    static func names(connected: [String], limited: some Sequence<String>) -> [String] {
-        Set(connected).union(limited).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
-
-    var body: some View {
-        let names = Self.names(connected: connected, limited: agents.limits.keys)
-        if !names.isEmpty {
-            Section {
-                ForEach(names, id: \.self) { name in
-                    LabeledContent {
-                        Button(l10n.string("limits.edit", table: .settings)) { edited = Edited(id: name) }
-                            .controlSize(.small)
-                            .accessibilityLabel(l10n.format("limits.label", table: .settings, name))
-                    } label: {
-                        Text(name).lineLimit(1)
-                        TimelineView(.everyMinute) { context in
-                            Text(agents.limits(for: name).summary(at: context.date, l10n: l10n)).lineLimit(2)
-                        }
-                    }
-                }
-            } header: {
-                Text(l10n.string("limits.title", table: .settings))
-            } footer: {
-                SettingsFootnote(
-                    l10n.string("limits.detail", table: .settings),
-                    symbol: "person.badge.shield.checkmark"
-                )
-            }
-            .sheet(item: $edited) { agent in
-                AgentLimitsSheet(name: agent.id, limits: Binding(
-                    get: { agents.limits(for: agent.id) }, set: { agents.setLimits($0, for: agent.id) }
-                ))
-                .skyfallLocalization(l10n)
-            }
-        }
-    }
-}
-
 struct AgentLimitsSheet: View {
     @Environment(\.l10n) private var l10n
     let name: String
@@ -119,6 +72,10 @@ struct AgentLimitsSheet: View {
                     }
                 } header: {
                     Text(l10n.format("limits.for", table: .settings, name))
+                } footer: {
+                    SettingsFootnote(
+                        l10n.string("limits.detail", table: .settings), symbol: "person.badge.shield.checkmark"
+                    )
                 }
                 Section {
                     Picker(l10n.string("limits.apps", table: .settings), selection: Binding(
@@ -154,6 +111,6 @@ struct AgentLimitsSheet: View {
             }
             .padding()
         }
-        .frame(width: 440, height: 440)
+        .frame(width: 440, height: 500)
     }
 }

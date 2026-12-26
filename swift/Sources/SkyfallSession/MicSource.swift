@@ -41,11 +41,64 @@ extension MicChoice {
     }
 }
 
+/// Is it echo cancellation that delivers nothing but zeros, or the microphone?
+/// Zeros also come from one that is off, such as the built-in one with the lid
+/// closed. So the microphone is listened to without echo cancellation before
+/// that is given up.
+struct EchoWatch {
+    enum Verdict { case leaveOut, tryAgain, notWorking }
+
+    /// 2 s at 16 kHz.
+    static let silenceLimit = 32000
+
+    let cancelsEcho: Bool
+    /// The microphone itself may have been silent: echo cancellation gets
+    /// another try when there is sound.
+    private(set) var retries: Bool
+    private(set) var decided = false
+    private var silentSamples = 0
+    private var heard = false
+
+    static func cancelling() -> EchoWatch { EchoWatch(cancelsEcho: true, retries: false) }
+
+    /// For the same microphone without echo cancellation. When that has
+    /// delivered sound before, it does work.
+    func withoutCancellation() -> EchoWatch { EchoWatch(cancelsEcho: false, retries: heard) }
+
+    private init(cancelsEcho: Bool, retries: Bool) {
+        self.cancelsEcho = cancelsEcho
+        self.retries = retries
+    }
+
+    mutating func restarted() { silentSamples = 0 }
+
+    mutating func add(samples: Int, rms: Double) -> Verdict? {
+        guard !decided else { return nil }
+        if rms == 0 {
+            silentSamples += samples
+            guard silentSamples > Self.silenceLimit else { return nil }
+            silentSamples = 0
+            if cancelsEcho {
+                decided = true
+                return .leaveOut
+            }
+            retries = true
+            return nil
+        }
+        silentSamples = 0
+        heard = true
+        guard !cancelsEcho else { return nil }
+        decided = true
+        return retries ? .tryAgain : .notWorking
+    }
+}
+
 final class MicSource: @unchecked Sendable {
     private var engine = AVAudioEngine()
-    /// 16 kHz mono float samples, plus the chunk's RMS level.
-    var onChunk: (([Float], Double) -> Void)?
-    /// After each start: true when echo cancellation is wanted and left out.
+    /// 16 kHz mono, plus the chunk's RMS level.
+    var onChunk: ((CleanedSound, Double) -> Void)?
+    /// True when echo cancellation is wanted and does not work. Not while the
+    /// microphone is silent, which says nothing about it.
     var onEchoCancellation: ((Bool) -> Void)?
     private var observer: NSObjectProtocol?
     private let restarts = DispatchQueue(label: "skyfall.mic.restart")
@@ -57,10 +110,15 @@ final class MicSource: @unchecked Sendable {
     private let cancelsEcho: Bool
     /// The system input it did not work with. Another one gets a new try.
     private var echoFailedOn: AudioDeviceID?
-    private var silentSamples = 0
+    /// Used on the tap's thread; elsewhere only while there is no tap.
+    private var echoWatch: EchoWatch?
+    /// Counts the starts: a verdict about an earlier one is out of date.
+    private var starts = 0
     /// What `listen` set up. Not read back from the engine: with echo
     /// cancellation that names another device.
     private var setup: Setup?
+    /// Skyfall's own echo cancellation, for microphones macOS has none for.
+    private var ownCanceller: OwnEchoCancellation?
 
     init(deviceUID: String? = nil, cancelsEcho: Bool = false) {
         self.deviceUID = deviceUID
@@ -74,8 +132,8 @@ final class MicSource: @unchecked Sendable {
         var device: AudioDeviceID?
         var cancelsEcho: Bool
 
-        /// Echo cancellation always listens to the system's input. For another
-        /// microphone it is left out; `ReplyEcho` still knows the replies.
+        /// The echo cancellation of macOS always listens to the system's input.
+        /// Another microphone gets Skyfall's own (`OwnEchoCancellation`).
         init(
             wanted: AudioDeviceID?, systemDefault: AudioDeviceID?, cancelsEcho: Bool,
             echoFailedOn: AudioDeviceID? = nil
@@ -148,13 +206,29 @@ final class MicSource: @unchecked Sendable {
 
     private func listen() throws {
         let systemDefault = AudioInputs.systemDefault()
-        var setup = setup(systemDefault: systemDefault)
-        if engine.inputNode.isVoiceProcessingEnabled, !setup.cancelsEcho { renewEngine() }
-        if setup.cancelsEcho, !startEchoCancellation() {
+        let setup = setup(systemDefault: systemDefault)
+        do {
+            try listen(setup, systemDefault: systemDefault)
+        } catch where setup.cancelsEcho {
+            // Listening without it is better than not at all.
             echoFailedOn = systemDefault ?? AudioDeviceID(kAudioObjectUnknown)
-            setup = self.setup(systemDefault: systemDefault)
+            echoWatch = nil
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
             renewEngine()
+            do {
+                try listen(self.setup(systemDefault: systemDefault), systemDefault: systemDefault)
+            } catch {
+                // It is the microphone, which may just be connecting.
+                echoFailedOn = nil
+                throw error
+            }
         }
+    }
+
+    private func listen(_ setup: Setup, systemDefault: AudioDeviceID?) throws {
+        if engine.inputNode.isVoiceProcessingEnabled, !setup.cancelsEcho { renewEngine() }
+        if setup.cancelsEcho { try startEchoCancellation() }
         let input = engine.inputNode
         self.setup = setup
         // Before the format is read: it is the device's.
@@ -166,17 +240,53 @@ final class MicSource: @unchecked Sendable {
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw MicError.noInputFormat }
         // Processed sound is on the first channel; the others are raw.
-        let processed = input.isVoiceProcessingEnabled
-        let resampler = MicResampler(firstChannelOnly: processed)
-        silentSamples = 0
-        input.installTap(onBus: 0, bufferSize: 2400, format: nil) { [weak self] buffer, _ in
+        let resampler = MicResampler(firstChannelOnly: input.isVoiceProcessingEnabled)
+        if setup.cancelsEcho {
+            echoWatch = .cancelling()
+        } else if echoWatch?.cancelsEcho == true {
+            // Another microphone, which is used without.
+            echoWatch = nil
+        } else {
+            echoWatch?.restarted()
+        }
+        starts += 1
+        let start = starts
+        let undecided = echoWatch.map { !$0.decided } ?? false
+        let own = cancelsEcho && !setup.cancelsEcho ? startOwnCanceller() : nil
+        if own == nil { stopOwnCanceller() }
+        input.installTap(onBus: 0, bufferSize: 2400, format: nil) { [weak self] buffer, when in
             guard let (samples, rms) = resampler.convert(buffer) else { return }
-            if processed { self?.checkEchoCancellation(samples: samples.count, rms: rms, on: systemDefault) }
-            self?.onChunk?(samples, rms)
+            if let self, let verdict = echoWatch?.add(samples: samples.count, rms: rms) {
+                restarts.async { self.follow(verdict, start: start, device: systemDefault) }
+            }
+            if let own {
+                own.heard(samples, at: AVAudioTime.seconds(forHostTime: when.hostTime) - resampler.heldBack)
+            } else {
+                self?.onChunk?(CleanedSound(voice: samples, judged: samples), rms)
+            }
         }
         engine.prepare()
         try engine.start()
-        onEchoCancellation?(cancelsEcho && !setup.cancelsEcho)
+        // Works here: a microphone it failed on before gets a new try.
+        if setup.cancelsEcho { echoFailedOn = nil }
+        onEchoCancellation?(cancelsEcho && !setup.cancelsEcho && !undecided && own == nil)
+    }
+
+    private func follow(_ verdict: EchoWatch.Verdict, start: Int, device: AudioDeviceID?) {
+        guard !stopped, start == starts else { return }
+        switch verdict {
+        case .leaveOut:
+            echoFailedOn = device ?? AudioDeviceID(kAudioObjectUnknown)
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            echoWatch = echoWatch?.withoutCancellation()
+            restart(attemptsLeft: 5)
+        case .tryAgain:
+            echoFailedOn = nil
+            restart(attemptsLeft: 5)
+        case .notWorking:
+            onEchoCancellation?(ownCanceller == nil)
+        }
     }
 
     /// An engine that has cancelled echo refuses to change to another device,
@@ -186,33 +296,27 @@ final class MicSource: @unchecked Sendable {
         observeEngine()
     }
 
-    /// False when the device can't do it; listening without it is better than
-    /// not at all.
-    private func startEchoCancellation() -> Bool {
-        let input = engine.inputNode
-        guard !input.isVoiceProcessingEnabled else { return true }
-        do {
-            try input.setVoiceProcessingEnabled(true)
-        } catch {
-            return false
+    /// nil without the library or Screen Recording.
+    private func startOwnCanceller() -> OwnEchoCancellation? {
+        if ownCanceller == nil {
+            ownCanceller = OwnEchoCancellation { [weak self] sound, rms in self?.onChunk?(sound, rms) }
         }
+        return ownCanceller
+    }
+
+    private func stopOwnCanceller() {
+        ownCanceller?.stop()
+        ownCanceller = nil
+    }
+
+    private func startEchoCancellation() throws {
+        let input = engine.inputNode
+        guard !input.isVoiceProcessingEnabled else { return }
+        try input.setVoiceProcessingEnabled(true)
         // Skyfall listens all the time: music must not stay turned down.
         input.voiceProcessingOtherAudioDuckingConfiguration = .init(
             enableAdvancedDucking: false, duckingLevel: .min
         )
-        return true
-    }
-
-    /// A device that delivers nothing but zeros this way is used without.
-    /// Runs on the tap's thread.
-    private func checkEchoCancellation(samples: Int, rms: Double, on device: AudioDeviceID?) {
-        silentSamples = rms == 0 ? silentSamples + samples : 0
-        guard silentSamples > 32000 else { return }
-        silentSamples = 0
-        restarts.async {
-            self.echoFailedOn = device ?? AudioDeviceID(kAudioObjectUnknown)
-            self.restart(attemptsLeft: 5)
-        }
     }
 
     private func restart(attemptsLeft: Int) {
@@ -234,10 +338,51 @@ final class MicSource: @unchecked Sendable {
         removeDeviceListener()
         restarts.sync {
             stopped = true
+            stopOwnCanceller()
             if let observer { NotificationCenter.default.removeObserver(observer) }
             observer = nil
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
+        }
+    }
+}
+
+/// Takes what the Mac plays out of any microphone's sound.
+final class OwnEchoCancellation: @unchecked Sendable {
+    /// Both sounds meet here, so the audio thread waits for nothing.
+    private let queue = DispatchQueue(label: "skyfall.echo", qos: .userInteractive)
+    private var aligner: EchoAligner
+    private let system: SystemSound
+    private let deliver: (CleanedSound, Double) -> Void
+
+    init?(deliver: @escaping (CleanedSound, Double) -> Void) {
+        guard SystemSound.isAllowed else { return nil }
+        self.deliver = deliver
+        aligner = EchoAligner(canceller: EchoCanceller())
+        system = SystemSound(queue: queue)
+        system.onCapturing = { [weak self] on in
+            guard let self else { return }
+            send(aligner.setCapturing(on))
+        }
+        system.onSamples = { [weak self] samples, time in
+            guard let self else { return }
+            send(aligner.played(samples, at: time))
+        }
+        system.start()
+    }
+
+    /// `time`: of the first sample, in seconds of the host clock.
+    func heard(_ samples: [Float], at time: Double) {
+        queue.async { self.send(self.aligner.heard(samples, at: time)) }
+    }
+
+    func stop() { system.stop() }
+
+    private func send(_ sounds: [CleanedSound]) {
+        for sound in sounds where !sound.voice.isEmpty {
+            // Of what counts as speech: a video must not move the waveform.
+            let power = sound.judged.reduce(0) { $0 + Double($1 * $1) } / Double(sound.judged.count)
+            deliver(sound, power.squareRoot())
         }
     }
 }
@@ -254,6 +399,12 @@ final class MicResampler {
     private var converter: AVAudioConverter?
     private var channel = 0
     private let firstChannelOnly: Bool
+    /// Seconds given to the converter and got from it.
+    private var given = 0.0
+    private var got = 0.0
+    /// How much older than the buffer's the first sample of the last result is: the converter keeps some back, up to
+    /// 30 ms and not always the same.
+    private(set) var heldBack = 0.0
 
     init(firstChannelOnly: Bool = false) {
         self.firstChannelOnly = firstChannelOnly
@@ -287,6 +438,8 @@ final class MicResampler {
                 commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false
             ) else { return nil }
             converter = AVAudioConverter(from: mono, to: Self.target)
+            given = 0
+            got = 0
         }
         guard let converter,
             let input = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: buffer.frameLength),
@@ -306,6 +459,9 @@ final class MicResampler {
             status.pointee = .haveData
             return input
         }
+        heldBack = given - got
+        given += Double(count) / rate
+        got += Double(output.frameLength) / 16000
         return (Array(UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength))), rms)
     }
 }

@@ -47,14 +47,14 @@ enum SettingsTab: String, CaseIterable {
 
     var height: CGFloat {
         switch self {
-        case .general: return 620
+        case .general: return 720
         case .actions: return 560
         case .pointing: return 500
         case .cursor: return 545
         case .voice: return 750
         case .agents: return 640
         case .privacy: return 270
-        case .models: return 470
+        case .models: return 530
         case .about: return 410
         }
     }
@@ -121,8 +121,13 @@ final class SettingsController {
     var onRelaunch: (() -> Void)?
     var canRelaunch: (() -> Bool)?
 
-    init(l10n: L10n = .english) {
+    private let echoSettings: VoiceSettings
+
+    init(l10n: L10n = .english, echoSettings: VoiceSettings = VoiceSettings()) {
         self.l10n = l10n
+        self.echoSettings = echoSettings
+        speakReplies = echoSettings.speakReplies
+        ignoresMacSound = echoSettings.ignoresMacSound
         agentsModel = AgentsModel(l10n: l10n)
     }
 
@@ -131,16 +136,20 @@ final class SettingsController {
     }
     var micEnabled: Bool = VoiceSettings().voiceInput
     var onEchoCancellationChange: (() -> Void)?
-    var speakReplies: Bool = VoiceSettings().speakReplies {
-        didSet { changeEcho { $0.speakReplies = speakReplies } }
+    var onRepliesDisabled: (() -> Void)?
+    var speakReplies: Bool {
+        didSet {
+            changeEcho { $0.speakReplies = speakReplies }
+            if oldValue && !speakReplies { onRepliesDisabled?() }
+        }
     }
-    var ignoresMacSound: Bool = VoiceSettings().ignoresMacSound {
+    var ignoresMacSound: Bool {
         didSet { changeEcho { $0.ignoresMacSound = ignoresMacSound } }
     }
 
     /// The microphone restarts only when the two switches together change it.
     private func changeEcho(_ change: (VoiceSettings) -> Void) {
-        let settings = VoiceSettings()
+        let settings = echoSettings
         let before = settings.cancelsEcho
         change(settings)
         if settings.cancelsEcho != before { onEchoCancellationChange?() }
@@ -167,11 +176,24 @@ final class SettingsController {
         didSet { VoiceSettings().activation = activation }
     }
     var holdToTalk: Bool { activation == .holdToTalk }
+    var onIdleBarChange: (() -> Void)?
+    var idleBar = IdleBar.saved() {
+        didSet { idleBar.save() }
+    }
     var typeShortcut = TypeShortcut.saved() {
         didSet { typeShortcut.save() }
     }
     var voiceEngine: VoiceEngineKind = VoiceSettings().engine {
         didSet { VoiceSettings().engine = voiceEngine }
+    }
+
+    /// The choice was changed outside of this window.
+    func adoptSpeechEngine() {
+        voiceEngine = VoiceSettings().engine
+        refresh()
+    }
+    var fasterAnswers = ModelSettings().fasterAnswers {
+        didSet { ModelSettings().fasterAnswers = fasterAnswers }
     }
     var lastActionMs: Double?
     var medianActionMs: Double?
@@ -186,9 +208,13 @@ final class SettingsController {
     var onActivationChange: ((VoiceActivation) -> Void)?
     var onTypeShortcutChange: ((TypeShortcut) -> Void)?
     var onVoiceEngineChange: ((VoiceEngineKind) -> Void)?
+    var onFasterAnswersChange: (() -> Void)?
     var onInputDeviceChange: (() -> Void)?
     var onSpeechLanguageChange: (() -> Void)?
-    var onPreviewVoice: (() -> Void)?
+    let replySample = ReplySample()
+    /// Plays the sample of the voice for replies, or stops it.
+    var onReplySample: (() -> Void)?
+    var onReplyEngineChange: (() -> Void)?
     var onMicrophoneAllowed: (() -> Void)?
     var onOpenHistory: (() -> Void)?
     /// For the input level.
@@ -347,6 +373,11 @@ final class SettingsController {
                 VoiceSettings().staysAwakeSeconds = $0
                 self.refresh()
             }),
+            idleBar: Binding(get: { self.idleBar }, set: {
+                self.idleBar = $0
+                self.onIdleBarChange?()
+                self.refresh()
+            }),
             typeShortcut: Binding(get: { self.typeShortcut }, set: {
                 self.typeShortcut = $0
                 self.onTypeShortcutChange?($0)
@@ -357,6 +388,11 @@ final class SettingsController {
                 self.onVoiceEngineChange?($0)
                 self.refresh()
             }),
+            fasterAnswers: Binding(get: { self.fasterAnswers }, set: {
+                self.fasterAnswers = $0
+                self.onFasterAnswersChange?()
+                self.refresh()
+            }),
             lastActionMs: lastActionMs,
             medianActionMs: medianActionMs,
             demoMode: demoMode,
@@ -365,7 +401,10 @@ final class SettingsController {
             isOnScreen: { [weak self] in self?.window?.isVisible ?? false },
             onInputDeviceChange: { [weak self] in self?.onInputDeviceChange?() },
             onSpeechLanguageChange: { [weak self] in self?.onSpeechLanguageChange?() },
-            onPreviewVoice: { [weak self] in self?.onPreviewVoice?() },
+            replySample: replySample,
+            onReplySample: { [weak self] in self?.onReplySample?() },
+            onReplyEngineChange: { [weak self] in self?.onReplyEngineChange?() },
+            showModels: { [weak self] in self?.select(.models) },
             onMicrophoneAllowed: { [weak self] in self?.onMicrophoneAllowed?() },
             onOpenHistory: { [weak self] in self?.onOpenHistory?() }
         )
@@ -411,8 +450,10 @@ private struct SettingsPane: View {
     @Binding var activation: VoiceActivation
     @Binding var wakesOnNameAlone: Bool
     @Binding var staysAwakeSeconds: Double
+    @Binding var idleBar: IdleBar
     @Binding var typeShortcut: TypeShortcut
     @Binding var voiceEngine: VoiceEngineKind
+    @Binding var fasterAnswers: Bool
     let lastActionMs: Double?
     let medianActionMs: Double?
     let demoMode: Bool
@@ -421,7 +462,10 @@ private struct SettingsPane: View {
     let isOnScreen: () -> Bool
     let onInputDeviceChange: () -> Void
     let onSpeechLanguageChange: () -> Void
-    let onPreviewVoice: () -> Void
+    let replySample: ReplySample
+    let onReplySample: () -> Void
+    let onReplyEngineChange: () -> Void
+    let showModels: () -> Void
     let onMicrophoneAllowed: () -> Void
     let onOpenHistory: () -> Void
 
@@ -525,6 +569,15 @@ private struct SettingsPane: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        Section(l10n.string("idleBar.title", table: .settings)) {
+            Picker(selection: $idleBar) {
+                ForEach(IdleBar.allCases, id: \.self) { Text($0.title(l10n: l10n)).tag($0) }
+            } label: {
+                Text(l10n.string("idleBar.when", table: .settings))
+                Text(idleBar.detail(l10n: l10n))
+            }
+            .pickerStyle(.menu)
         }
         Section(l10n.string("shortcuts.title", table: .settings)) {
             Picker(selection: $typeShortcut) {
@@ -649,15 +702,11 @@ private struct SettingsPane: View {
         Section(l10n.string("voice.speech", table: .settings)) {
             Picker(selection: $voiceEngine) {
                 ForEach(VoiceEngineKind.allCases, id: \.self) { kind in
-                    Text(l10n.string(
-                        kind == .parakeet ? "voice.parakeet" : "voice.apple", table: .settings
-                    )).tag(kind)
+                    Text(l10n.string(Self.voiceEngineKey(kind), table: .settings)).tag(kind)
                 }
             } label: {
                 Text(l10n.string("voice.engine", table: .settings))
-                Text(l10n.string(
-                    voiceEngine == .parakeet ? "voice.parakeet.detail" : "voice.apple.detail", table: .settings
-                ))
+                Text(l10n.string(Self.voiceEngineDetailKey(voiceEngine), table: .settings))
             }
             .pickerStyle(.menu)
             SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
@@ -667,9 +716,28 @@ private struct SettingsPane: View {
                 Text(l10n.string("voice.speak", table: .settings))
                 Text(l10n.string("voice.speak.detail", table: .settings))
             }
-            ReplyVoiceRows(speaks: speakReplies, preview: onPreviewVoice)
+            ReplyVoiceRows(
+                speaks: speakReplies, sample: replySample, playSample: onReplySample,
+                engineChanged: onReplyEngineChange, showModels: showModels
+            )
         }
         SpeechCorrectionsSection()
+    }
+
+    private static func voiceEngineKey(_ kind: VoiceEngineKind) -> String {
+        switch kind {
+        case .parakeet: "voice.parakeet"
+        case .qwen3ASR: "voice.qwen3ASR"
+        case .appleSpeechAnalyzer: "voice.apple"
+        }
+    }
+
+    private static func voiceEngineDetailKey(_ kind: VoiceEngineKind) -> String {
+        switch kind {
+        case .parakeet: "voice.parakeet.detail"
+        case .qwen3ASR: "voice.qwen3ASR.detail"
+        case .appleSpeechAnalyzer: "voice.apple.detail"
+        }
     }
 
     // MARK: Models
@@ -684,6 +752,10 @@ private struct SettingsPane: View {
             }
         }
         Section {
+            Toggle(isOn: $fasterAnswers) {
+                Text(l10n.string("performance.faster", table: .settings))
+                Text(l10n.string("performance.faster.detail", table: .settings))
+            }
             if let lastActionMs, let medianActionMs {
                 LabeledContent(l10n.string("performance.last", table: .settings), value: duration(lastActionMs))
                 LabeledContent(l10n.string("performance.median", table: .settings), value: duration(medianActionMs))
@@ -771,6 +843,88 @@ private struct SettingsPane: View {
     }
 }
 
+/// A newer language model, under the installed one; nothing without an offer.
+private struct ModelUpdateRow: View {
+    @Environment(\.l10n) private var l10n
+    @ObservedObject var updater: ModelUpdater
+    /// Its progress is published here.
+    @ObservedObject var state: OnboardingState
+
+    var body: some View {
+        if let offer = updater.offer {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    Circle().fill(.blue).frame(width: 8, height: 8).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l10n.format("models.new", table: .settings, offer.version))
+                        if let note = offer.notes[l10n.language.rawValue] ?? offer.notes["en"] {
+                            Text(note).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    buttons
+                }
+                if updater.stage == .downloading, !isFinishing {
+                    ProgressView(value: Double(updater.received), total: Double(max(offer.bytes, 1)))
+                        .accessibilityLabel(l10n.string("models.new.progress", table: .settings))
+                } else if updater.stage == .switching || isFinishing {
+                    ProgressView().progressViewStyle(.linear)
+                        .accessibilityLabel(l10n.string("models.new.progress", table: .settings))
+                }
+                status(offer).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var isFinishing: Bool { updater.stage == .downloading && state.downloadPhase == .verifying }
+
+    @ViewBuilder private var buttons: some View {
+        switch updater.stage {
+        case .idle, .failed:
+            if updater.isNew { Button(l10n.string("update.later", table: .settings)) { updater.putOff() } }
+            Button(l10n.string(isPaused ? "models.resume" : "models.new.update", table: .settings)) {
+                Task { await updater.install() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(state.isDownloading)
+        case .downloading:
+            Button(l10n.string("models.pause", table: .settings)) { updater.pause() }.disabled(isFinishing)
+        case .waiting, .switching:
+            EmptyView()
+        }
+    }
+
+    private var isPaused: Bool { updater.stage == .idle && updater.received > 0 }
+
+    @ViewBuilder private func status(_ offer: ModelRelease) -> some View {
+        switch updater.stage {
+        case .idle where isPaused:
+            Text(l10n.format("models.paused", table: .settings, size(updater.received), size(offer.bytes)))
+        case .idle:
+            Text(l10n.format("models.new.size", table: .settings, size(offer.bytes)))
+        case .downloading where isFinishing:
+            Text(l10n.string("models.finishing", table: .settings))
+        case .downloading:
+            Text(l10n.format("models.received", table: .settings, size(updater.received), size(offer.bytes)))
+                .monospacedDigit()
+        case .waiting:
+            Text(l10n.string("models.new.waiting", table: .settings))
+        case .switching:
+            Text(l10n.string("models.new.switching", table: .settings))
+        case .failed(let reason):
+            Label(
+                l10n.format("models.new.failed", table: .settings, reason),
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .foregroundStyle(.red)
+        }
+    }
+
+    private func size(_ bytes: Int64) -> String {
+        l10n.format("models.gb", table: .settings, Double(bytes) / 1_000_000_000)
+    }
+}
+
 /// The download rows of the Models tab, one section per package.
 private struct ModelsSections: View {
     @Environment(\.l10n) private var l10n
@@ -781,8 +935,9 @@ private struct ModelsSections: View {
 
     var body: some View {
         ForEach(controller.packages) { package in
-            Section(l10n.string(package.kind == .language ? "models.language" : "models.voice", table: .settings)) {
+            Section(l10n.string("models.\(package.id)", table: .settings)) {
                 row(package, status: controller.status(of: package))
+                if package.kind == .language { ModelUpdateRow(updater: controller.modelUpdater, state: state) }
             }
         }
         .alert(
@@ -794,7 +949,7 @@ private struct ModelsSections: View {
             Button(l10n.string("cancel", table: .settings), role: .cancel) {}
         } message: { package in
             Text(l10n.format(
-                package.kind == .language ? "models.remove.language" : "models.remove.voice",
+                "models.remove.\(package.id)",
                 table: .settings, size(package.bytes)
             ))
         }
@@ -806,9 +961,7 @@ private struct ModelsSections: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(package))
-                    Text(package.kind == .language
-                         ? l10n.string("models.language.detail", table: .settings)
-                         : l10n.string("models.voice.detail", table: .settings))
+                    Text(l10n.string("models.\(package.id).detail", table: .settings))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -937,7 +1090,16 @@ private struct ModelsSections: View {
     }
 
     private func title(_ package: ModelPackage) -> String {
-        l10n.string(package.kind == .language ? "models.gemma" : "models.parakeet", table: .settings)
+        if package.kind == .language, let version = package.artifacts.first?.version {
+            return l10n.string("models.gemma", table: .settings) + " " + version
+        }
+        let key = switch package.kind {
+        case .language: "models.gemma"
+        case .voice: "models.parakeet"
+        case .qwen3ASR: "models.qwen3"
+        case .tts: "models.kokoro"
+        }
+        return l10n.string(key, table: .settings)
     }
 
     private func size(_ bytes: Int64) -> String {

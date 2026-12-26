@@ -2,8 +2,12 @@
 "icon.allowed" = "已允许在所有 App 中操作";
 "icon.allApps" = "，已允许在所有 App 中操作";
 "icon.muted" = "，麦克风已静音";
+"icon.waiting" = "，正在等待“Hey Skyfall”";
+"icon.listening" = "，麦克风已开启";
 "bar.drag" = "拖移可移动，连按两下可还原位置。";
-"bar.type" = "点按可输入请求，拖移可移动。";
+"bar.type.muted" = "麦克风已关闭。点按可输入请求，拖移可移动。";
+"bar.type.waiting" = "正在等待“Hey Skyfall”。点按可输入请求，拖移可移动。";
+"bar.type.listening" = "麦克风已开启。点按可输入请求，拖移可移动。";
 "bar.resumeHelp" = "继续执行已暂停的操作";
 "bar.resumeLabel" = "继续执行操作";
 "bar.undoShortcut" = "%@ %@";
@@ -187,6 +191,7 @@
 "status.capture" = "屏幕捕捉失败";
 "status.micFailed" = "麦克风启动失败，%@";
 "status.voiceUnavailable" = "语音组件不可用，缺少 sherpa-onnx 动态库、Parakeet 模型或 Silero VAD";
+"status.qwen3Unavailable" = "语音组件不可用，缺少 sherpa-onnx 动态库、Qwen3-ASR 模型或 Silero VAD";
 "status.appleFailed" = "Apple 语音识别不可用，%@";
 "status.walkFailed" = "读取屏幕失败，%@";
 "status.cascadeFailed" = "请求处理失败，%@";
