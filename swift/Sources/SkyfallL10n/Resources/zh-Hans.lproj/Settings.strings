@@ -91,6 +91,7 @@
 "models.remove.qwen3ASR" = "移除后，Qwen3-ASR 语音识别将无法使用。重新下载需要 %@。";
 "models.resume" = "继续";
 "models.resume.label" = "继续下载 %@";
+"models.retrying" = "连接已断开，正在重试…";
 "models.speed" = "%.0f MB/s";
 "models.tts" = "朗读回复";
 "models.tts.detail" = "可选的中文和英文回复声音。";

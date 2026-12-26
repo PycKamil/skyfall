@@ -550,6 +550,59 @@ func heardApp(_ name: String, elements: [Element]) -> AppRef? {
     return elements.contains { $0.enabled && AppIndex.joined($0.label) == heard } ? nil : app
 }
 
+/// Words that say what kind of control is meant, not what it is called:
+/// "the Plugins button" is the control labelled "Plugins".
+private let controlKindWords: Set<String> = ["button", "tab", "link", "icon", "checkbox", "switch", "field", "item"]
+
+/// Words that say which one of a kind is meant, not what it is called: "the
+/// next tab" is the tab after this one, not a control labelled "Next". "The
+/// Next button" is that control.
+private let controlPositionWords: Set<String> = ["next", "previous", "last", "new"]
+
+/// The target without the kind word it ends in; nil when it ends in none,
+/// is nothing but one ("the button"), or only a position is left ("the next
+/// tab").
+func withoutControlKind(_ target: String) -> String? {
+    let words = target.split(separator: " ")
+    guard words.count > 1, let last = words.last, controlKindWords.contains(last.lowercased()) else { return nil }
+    let name = words.dropLast()
+    let named = name.first.map { ["the", "a", "an"].contains($0.lowercased()) } == true ? name.dropFirst() : name
+    guard let only = named.first else { return nil }
+    if named.count == 1, last.lowercased() != "button", controlPositionWords.contains(only.lowercased()) { return nil }
+    return name.joined(separator: " ")
+}
+
+/// Whether the request only asks to be shown where something is ("where is
+/// Recents", "point at Save"). Its answer is a mark or a question, never an
+/// action. Left out: "how do I…", which names a goal; "where is Share and
+/// click it", which goes on to an action; and "highlight…" / "underline…",
+/// which may ask for formatting ("underline the selected text").
+public func asksOnlyWhere(_ text: String) -> Bool {
+    guard case .single(.point(let target))? = parseRequest(text) else { return false }
+    return !target.hasPrefix("how do ") && !goesOnToAnAction(target)
+}
+
+/// Whether a point target carries a second request: "share and click it",
+/// "the sidebar, then close it". The grammar reads the whole of it as the
+/// thing to find, so what follows a joining word is looked at on its own: a
+/// command, or a click-style verb with an object (clicks are resolved by the
+/// cascade, not the grammar). "Find and Replace" is a name: "replace" alone
+/// is neither.
+private func goesOnToAnAction(_ target: String) -> Bool {
+    for separator in [" and then ", ", then ", " then ", " and ", ". "] {
+        var rest = Substring(target)
+        while let range = rest.range(of: separator) {
+            rest = rest[range.upperBound...]
+            if LEADING_VERBS.contains(where: { rest.hasPrefix($0 + " ") }) { return true }
+            switch parseRequest(String(rest)) {
+            case nil, .single(.point)?: continue
+            default: return true
+            }
+        }
+    }
+    return false
+}
+
 /// Point or underline a target without clicking. A unique AX match wins;
 /// otherwise the cascade asks.
 func guidancePlan(target: String, elements: [Element], highlight: Bool) -> InstantPlan? {
@@ -570,13 +623,19 @@ func guidancePlan(target: String, elements: [Element], highlight: Bool) -> Insta
             continues: false, note: "highlight"
         )
     }
-    let phrase = normalizePhrase(target)
-    let matches = ruleMatches(elements, phrase: phrase.isEmpty ? target : phrase)
-    let fuzzy = matches.isEmpty
-        ? elements.enumerated().filter { _, element in
+    func named(_ target: String) -> [Int] {
+        let phrase = normalizePhrase(target)
+        return ruleMatches(elements, phrase: phrase.isEmpty ? target : phrase)
+    }
+    var fuzzy = named(target)
+    if fuzzy.isEmpty {
+        fuzzy = elements.enumerated().filter { _, element in
             element.enabled && element.label.lowercased().contains(target.lowercased())
         }.map(\.offset)
-        : matches
+    }
+    // "Where is the Plugins button": no label carries the word "button". The
+    // name alone must be a label: "save" inside "Autosave" is another control.
+    if fuzzy.isEmpty, let name = withoutControlKind(target) { fuzzy = named(name) }
     guard fuzzy.count == 1 else {
         if fuzzy.isEmpty {
             return InstantPlan(
@@ -772,17 +831,24 @@ public func creationMatch(_ elements: [Element], task: String) -> Int? {
 /// display request or no single element matches.
 public func displayElementMatch(_ elements: [Element], task: String) -> Int? {
     guard let target = displayTarget(task) else { return nil }
-    let phrase = plainText(target)
-    guard !phrase.isEmpty else { return nil }
-    let exact = elements.enumerated().filter { _, element in
-        element.enabled && plainText(element.label) == phrase
-    }.map { $0.offset }
-    if exact.count == 1 { return exact[0] }
-    guard exact.isEmpty else { return nil }
-    let head = elements.enumerated().filter { _, element in
-        element.enabled && labelHead(element.label) == phrase
-    }.map { $0.offset }
-    return head.count == 1 ? head[0] : nil
+    /// The one element with this name; `several` when more than one has it.
+    func match(_ name: String) -> (index: Int?, several: Bool) {
+        let phrase = plainText(name)
+        guard !phrase.isEmpty else { return (nil, false) }
+        let exact = elements.enumerated().filter { _, element in
+            element.enabled && plainText(element.label) == phrase
+        }.map { $0.offset }
+        if exact.count == 1 { return (exact[0], false) }
+        guard exact.isEmpty else { return (nil, true) }
+        let head = elements.enumerated().filter { _, element in
+            element.enabled && labelHead(element.label) == phrase
+        }.map { $0.offset }
+        return (head.count == 1 ? head[0] : nil, head.count > 1)
+    }
+    let named = match(target)
+    if named.index != nil || named.several { return named.index }
+    // "Show me the Plugins button": the label is "Plugins".
+    return withoutControlKind(target).flatMap { match($0).index }
 }
 
 // ---------------------------------------------------------------------------

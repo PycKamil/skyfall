@@ -1065,6 +1065,10 @@ private struct ModelsSections: View {
 
     private func progressText(_ package: ModelPackage, received: Int64) -> String {
         var parts = [l10n.format("models.received", table: .settings, size(received), size(package.bytes))]
+        if state.downloadPhase == .retrying {
+            parts.append(l10n.string("models.retrying", table: .settings))
+            return parts.joined(separator: l10n.string("separator", table: .settings))
+        }
         let live = package.artifacts.compactMap { state.downloadProgress[$0.id] }.first {
             $0.received < ($0.total ?? 0)
         }
