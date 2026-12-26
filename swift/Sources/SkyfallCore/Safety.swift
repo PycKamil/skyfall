@@ -153,7 +153,7 @@ public func isUnaskedChange(task: String, element: Element) -> Bool {
 
 /// True when a dialog says that agreeing does something that cannot be taken
 /// back.
-func isRiskyDialog(_ text: String?) -> Bool {
+public func isRiskyDialog(_ text: String?) -> Bool {
     guard let text else { return false }
     return Language.any(\.dialogRisks, in: text)
 }

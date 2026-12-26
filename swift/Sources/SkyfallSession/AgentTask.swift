@@ -246,8 +246,8 @@ extension RealSession {
                     "Pictures are turned off. The person can turn them on in Skyfall, Settings \u{203A} Agents.", isError: true
                 )
             }
-            return await picture(of: call.app, limits: limits)
-        case .click, .type, .press, .scroll, .drag, .open:
+            return await picture(of: call.app, annotated: call.annotated ?? false, memory: memory, limits: limits)
+        case .click, .clickPoint, .type, .press, .scroll, .drag, .open:
             guard settings.access == .act, !limits.readsOnly else {
                 return AgentReply(
                     "The person lets \(limits.readsOnly ? "this agent" : "coding agents") read the screen only (Skyfall, Settings \u{203A} Agents).", isError: true
@@ -330,6 +330,34 @@ extension RealSession {
             }
             title = (element.menu == nil ? "Click" : "Choose") + " \u{201C}\(element.shownName)\u{201D}"
             plan = [.click(element: element, x: element.center.x, y: element.center.y)]
+        case .clickPoint:
+            guard let x = call.x, let y = call.y,
+                x.isFinite, y.isFinite, (0.0...1.0).contains(x), (0.0...1.0).contains(y)
+            else {
+                throw Refusal("Give normalized `x` and `y` coordinates between 0 and 1.")
+            }
+            try inKnownApp()
+            let currentFrame = windowFrameProvider?(front.pid)
+                ?? (targetOverride == nil ? workingWindowFrame(pid: front.pid) : nil)
+            guard let frame = currentFrame,
+                frame.origin.x.isFinite, frame.origin.y.isFinite,
+                frame.width.isFinite, frame.height.isFinite,
+                frame.width > 0, frame.height > 0
+            else {
+                throw Refusal("Could not determine the front window frame for `click_point`.")
+            }
+            if let pictured = memory.pictureWindow, pictured.pid == front.pid,
+                !windowFramesMatch(pictured.frame, frame)
+            {
+                throw Refusal(
+                    "The front window does not match the last `screenshot`. Take a new `screenshot` before calling `click_point`."
+                )
+            }
+            let globalX = frame.minX + x * frame.width
+            let globalY = frame.minY + y * frame.height
+            let cleanLabel = call.label.flatMap(AgentCall.shown) ?? "point"
+            title = "Click \(cleanLabel)"
+            plan = [.clickPoint(x: globalX, y: globalY, target: cleanLabel)]
         case .type:
             guard let element = try control() else { throw Refusal("Give the `id` of a field.") }
             guard let text = call.text, !text.isEmpty, text.count <= 5000 else {
@@ -447,21 +475,59 @@ extension RealSession {
         return target
     }
 
-    private func picture(of name: String?, limits: AgentLimits) async -> AgentReply {
+    private func picture(
+        of name: String?, annotated: Bool, memory: AgentMemory, limits: AgentLimits
+    ) async -> AgentReply {
         let target: TargetInfo
         do {
             target = try readable(name, front: await agentTarget(), limits: limits)
         } catch {
             return AgentReply((error as? Refusal)?.text ?? "\(error)", isError: true)
         }
-        guard CGPreflightScreenCaptureAccess() else {
-            return AgentReply("Skyfall has no Screen Recording permission. The person can give it in System Settings.", isError: true)
+        let captured: (data: Data, frame: CGRect)?
+        if let windowPictureProvider {
+            captured = await windowPictureProvider(target.pid)
+        } else {
+            guard CGPreflightScreenCaptureAccess() else {
+                return AgentReply("Skyfall has no Screen Recording permission. The person can give it in System Settings.", isError: true)
+            }
+            captured = await windowPictureWithFrame(pid: target.pid)
         }
-        guard let picture = await windowPicture(pid: target.pid) else {
+        guard let captured else {
             return AgentReply("\(target.appName) shows no window.", isError: true)
         }
-        var reply = AgentReply("The front window of \(target.appName).")
-        reply.picture = picture
+        memory.pictureWindow = AgentMemory.PictureWindow(pid: target.pid, frame: captured.frame)
+        guard annotated else {
+            var reply = AgentReply("The front window of \(target.appName).")
+            reply.picture = captured.data
+            return reply
+        }
+        guard let screen = await readWindow(target),
+            captured.frame.width > 0, captured.frame.height > 0
+        else {
+            var reply = AgentReply("The front window of \(target.appName) (control annotation unavailable for this window).")
+            reply.picture = captured.data
+            return reply
+        }
+        let place = AgentMemory.Place(pid: target.pid, app: target.appName)
+        memory.place = place
+        memory.beginLook()
+        let markedElements = markableElements(from: screen.reading).map { element -> Element in
+            var copy = element
+            copy.id = memory.id(of: element, in: place)
+            return copy
+        }
+        guard let result = annotateWindowJPEG(captured.data, elements: markedElements, windowFrame: captured.frame) else {
+            var reply = AgentReply("The front window of \(target.appName) (could not annotate controls).")
+            reply.picture = captured.data
+            return reply
+        }
+        var reply = AgentReply(
+            "The front window of \(target.appName) (annotated with \(result.markedCount) control id"
+                + "\(result.markedCount == 1 ? "" : "s")). Use `click` or `type` with those ids, "
+                + "or `click_point` for unmarked visuals."
+        )
+        reply.picture = result.data
         return reply
     }
 

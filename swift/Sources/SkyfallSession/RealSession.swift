@@ -447,6 +447,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var liveURLOpener: (@Sendable (URL, AppRef?) -> Bool)?
     /// Tests/bench: the focused field of the injected screen.
     public var focusedFieldProvider: (@Sendable () -> FocusedField?)?
+    /// Tests: live AX element under a `click_point` for safety and second-opinion checks.
+    public var hitElementProvider: (@Sendable (CGPoint, pid_t) -> Element?)?
+    /// Tests: front window frame for `click_point` coordinate conversion and window matching.
+    public var windowFrameProvider: (@Sendable (pid_t) -> CGRect?)?
+    /// Tests: window screenshot and captured frame for `screenshot`.
+    public var windowPictureProvider: (@Sendable (pid_t) async -> (data: Data, frame: CGRect)?)?
     /// Tests: whether macOS shows a password or permission prompt.
     public var systemPromptProvider: (@Sendable () -> Bool)?
     /// Tests: called right after one action posts, before settle waiting.
@@ -2313,19 +2319,30 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// an answer from it the person is asked too: a check that is switched on
     /// must not be left out without a word.
     private func doubt(about action: PlannedAction, agent: AgentTask, appName: String, pid: Int32) async -> String? {
+        let checkedAction: PlannedAction
+        if case .clickPoint(let x, let y, _) = action {
+            guard let hit = clickPointHit(x: x, y: y, targetPid: pid),
+                isNamedClickPointControl(hit)
+            else {
+                return "Skyfall could not identify the control at that point, so it asks you."
+            }
+            checkedAction = .click(element: hit, x: x, y: y)
+        } else {
+            checkedAction = action
+        }
         // What is not asked about needs no look at the window.
-        guard agentStepContext(action, app: appName) != nil else { return nil }
+        guard agentStepContext(checkedAction, app: appName) != nil else { return nil }
         var target = TargetInfo(appName: appName, pid: pid)
         var items: [WindowItem] = []
         var app = appName
-        if case .openURL = action {
-            app = permissionApp(for: action, expectedName: appName, expectedPid: pid)?.name ?? appName
+        if case .openURL = checkedAction {
+            app = permissionApp(for: checkedAction, expectedName: appName, expectedPid: pid)?.name ?? appName
         } else {
             target.location = targetOverride == nil ? TargetReader.windowTitle(pid: pid) : targetOverride?.location
             items = await readWindow(target)?.reading.items ?? []
         }
         guard let context = agentStepContext(
-            action, app: app, window: target.location, items: items, earlier: agent.memory.earlier
+            checkedAction, app: app, window: target.location, items: items, earlier: agent.memory.earlier
         ) else { return nil }
         guard let model = await readyModel(),
             let score = try? modelWork.withLock({ try secondOpinion(context, model: model) })
@@ -3232,14 +3249,35 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return remainder.isEmpty ? nil : remainder
     }
 
+    private func clickPointHit(x: Double, y: Double, targetPid: pid_t?) -> Element? {
+        let pid = (targetPid.flatMap { $0 > 0 ? $0 : nil })
+            ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if let hitElementProvider {
+            return hitElementProvider(CGPoint(x: x, y: y), pid ?? 0)
+        }
+        guard focusedFieldProvider == nil, let pid else { return nil }
+        return AXActions.hitElement(at: CGPoint(x: x, y: y), pid: pid)
+    }
+
     private func liveActionIsIrreversible(
         _ action: PlannedAction, task: String, frontAppName: String?, pid: Int32, forAgent: Bool
     ) -> Bool {
         if forAgent {
+            let dialog = focusedFieldProvider == nil ? SkyfallCore.openDialogText() : nil
+            let bundleId = bundleIdentifier(pid: pid)
+            let focused = focusedFieldProvider.map { $0() } ?? SkyfallCore.focusedField()
+            // Inspect the actual AX control beneath an agent's `click_point` so
+            // omitting or forging `label` (or hitting an unnamed control or
+            // container) cannot bypass confirmation.
+            if case .clickPoint(let x, let y, _) = action {
+                let hit = clickPointHit(x: x, y: y, targetPid: pid)
+                return SkyfallCore.clickPointNeedsConfirmation(
+                    action, hit: hit, frontAppName: frontAppName, bundleId: bundleId,
+                    focused: focused, dialog: dialog
+                )
+            }
             return SkyfallCore.agentStepNeedsConfirmation(
-                action, frontAppName: frontAppName, bundleId: bundleIdentifier(pid: pid),
-                focused: focusedFieldProvider.map { $0() } ?? SkyfallCore.focusedField(),
-                dialog: focusedFieldProvider == nil ? SkyfallCore.openDialogText() : nil
+                action, frontAppName: frontAppName, bundleId: bundleId, focused: focused, dialog: dialog
             )
         }
         switch action {
@@ -3337,7 +3375,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     /// `showsText` for a person who has to judge what is typed, not only where.
     private func liveConfirmationDetails(
-        _ action: PlannedAction, appName: String?, showsText: Bool = false
+        _ action: PlannedAction, appName: String?, showsText: Bool = false,
+        forAgent: Bool = false, targetPid: pid_t? = nil
     ) -> ConfirmationDetails {
         let app = appName ?? "the front app"
         switch action {
@@ -3345,7 +3384,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return ConfirmationDetails(
                 action: element.menu == nil ? "Click" : "Choose", target: "\"\(element.shownName)\"", app: app
             )
-        case .clickPoint(_, _, let target):
+        case .clickPoint(let x, let y, let target):
+            if forAgent, let hit = clickPointHit(x: x, y: y, targetPid: targetPid),
+                isNamedClickPointControl(hit)
+            {
+                return ConfirmationDetails(
+                    action: hit.menu == nil ? "Click" : "Choose", target: "\"\(hit.shownName)\"", app: app
+                )
+            }
             return ConfirmationDetails(action: "Click", target: "\"\(target)\"", app: app)
         case .press(let combo):
             return ConfirmationDetails(action: "Press", target: combo.display, app: app)
@@ -3487,7 +3533,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             if confirms(active), !approved, irreversible || prefConfirm || doubt != nil {
                 var details = liveConfirmationDetails(
                     action, appName: expectedName,
-                    showsText: showsTypedText(active, app: expectedName, pid: expectedPid)
+                    showsText: showsTypedText(active, app: expectedName, pid: expectedPid),
+                    forAgent: active.agent != nil, targetPid: expectedPid
                 )
                 details.doubt = doubt
                 active.withLock {
@@ -3991,7 +4038,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let point = CGPoint(x: x, y: y)
             clickFeedback?(point)
             if liveAX {
-                guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
+                if active.agent == nil {
+                    guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
+                }
+                guard goesOn() else { return .interrupted }
                 if AXActions.press(at: point, pid: pid_t(pid), label: target) {
                     return LivePostResult(ok: true, message: "pressed")
                 }

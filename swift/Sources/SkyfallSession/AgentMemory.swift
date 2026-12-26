@@ -15,6 +15,11 @@ final class AgentMemory: @unchecked Sendable {
         var app: String
     }
 
+    struct PictureWindow: Equatable, Sendable {
+        var pid: Int32
+        var frame: CGRect
+    }
+
     struct Control: Sendable {
         var element: Element
         var place: Place
@@ -31,6 +36,7 @@ final class AgentMemory: @unchecked Sendable {
     private var isConnected = false
     private var steps: [String] = []
     private var currentPlace: Place?
+    private var lastPictureWindow: PictureWindow?
     private let limit: Int
 
     init(limit: Int = 6000) { self.limit = limit }
@@ -46,6 +52,13 @@ final class AgentMemory: @unchecked Sendable {
     var place: Place? {
         get { withLock { currentPlace } }
         set { withLock { currentPlace = newValue } }
+    }
+
+    /// The window frame captured by the agent's most recent `screenshot`, so
+    /// `click_point` can refuse if a different window is now active.
+    var pictureWindow: PictureWindow? {
+        get { withLock { lastPictureWindow } }
+        set { withLock { lastPictureWindow = newValue } }
     }
 
     var connected: Bool {
