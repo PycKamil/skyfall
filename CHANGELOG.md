@@ -7,6 +7,10 @@
   its own replies out of that microphone's sound itself, on this Mac. Speak louder than the
   video; loud music still gets in the way. It needs Screen Recording, which
   is how it learns what the Mac plays; macOS shows its recording sign while sound plays.
+- **Fix:** Skyfall asks which control you mean when it is not sure or two have the same
+  name, instead of clicking one of them, and your "yes" goes on with the whole request.
+- **Fix:** searching finds the page's own search box on sites such as YouTube and GitHub.
+- **Fix:** the beginning of a sentence said right after another one is no longer lost.
 
 ## 0.4.0 — 2026-12-25
 

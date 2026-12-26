@@ -127,10 +127,21 @@ public struct Decision: Sendable {
     /// Only the person can resolve this choice. A generic router miss can
     /// still go to the planner for the first step of a longer request.
     public private(set) var requiresAnswer = false
+    /// Two picks disagreed about `element`. The planner may take another first
+    /// step ("forward the flight email" opens the email), but not click this.
+    public private(set) var isDisputed = false
 
-    mutating func askForClarification(_ question: String, requiresAnswer: Bool = true) {
+    mutating func askForClarification(_ question: String, requiresAnswer: Bool = true, isDisputed: Bool = false) {
         actions = [.ask(question: question)]
         self.requiresAnswer = requiresAnswer
+        self.isDisputed = isDisputed
+    }
+
+    /// Whether `step` clicks the control the picks disagreed about, or one
+    /// that looks just like it.
+    public func disputes(_ step: Decision) -> Bool {
+        guard isDisputed, let element, case .click(let clicked, _, _)? = step.actions.first else { return false }
+        return clicked.role == element.role && clicked.label == element.label
     }
 
     public init(
@@ -999,7 +1010,7 @@ func quitStepsIfQuitToken(_ token: String, frontApp: FrontAppInfo? = nil) -> [Pl
 func safetyQuestion(
     index: Int, element: Element, model: any Model, modelElements: [ModelElement],
     args: ActArgs, note: inout String?, timings: inout Timings
-) throws -> (question: String, requiresAnswer: Bool)? {
+) throws -> (question: String, requiresAnswer: Bool, isDisputed: Bool)? {
     guard !args.noSafetyCheck else { return nil }
     // Safety check 1: the shuffled-tree consistency check.
     let safetyStarted = DispatchTime.now()
@@ -1010,17 +1021,17 @@ func safetyQuestion(
         let other = shuffled.index.flatMap { $0 < modelElements.count ? modelElements[$0].label : nil }
         let note0 = "safety: the shuffled tree disagreed (picked \(other ?? "?") p = \(rustDoubleString(shuffled.p)))"
         note = note.map { "\($0); \(note0)" } ?? note0
-        return (question, true)
+        return (question, true, true)
     }
     // Safety check 2: a high-risk label the request never names.
     if isHighRisk(element) && !requestNamesElement(task: args.task, element: element) {
         let note0 = "safety: \(element.label) is high-risk and the request does not name it"
         note = note.map { "\($0); \(note0)" } ?? note0
-        return (question, true)
+        return (question, true, false)
     }
     if shuffled.p < args.threshold {
         noteAppend(&note, "safety: the shuffled tree was unsure (p = \(rustDoubleString(shuffled.p)))")
-        return (question, false)
+        return (question, false, false)
     }
     return nil
 }
@@ -1142,7 +1153,7 @@ func elementFallback(
         click: Click(x: x, y: y), p: decision.p, timings: timings, note: note
     )
     if let askQuestion {
-        result.askForClarification(askQuestion.question, requiresAnswer: askQuestion.requiresAnswer)
+        result.askForClarification(askQuestion.question, requiresAnswer: askQuestion.requiresAnswer, isDisputed: askQuestion.isDisputed)
         return result
     }
     // Verification: does clicking this element perform the request?
@@ -1872,7 +1883,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             if let askQuestion {
-                result.askForClarification(askQuestion.question, requiresAnswer: askQuestion.requiresAnswer)
+                result.askForClarification(askQuestion.question, requiresAnswer: askQuestion.requiresAnswer, isDisputed: askQuestion.isDisputed)
             } else {
                 result.actions = [.click(element: element, x: x, y: y)]
             }
