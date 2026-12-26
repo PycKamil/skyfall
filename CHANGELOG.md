@@ -7,6 +7,8 @@
   its own replies out of that microphone's sound itself, on this Mac. Speak louder than the
   video; loud music still gets in the way. It needs Screen Recording, which
   is how it learns what the Mac plays; macOS shows its recording sign while sound plays.
+- **Fix:** a short loss of the connection no longer stops a model download: Skyfall tries
+  again and goes on where it was. When the connection stays away it says so, once.
 
 ## 0.4.0 — 2026-12-25
 
