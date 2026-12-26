@@ -61,6 +61,8 @@ public final class SpeechSegmenter {
     private var sinceRenewal = 0
     /// Recent audio; `historyStart` is the position of its first sample.
     private var history = [Float]()
+    /// The same stretch as the detector heard it.
+    private var judgedHistory = [Float]()
     private var historyStart = 0
     /// Where the previous segment ended: a lead-in never repeats its words.
     private var previousEnd = 0
@@ -71,14 +73,18 @@ public final class SpeechSegmenter {
 
     public var isSpeaking: Bool { detector.isSpeaking }
 
-    /// Feed audio of any length; returns the segments it closed.
-    public func accept(_ samples: [Float]) -> [SpeechSegment] {
+    /// Feed audio of any length; returns the segments it closed. `judged` is the same sound with the Mac's own taken out
+    /// more thoroughly (`EchoCanceller`): it decides where speech is, and `samples` are what is transcribed.
+    public func accept(_ samples: [Float], judged: [Float]? = nil) -> [SpeechSegment] {
+        let judged = judged ?? samples
         var closed = [SpeechSegment]()
         var offset = 0
         while offset < samples.count {
-            let slice = Array(samples[offset..<min(offset + Self.sliceSamples, samples.count)])
+            let range = offset..<min(offset + Self.sliceSamples, samples.count)
+            let slice = Array(judged[range])
             offset += slice.count
-            history.append(contentsOf: slice)
+            history.append(contentsOf: samples[range])
+            judgedHistory.append(contentsOf: slice)
             position += slice.count
             sinceRenewal += slice.count
             detector.accept(slice)
@@ -104,6 +110,7 @@ public final class SpeechSegmenter {
         detectorStart = 0
         sinceRenewal = 0
         history.removeAll()
+        judgedHistory.removeAll()
         historyStart = 0
         previousEnd = 0
     }
@@ -116,7 +123,7 @@ public final class SpeechSegmenter {
         var offset = detectorStart - historyStart
         while offset < history.count {
             let next = min(offset + Self.sliceSamples, history.count)
-            detector.accept(Array(history[offset..<next]))
+            detector.accept(Array(judgedHistory[offset..<next]))
             offset = next
         }
     }
@@ -125,16 +132,17 @@ public final class SpeechSegmenter {
         let start = detectorStart + segment.start
         let end = start + segment.samples.count
         let from = max(start - Self.leadInSamples, previousEnd, historyStart)
-        let to = min(start, historyStart + history.count)
-        let leadIn = from < to ? history[(from - historyStart)..<(to - historyStart)] : []
+        let to = min(end, historyStart + history.count)
         previousEnd = end
-        return SpeechSegment(start: start, end: end, samples: leadIn + segment.samples)
+        let samples = from < to ? Array(history[(from - historyStart)..<(to - historyStart)]) : segment.samples
+        return SpeechSegment(start: start, end: end, samples: samples)
     }
 
     private func trimHistory() {
         let extra = history.count - Self.idleHistorySamples
         guard extra > 0 else { return }
         history.removeFirst(extra)
+        judgedHistory.removeFirst(extra)
         historyStart += extra
     }
 }

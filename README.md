@@ -373,11 +373,17 @@ drawing is an example with the app's default timings. What happens on the way:
   running request. Your speech corrections are applied last, except to text you
   ask Skyfall to type.
 
-With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken
-out of the signal when the system's default microphone is in use. "Speak replies"
-turns this on too, and what still sounds like the reply is ignored. Through speakers, only "stop", "yes" and
-"no" count while it speaks; on headphones you can talk over
-it.
+With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken out
+of the signal. For the microphone of the Sound settings macOS does it. For any other one
+Skyfall does: ScreenCaptureKit tells it what the Mac plays (this needs Screen Recording,
+and runs only while something plays), and WebRTC's echo canceller
+([swift-aec3](https://github.com/PycKamil/swift-aec3)) subtracts that from the
+microphone. Two sounds come out: one with the voice whole, which is transcribed, and one
+with the echo turned down further, which decides whether anyone speaks
+(`EchoCanceller.swift`; `skyfall-voice-bench echo-rooms` measures it in simulated rooms,
+with `--recorded` on recordings from a real one, which are harder). "Speak replies"
+turns this on too, and what still sounds like the reply is ignored. Through speakers,
+only "stop", "yes" and "no" count while it speaks; on headphones you can talk over it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
 download. It gets the names of your apps and of what is on the screen
