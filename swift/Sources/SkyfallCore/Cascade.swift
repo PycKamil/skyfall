@@ -1098,9 +1098,7 @@ func elementFallback(
     _ model: any Model, args: ActArgs, elements: [Element], modelElements: [ModelElement],
     note: inout String?, timings: inout Timings
 ) throws -> Decision? {
-    prepareModel(model: model, elements: modelElements, timings: &timings)
-    let decision = try model.decide(modelElements, task: args.task, shortlist: args.shortlist)
-    timings.decideMs = decision.decideMs
+    let decision = try decideElement(model, args: args, elements: modelElements, timings: &timings)
     guard let index = decision.index, index < elements.count else {
         noteAppend(&note, "element fallback: answered none with p = \(rustDoubleString(decision.p))")
         return nil
@@ -1820,9 +1818,7 @@ func routeTurn(
 
     switch route {
     case .click:
-        prepareModel(model: model, elements: modelElements, timings: &timings)
-        let decision = try model.decide(modelElements, task: args.task, shortlist: args.shortlist)
-        timings.decideMs = decision.decideMs
+        let decision = try decideElement(model, args: args, elements: modelElements, timings: &timings)
         if decision.index == nil || decision.p < args.threshold,
             let found = try overflowPick(model, args: args, note: &note, timings: &timings) {
             let (x, y) = found.element.center
@@ -2244,11 +2240,15 @@ public func debugQuote(_ text: String) -> String {
 // Model-stage helpers
 // ---------------------------------------------------------------------------
 
-/// Prefill the element-list prefix into the model's cached base session. A
-/// failure is not fatal: `decide` prepares again when its cache key differs.
-func prepareModel(model: any Model, elements: [ModelElement], timings: inout Timings) {
-    if timings.prepareMs != nil { return }
-    timings.prepareMs = try? model.prepare(elements)
+/// `decide` prepares the prefix for the actual candidates. Preparing the
+/// full tree first would duplicate the work and evict a cached shortlist.
+private func decideElement(
+    _ model: any Model, args: ActArgs, elements: [ModelElement], timings: inout Timings
+) throws -> ModelDecision {
+    let decision = try model.decide(elements, task: args.task, shortlist: args.shortlist)
+    timings.prepareMs = (timings.prepareMs ?? 0) + decision.prefillMs
+    timings.decideMs = decision.decideMs
+    return decision
 }
 
 public func words(_ text: String) -> [String] {

@@ -29,11 +29,18 @@ final class RouteTestModel: Model, @unchecked Sendable {
     var verifyAnswer = VerifyResult(text: "yes", pYes: 0.95, firstTokenMs: 0, totalMs: 0)
 
     func ensureReady() throws -> Double { loadMs }
-    func prepare(_ elements: [ModelElement]) throws -> Double { 0 }
+    private(set) var prepareCalls = 0
+    private(set) var elementShortlists: [Int?] = []
+    func prepare(_ elements: [ModelElement]) throws -> Double {
+        prepareCalls += 1
+        return 0
+    }
     func decide(_ elements: [ModelElement], task: String, shortlist: Int?) throws -> ModelDecision {
         // The unsure-router fallbacks score two element lists: the keymap
         // descriptions (role "Shortcut") and the screen tree.
-        elements.first?.role == "Shortcut" ? keymapDecideResult : decideResult
+        if elements.first?.role == "Shortcut" { return keymapDecideResult }
+        elementShortlists.append(shortlist)
+        return decideResult
     }
     func ground(image: URL, target: String) throws -> GroundPoint { GroundPoint(y: 500, x: 500) }
     func prepareShuffled(_ elements: [ModelElement]) throws -> Double { 0 }
@@ -820,6 +827,31 @@ final class RouteTestModel: Model, @unchecked Sendable {
             Issue.record("expected ask, got \(decision.actions)")
         }
         #expect(decision.note?.contains("does not state the operation") == true)
+    }
+
+    @Test("Direct and fallback clicks use the prefix prepared by decide",
+          arguments: [0.95, 0.3], [nil, 1] as [Int?])
+    func elementPrefill(routeScore: Double, shortlist: Int?) throws {
+        let elements = [
+            Element(id: "e0", role: "AXButton", label: "Share", x: 100, y: 100, width: 80, height: 30, enabled: true),
+            Element(id: "e1", role: "AXButton", label: "Back", x: 200, y: 100, width: 80, height: 30, enabled: true),
+        ]
+        let model = RouteTestModel()
+        model.routeDecision = RouteDecision(route: .click, p: routeScore)
+        model.shuffledResult = ModelDecision(index: 0, p: 0.97)
+        var args = inlineArgs("share the page", front: nil)
+        args.shortlist = shortlist
+        args.noSafetyCheck = false
+        for prefill in [4.5, 0.0] {
+            model.decideResult = ModelDecision(index: 0, p: 0.97, prefillMs: prefill, decideMs: 2)
+            let decision = try inlineDecide(args, elements: elements, front: nil, model: model)
+            #expect(clickedLabel(decision) == "Share")
+            #expect(decision.timings.prepareMs == prefill)
+            #expect(decision.timings.decideMs == 2)
+            #expect(decision.timings.safetyMs != nil)
+        }
+        #expect(model.prepareCalls == 0)
+        #expect(model.elementShortlists == [shortlist, shortlist])
     }
 
     @Test("Round 8c: a label stating the operation clicks after verification")
