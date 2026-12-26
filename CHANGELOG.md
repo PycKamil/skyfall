@@ -24,6 +24,8 @@
   again and goes on where it was. When the connection stays away it says so, once.
 - **Later steps see all of a large screen:** when nothing among the 51 best matches
   fits, the rest is looked through as well, as the first step already did.
+- **More risky buttons ask first in Spanish:** "Cancelar suscripción", "Bloquear al
+  remitente", "Reiniciar", "Cerrar cuenta", "Reservar", "Suscribirse" and others.
 
 ## 0.4.0 — 2026-12-25
 
