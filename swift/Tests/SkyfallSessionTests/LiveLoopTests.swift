@@ -71,6 +71,44 @@ import Testing
         harness.poster.events.filter { $0.hasPrefix("text ") }
     }
 
+    @Test("When the two picks disagree the planner must leave the question to the user")
+    func disagreedPick() async throws {
+        let (harness, model) = try harness(elements: [
+            control("Weather", "AXButton", y: 100), control("News", "AXButton", y: 140),
+        ])
+        model.picker = nil
+        model.decideResult = ModelDecision(index: 0, p: 0.97)
+        model.shuffledResult = ModelDecision(index: 1, p: 0.97)
+        _ = try await run(harness, "Open the weather forecast")
+        #expect(isYesNoQuestion(harness.collector.all.lastProposedAction()?.question ?? ""))
+        #expect(!harness.postedAnything())
+        #expect(model.decideCalls == 1)
+    }
+
+    @Test("A second pick cannot replace the question about two controls called Save")
+    func ambiguousPick() async throws {
+        let (harness, model) = try harness(elements: [
+            control("Save", "AXButton", y: 100), control("Save", "AXButton", y: 140),
+            control("News", "AXButton", y: 180),
+        ])
+        model.picker = nil
+        model.shuffledResult = ModelDecision(index: 0, p: 0.97)
+        model.decideQueue = [model.shuffledResult]
+        model.decideResult = ModelDecision(index: 2, p: 0.97)
+        _ = try await run(harness, "Click Save")
+        #expect(twinLabel(inQuestion: harness.collector.all.lastProposedAction()?.question ?? "") == "Save")
+        #expect(!harness.postedAnything())
+        #expect(model.decideCalls == 1)
+    }
+
+    @Test("An unsure router still lets the planner start a note")
+    func unsureRouter() async throws {
+        let (harness, model) = try harness(payload: "hello")
+        model.routeDecision = RouteDecision(route: .ask, p: 0.99)
+        _ = try await run(harness, "Create a note that says hello")
+        #expect(harness.poster.events.contains("mouseDown 140,110"))
+    }
+
     @Test("A planned step types the user's text into a field, then finishes")
     func typesAndFinishes() async throws {
         let (harness, _) = try harness(payload: "Fresh milk")
