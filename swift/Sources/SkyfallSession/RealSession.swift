@@ -1264,10 +1264,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
             let choice = MicChoice(voiceSettings)
             let mic = MicSource(deviceUID: choice.deviceUID, cancelsEcho: choice.cancelsEcho)
-            mic.onChunk = { [weak self] samples, rms in
+            mic.onChunk = { [weak self] sound, rms in
                 // It may be turned off while it is still starting.
                 guard let self, withLock({ self.micEnabled }) else { return }
-                handleMic(samples: samples, rms: rms)
+                handleMic(sound, rms: rms)
             }
             mic.onEchoCancellation = { [weak self] missing in
                 self?.send(.echoCancellationMissing(missing))
@@ -1404,7 +1404,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     /// The audio thread's view of the mic: level for the waveform, samples
     /// handed to the @MainActor voice session.
-    private func handleMic(samples: [Float], rms: Double) {
+    private func handleMic(_ sound: CleanedSound, rms: Double) {
         let now = uptimeMs()
         let holdBlocked = voiceSettings.holdToTalk && !withLock({ holdToTalkPressed })
         let pointer = pointerNow()
@@ -1419,10 +1419,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             if timeline == nil {
                 timeline = UtteranceTimeline(sampleOrigin: audioSamplesProcessed)
             }
-            audioSamplesProcessed += samples.count
+            audioSamplesProcessed += sound.voice.count
             return voiceFeeder
         }
-        feeder?.feed(samples)
+        feeder?.feed(sound)
     }
 
     /// Stability detection, the speculation gate and the early endpoint, from
@@ -4705,7 +4705,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         var sum = 0.0
         for sample in samples { sum += Double(sample) * Double(sample) }
         let rms = sqrt(sum / Double(max(1, samples.count)))
-        handleMic(samples: samples, rms: rms)
+        handleMic(CleanedSound(voice: samples, judged: samples), rms: rms)
     }
 
     /// The audio feed ended (mic off, or a replay finished): flush the VAD's

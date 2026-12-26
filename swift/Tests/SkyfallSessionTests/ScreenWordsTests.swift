@@ -21,13 +21,20 @@ import Testing
         }
     }
 
+    /// Time for something that should not happen.
     private func settle() async throws { try await Task.sleep(for: .milliseconds(150)) }
+
+    /// Wait for something that should. A busy runner can start a read long after its delay.
+    private func until(_ done: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !done(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+    }
 
     @Test("Another app in front is read with nothing said")
     func readsOnAppSwitch() async throws {
         let screen = Screen(), words = screen.watcher()
         words.appActivated(1)
-        try await settle()
+        try await until { screen.state.withLock { $0.sent } > 0 }
         #expect(words.current == ["Lark Lab"])
         #expect(screen.state.withLock { $0.sent } == 1)
     }
@@ -36,9 +43,11 @@ import Testing
     func readsOnce() async throws {
         let screen = Screen(), words = screen.watcher(delayMs: 50)
         for _ in 0..<10 { words.refresh() }
+        try await until { screen.state.withLock { $0.sent } > 0 }
         try await settle()
         #expect(screen.state.withLock { $0.reads } == 1)
         words.refresh()
+        try await until { screen.state.withLock { $0.reads } > 1 }
         try await settle()
         #expect(screen.state.withLock { $0.reads } == 2)
         #expect(screen.state.withLock { $0.sent } == 1)
