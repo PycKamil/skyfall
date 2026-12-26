@@ -71,6 +71,23 @@ import Testing
         harness.poster.events.filter { $0.hasPrefix("text ") }
     }
 
+    @Test("A French request to point never lets the planner pick a button", arguments: [0, 1, 2])
+    func frenchPointDoesNotClick(_ count: Int) async throws {
+        let carts = (0..<count).map { control("Panier", "AXButton", y: 300 + Double($0 * 40)) }
+        let (harness, model) = try harness(elements: screen + carts)
+        _ = try await run(harness, "Montre-moi mon panier")
+        #expect(harness.collector.all.lastProposedAction()?.kind == (count == 1 ? .point : .ask))
+        #expect(!harness.postedAnything())
+        #expect(model.decideCalls == 0)
+    }
+
+    @Test("A second action after a French point request still reaches the model")
+    func frenchPointWithAnotherAction() async throws {
+        let (harness, model) = try harness()
+        _ = try await run(harness, "Montre-moi le panier puis clique sur New Note")
+        #expect(model.decideCalls > 0)
+    }
+
     @Test("When the two picks disagree the planner must leave the question to the user")
     func disagreedPick() async throws {
         let (harness, model) = try harness(elements: [

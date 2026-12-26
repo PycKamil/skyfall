@@ -26,6 +26,8 @@
   fits, the rest is looked through as well, as the first step already did.
 - **More risky buttons ask first in Spanish:** "Cancelar suscripción", "Bloquear al
   remitente", "Reiniciar", "Cerrar cuenta", "Reservar", "Suscribirse" and others.
+- **Fix:** "Montre-moi mon panier" points at the cart, as "Show me…" does, instead of
+  clicking it.
 
 ## 0.4.0 — 2026-12-25
 
