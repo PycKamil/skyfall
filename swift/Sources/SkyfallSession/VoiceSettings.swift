@@ -16,12 +16,15 @@ public enum VoiceActivation: String, Sendable {
 public enum VoiceEngineKind: String, Sendable, CaseIterable {
     /// Parakeet TDT via sherpa-onnx (the default, recommended).
     case parakeet
+    /// Qwen3-ASR 0.6B int8 via sherpa-onnx (Mandarin, English and mixed speech).
+    case qwen3ASR
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
 
     public var displayName: String {
         switch self {
         case .parakeet: return "Parakeet TDT 0.6B int8"
+        case .qwen3ASR: return "Qwen3-ASR 0.6B int8"
         case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
         }
     }
@@ -29,6 +32,7 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
     public var detail: String {
         switch self {
         case .parakeet: return "Recommended · best at general commands, needs a download"
+        case .qwen3ASR: return "Mandarin, English and mixed speech · needs a download"
         case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
         }
     }
@@ -48,8 +52,6 @@ public struct VoiceSettings {
     public static let speechLanguageKey = "skyfall.speechLanguage"
     public static let replyEngineKey = "skyfall.replyEngine"
     public static let kokoroSpeakerIdKey = "skyfall.kokoroSpeakerId"
-    public static let englishReplyVoiceKey = "skyfall.englishReplyVoice"
-    public static let chineseReplyVoiceKey = "skyfall.chineseReplyVoice"
     public static let replyVoiceKey = "skyfall.replyVoice"
     public static let replySpeedKey = "skyfall.replySpeed"
 
@@ -163,24 +165,8 @@ public struct VoiceSettings {
         nonmutating set { defaults.set(Int(newValue), forKey: Self.kokoroSpeakerIdKey) }
     }
 
-    // Absent inherits the original, language-independent preference. An
-    // empty override is an explicit Automatic, even after a relaunch.
-    private func voice(forKey key: String) -> String? {
-        guard let value = defaults.string(forKey: key) else { return replyVoice }
-        return value.isEmpty ? nil : value
-    }
-
-    public var englishReplyVoice: String? {
-        get { voice(forKey: Self.englishReplyVoiceKey) }
-        nonmutating set { defaults.set(newValue ?? "", forKey: Self.englishReplyVoiceKey) }
-    }
-
-    public var chineseReplyVoice: String? {
-        get { voice(forKey: Self.chineseReplyVoiceKey) }
-        nonmutating set { defaults.set(newValue ?? "", forKey: Self.chineseReplyVoiceKey) }
-    }
-
-    /// The original preference stays intact when either picker changes.
+    /// The system voice for replies in its own language; nil picks one for
+    /// each language, as it does for all the others.
     public var replyVoice: String? {
         get { defaults.string(forKey: Self.replyVoiceKey) }
         nonmutating set { defaults.set(newValue, forKey: Self.replyVoiceKey) }

@@ -23,6 +23,8 @@ public struct Language: Sendable {
     public let answers: AnswerWords
     /// Opening and quitting apps (AppRequests.swift).
     let apps: AppRequestWords
+    /// Asking for a click (Clicks.swift).
+    let clicks: ClickWords
     /// How a name written in this language's letters sounds (Sounds.swift);
     /// nil for Latin letters, which app names have anyway.
     var sounds: (@Sendable (_ name: String) -> String?)?
@@ -33,7 +35,7 @@ public struct Language: Sendable {
     /// (Commands.swift); empty for English itself.
     var commands = CommandWords()
 
-    public static let all: [Language] = [.english, .korean, .chinese, .spanish]
+    public static let all: [Language] = [.english, .korean, .chinese, .spanish, .polish, .french]
     /// The codes of all but English, which the names in an app itself are in.
     static let translated = all.map(\.code).filter { $0 != "en" }
 }
@@ -78,6 +80,10 @@ struct UseApp: Sendable {
 struct SafetyWords: Sendable {
     /// On a control or in a request: the action waits for a click on Confirm.
     var acts: [RiskyAct: WordList]
+    /// The same, but on a control alone: "merge" can be a word of any request.
+    /// On a link only `exact` and `words` count: "Deploy to Kubernetes" is an
+    /// article there.
+    var controls = WordList()
     /// The Trash itself.
     var trash: WordList
     /// On a button: it makes this change.

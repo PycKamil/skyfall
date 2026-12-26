@@ -14,6 +14,12 @@ extension Language {
             ]
         ),
         apps: AppRequestWords(kinds: ["應用程式", "应用程序", "應用", "应用", "瀏覽器", "浏览器"]),
+        clicks: ClickWords(
+            before: [
+                "点击一下", "點擊一下", "点击", "點擊", "单击", "單擊", "点一下", "點一下", "按一下", "点选", "點選", "轻点", "輕點", "点", "點",
+            ],
+            openings: ["请", "請", "帮我", "幫我"], kinds: ["按钮", "按鈕", "链接", "連結"], spaced: false
+        ),
         safety: SafetyWords(
             acts: [
                 // "最近刪除" is a folder. "清除" is both Clear and Erase.

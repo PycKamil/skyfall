@@ -211,3 +211,136 @@ import Testing
         #expect(opened.name == app)
     }
 }
+
+/// The names apps have in Polish.
+@Suite struct PolishAppNameTests {
+    private let index = AppIndex(scanDirs: [], running: [
+        "Weather", "System Settings", "Music", "Mail", "Safari", "Photos",
+    ].map { AppRef(bundleId: "com.fake.\($0)", name: $0, url: nil) })
+
+    @Test("The form a name takes after a verb, and what people say", arguments: [
+        ("pocztę", "Mail"), ("przeglądarkę", "Safari"), ("przegladarka", "Safari"), ("ustawienia", "System Settings"),
+        ("muzykę", "Music"), ("pogodę", "Weather"), ("zdjecia", "Photos"),
+    ])
+    func names(said: String, app: String) {
+        #expect(index.resolveSaid(said).singleApp?.name == app)
+    }
+
+    @Test("macOS names its apps in Polish", arguments: [
+        ("open notatki", "Notes"), ("open kalkulator", "Calculator"), ("open ustawienia systemowe", "System Settings"),
+        ("open przypomnienia", "Reminders"), ("otwórz Safari", "Safari"), ("Otwórz notatki.", "Notes"),
+        ("otwórz kalkulator", "Calculator"), ("przejdź do ustawień systemowych", "System Settings"), ("czy możesz otworzyć pocztę?", "Mail"),
+    ])
+    func macApps(task: String, app: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let steps = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps ?? []
+        guard case .open(let opened)? = steps.first, steps.count == 1 else {
+            Issue.record("\(task): \(steps)")
+            return
+        }
+        #expect(opened.name == app)
+    }
+}
+
+/// The names apps have in French.
+@Suite struct FrenchAppNameTests {
+    private let index = AppIndex(scanDirs: [], running: [
+        "Weather", "System Settings", "Mail", "Safari", "Calendar", "Calculator",
+    ].map { AppRef(bundleId: "com.fake.\($0)", name: $0, url: nil) })
+
+    @Test("What people say", arguments: [
+        ("réglages", "System Settings"), ("reglages", "System Settings"), ("préférences système", "System Settings"),
+        ("paramètres", "System Settings"), ("navigateur", "Safari"), ("courrier", "Mail"),
+        ("calculette", "Calculator"), ("meteo", "Weather"),
+    ])
+    func names(said: String, app: String) {
+        #expect(index.resolveSaid(said).singleApp?.name == app)
+    }
+
+    @Test("Everyday words name no app", arguments: ["régler", "naviguer", "la météo de demain", "courriers", "agenda"])
+    func ordinary(said: String) {
+        #expect(index.resolveSaid(said) == .none)
+    }
+
+    @Test("macOS names its apps in French", arguments: [
+        ("open calculatrice", "Calculator"), ("open réglages système", "System Settings"), ("open rappels", "Reminders"),
+        ("open calendrier", "Calendar"),
+    ])
+    func macApps(task: String, app: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let steps = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps ?? []
+        guard case .open(let opened)? = steps.first, steps.count == 1 else {
+            Issue.record("\(task): \(steps)")
+            return
+        }
+        #expect(opened.name == app)
+    }
+}
+
+/// macOS calls Maps "Plans" in French, and an English pricing page has a link
+/// called that: what is on the screen goes first.
+@Suite struct TranslatedNameOnScreenTests {
+    private func element(_ id: String, _ label: String, enabled: Bool = true) -> Element {
+        Element(id: id, role: "AXLink", label: label, x: 10, y: 100, width: 40, height: 20, enabled: enabled)
+    }
+
+    private func decide(_ task: String, _ elements: [Element], model: RouteTestModel? = nil) throws -> Decision? {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil, noSafetyCheck: true
+        )
+        let front = FrontAppInfo(name: "Safari", bundleId: "com.apple.Safari")
+        var timings = Timings()
+        guard let model else {
+            return cascadeRules(args, elements: elements, frontApp: front, timings: &timings, totalStarted: .now())
+        }
+        var loaded: (any Model)? = model
+        return try cascadeDecide(
+            args, elements: elements, frontApp: front, model: &loaded, timings: &timings, totalStarted: .now()
+        )
+    }
+
+    private func opened(_ decision: Decision?) -> String? {
+        guard case .open(let app)? = decision?.actions.first else { return nil }
+        return app.name
+    }
+
+    @Test("A link with the name is clicked", arguments: ["open plans", "Open Plans.", "open the plans", "open the Plans link"])
+    func link(task: String) throws {
+        let decision = try decide(task, [element("1", "Home"), element("2", "Plans")])
+        #expect(decision?.element?.id == "2")
+        #expect(opened(decision) == nil)
+    }
+
+    @Test("Without one that can be clicked, the app opens")
+    func noLink() throws {
+        for elements in [[], [element("1", "Pricing")], [element("1", "Plans", enabled: false)]] {
+            #expect(opened(try decide("open plans", elements)) == "Maps")
+        }
+    }
+
+    @Test("The app's own name still means the app")
+    func ownName() throws {
+        #expect(opened(try decide("open maps", [element("1", "Maps")])) == "Maps")
+    }
+
+    @Test("With two such links the app is not the way out either")
+    func twoLinks() throws {
+        let links = [element("1", "Plans"), element("2", "Plans")]
+        #expect(try decide("open plans", links) == nil)
+        for task in ["open plans", "open plans please"] {
+            let model = RouteTestModel()
+            model.routeDecision = RouteDecision(route: .open, p: 0.95)
+            model.decideResult = ModelDecision(index: 1, p: 0.95)
+            let decision = try decide(task, links, model: model)
+            #expect(opened(decision) == nil, "\(task)")
+            #expect(decision?.element?.label == "Plans", "\(task)")
+        }
+    }
+}
