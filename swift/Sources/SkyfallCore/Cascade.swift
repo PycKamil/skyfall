@@ -305,7 +305,7 @@ func instantStep(_ command: Command, elements: [Element], keymap: Keymap?, front
         // text; the quotes are delimiters, not content.
         let trimmedText = text.trimmingCharacters(in: .whitespaces)
         var payload = text
-        for (open, close) in [("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}")]
+        for (open, close) in QUOTE_PAIRS
         where trimmedText.count >= 2 && trimmedText.hasPrefix(open) && trimmedText.hasSuffix(close) {
             payload = String(trimmedText.dropFirst().dropLast())
             break
@@ -692,9 +692,15 @@ let LEADING_VERBS = [
 ]
 let STOP_WORDS: Set<String> = ["the", "a", "an", "my", "button", "link", "field", "tab"]
 
+/// What opens and closes a quotation: straight, English, and German or Polish,
+/// where the closing mark is the English opening one or, in Polish, its closing one.
+let QUOTE_PAIRS = [
+    ("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}"), ("\u{201E}", "\u{201C}"), ("\u{201E}", "\u{201D}"),
+]
+
 /// First quoted string in the task (`"..."`, `'...'`, or curly quotes).
 public func quotedString(_ task: String) -> String? {
-    for (open, close) in [("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}")] {
+    for (open, close) in QUOTE_PAIRS {
         guard let start = task.firstRange(of: String(open)) else { continue }
         let rest = task[start.upperBound...]
         guard let end = rest.firstRange(of: String(close)) else { continue }
@@ -958,18 +964,18 @@ func keyComboFromReply(_ reply: String) -> KeyCombo? {
 /// What a request says when it means a key that is pressed alone.
 private let keyNames: [String: [String]] = [
     "return": ["return", "enter", "submit", "send", "confirm", "go", "ok", "zatwierdź", "wyślij", "potwierdź", "intro",
-        "enviar", "envía", "confirmar", "entrée", "envoyer", "valider", "eingabe", "senden", "回车", "回車", "发送", "發送", "确认",
+        "enviar", "envía", "confirmar", "entrée", "envoyer", "valider", "eingabe", "eingabetaste", "senden", "sende", "bestätigen", "回车", "回車", "发送", "發送", "确认",
         "엔터", "보내", "확인"],
     "escape": ["escape", "esc", "cancel", "close", "dismiss", "exit", "leave", "anuluj", "zamknij", "cancelar", "cerrar",
-        "annuler", "fermer", "退出", "取消", "关闭", "취소", "닫"],
+        "annuler", "fermer", "abbrechen", "schließen", "退出", "取消", "关闭", "취소", "닫"],
     "delete": ["delete", "backspace", "erase", "remove", "clear", "usuń", "skasuj", "borra", "borrar", "eliminar",
-        "effacer", "supprimer", "删除", "刪除", "삭제", "지워"],
-    "space": ["space", "spacebar", "play", "pause", "spacja", "espacio", "espace", "空格", "播放", "暂停", "스페이스"],
-    "tab": ["tab", "field", "next", "previous"],
-    "up": ["up", "previous", "above", "góra", "górę", "arriba", "haut", "上", "위"],
-    "down": ["down", "next", "below", "dół", "abajo", "bas", "下", "아래"],
-    "left": ["left", "back", "previous", "lewo", "izquierda", "gauche", "左", "왼쪽"],
-    "right": ["right", "forward", "next", "prawo", "derecha", "droite", "右", "오른쪽"],
+        "effacer", "supprimer", "löschen", "lösche", "entfernen", "删除", "刪除", "삭제", "지워"],
+    "space": ["space", "spacebar", "play", "pause", "spacja", "espacio", "espace", "leertaste", "空格", "播放", "暂停", "스페이스"],
+    "tab": ["tab", "field", "next", "previous", "tabulator", "tabulatortaste"],
+    "up": ["up", "previous", "above", "góra", "górę", "arriba", "haut", "oben", "hoch", "上", "위"],
+    "down": ["down", "next", "below", "dół", "abajo", "bas", "unten", "runter", "下", "아래"],
+    "left": ["left", "back", "previous", "lewo", "izquierda", "gauche", "links", "左", "왼쪽"],
+    "right": ["right", "forward", "next", "prawo", "derecha", "droite", "rechts", "右", "오른쪽"],
 ]
 
 /// Whether a key the model wrote down can be what was asked for. It writes one
@@ -1377,12 +1383,16 @@ public func isFieldMention(_ phrase: String) -> Bool {
 /// text.
 public func typingPayload(_ task: String) -> String? {
     if let quoted = quotedString(task), !quoted.isEmpty { return quoted }
-    let trimmed = Language.inEnglish(task.trimmingCharacters(in: .whitespacesAndNewlines))
+    let said = task.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = Language.inEnglish(said)
     let lowered = trimmed.lowercased()
     for prefix in TYPING_VERB_PREFIXES {
         guard lowered.hasPrefix(prefix) else { continue }
         let rest = String(trimmed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         guard !rest.isEmpty else { return nil }
+        // Another language has looked for its own words for a field, and what
+        // is left is not English: "Hotels in Berlin" is all of a German search.
+        if trimmed != said { return rest }
         // "type hello into the notes field": the tail names the target field.
         var head = rest
         for separator in [" into ", " in "] {

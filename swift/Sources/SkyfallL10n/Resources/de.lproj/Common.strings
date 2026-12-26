@@ -1,0 +1,16 @@
+"appName" = "Skyfall";
+"ok" = "OK";
+"cancel" = "Abbrechen";
+"confirm" = "Bestätigen";
+"close" = "Schließen";
+"stop" = "Stoppen";
+"resume" = "Fortsetzen";
+"undo" = "Widerrufen";
+"yes" = "Ja";
+"no" = "Nein";
+"allow" = "Erlauben";
+"mute" = "Mikrofon ausschalten";
+"unmute" = "Mikrofon einschalten";
+"request" = "Anfrage";
+"typeRequest" = "Anfrage eingeben …";
+"voiceInput" = "Spracheingabe";

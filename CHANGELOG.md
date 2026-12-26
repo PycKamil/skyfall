@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **German:** Settings › General › Interface Language has German. Deleting, sending,
+  paying and the like ask for Confirm in German apps too, "ja" or "nein" answers a
+  question, "stopp" stops a running request, and apps are known by their German names.
+  "Öffne Safari", "mach einen neuen Tab auf", "kannst du nach unten scrollen", "zurück"
+  or "suche auf YouTube nach Katzen" work at once, as they do in English. Spoken replies
+  stay in English. The Settings window is a little wider, so that every tab fits.
 - **"Ignore sound from this Mac" works with any microphone:** until now it did nothing with a
   USB or Bluetooth microphone chosen in Settings. Skyfall now takes most of a video or of
   its own replies out of that microphone's sound itself, on this Mac. Speak louder than the

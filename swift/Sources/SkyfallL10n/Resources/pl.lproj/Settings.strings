@@ -241,7 +241,7 @@
 "voice.language" = "Język";
 "voice.language.apple" = "Tylko dla Apple SpeechAnalyzer.";
 "voice.language.qwen3ASR" = "Qwen3-ASR automatycznie rozpoznaje mandaryński, angielski i mowę mieszaną.";
-"voice.language.detail" = "Za pierwszym razem macOS pobiera język. Wykrywanie ryzykownych przycisków w Skyfall zna angielski, koreański, chiński, hiszpański, polski i francuski, a natychmiastowe polecenia – angielski, hiszpański, polski i trochę koreański.";
+"voice.language.detail" = "Za pierwszym razem macOS pobiera język. Wykrywanie ryzykownych przycisków w Skyfall zna angielski, koreański, chiński, hiszpański, polski, niemiecki i francuski, a natychmiastowe polecenia – angielski, hiszpański, polski, niemiecki i trochę koreański.";
 "voice.level" = "Poziom wejściowy";
 "voice.off" = "Nie słucha";
 "voice.ignoreMac" = "Ignoruj dźwięk z tego Maca";

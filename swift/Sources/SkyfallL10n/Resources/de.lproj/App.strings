@@ -1,0 +1,69 @@
+// Menu bar
+"menu.toggleBar" = "Leiste ein-/ausblenden";
+"menu.reset" = "Position der Leiste zurücksetzen";
+"menu.policy" = "Wenn Skyfall eine Aktion findet";
+"menu.history" = "Verlauf …";
+"menu.settings" = "Einstellungen …";
+"menu.checkUpdates" = "Nach Updates suchen …";
+"menu.updateTo" = "Auf %@ aktualisieren …";
+"menu.newModel" = "Modell auf %@ aktualisieren …";
+"menu.working" = "Arbeitet für %@";
+"menu.quit" = "Beenden";
+
+// App permissions
+"policy.ask" = "Bei jeder App fragen";
+"policy.showOnly" = "Nur zeigen";
+"policy.always" = "In allen Apps erlauben";
+"policy.neverAsk" = "Nie fragen, auch nicht vor dem Senden oder Löschen";
+"policy.neverTitle" = "Alle Bestätigungen ausschalten?";
+"policy.neverDetail" = "Skyfall wird in jeder App ohne Nachfrage senden, löschen, kaufen und schließen. Wenn es dich falsch versteht oder die falsche Taste wählt, lässt sich das eventuell nicht widerrufen.\n\nBewege die Maus oder drücke eine Taste, um es anzuhalten. ⇧⌘Esc stoppt es.";
+"policy.neverButton" = "Nie fragen";
+"policy.allTitle" = "Skyfall in allen Apps handeln lassen?";
+"policy.allDetail" = "Es klickt und tippt, ohne bei jeder App zu fragen. Vor dem Senden, Löschen oder Kaufen fragt es weiterhin.\n\nBewege die Maus oder drücke eine Taste, um es anzuhalten. ⇧⌘Esc stoppt es.";
+"policy.allButton" = "In allen Apps erlauben";
+
+// Voice
+"voice.runtime" = "Laufzeitumgebung für Sprache";
+"voice.parakeet" = "Sprachmodell Parakeet";
+"voice.qwen3ASR" = "Sprachmodell Qwen3-ASR";
+"voice.detector" = "Stimmerkennung";
+"voice.missing" = "Sprache aus. Nicht installiert: %@. Lade es unter „Einstellungen“ › „Modelle“";
+"voice.microphone" = "Mikrofon";
+"voice.lidClosed" = "Kein Ton: „%@“ ist bei geschlossenem Display aus. Wähle ein anderes Gerät unter „Einstellungen“ › „Sprache“.";
+"voice.silence" = "Kein Ton von „%@“. Prüfe das unter „Einstellungen“ › „Sprache“.";
+
+// Another copy
+"copy.title" = "Skyfall läuft bereits";
+"copy.running" = "Skyfall läuft bereits.";
+"copy.runningFrom" = "Skyfall läuft bereits. Speicherort: %@.";
+"copy.detail" = "Um diese Kopie zu verwenden, beende zuerst die andere über die Menüleiste.";
+"copy.detailFrom" = "Speicherort der laufenden Kopie: %@. Um diese Kopie zu verwenden, beende zuerst die andere über die Menüleiste.";
+
+// Snapshot command and sample data
+"cli.checkFailed" = "real-check fehlgeschlagen: %@";
+"cli.debugOnly" = "--onboarding-autopilot gibt es nur im Debug-Build: Verwende einen oder setze SKYFALL_DEBUG=1";
+"cli.autopilotFailed" = "Autopilot konnte nicht eingerichtet werden: %@";
+"cli.noOnboarding" = "kein Controller für die Einrichtung";
+"cli.axFailed" = "ax-dump fehlgeschlagen: %@";
+"snapshot.wrote" = "%@.png geschrieben";
+"snapshot.wroteSize" = "%@ geschrieben (%@×%@)";
+"sample.finder" = "Finder";
+"sample.pizza" = "Pizza";
+"snapshot.languageUsage" = "--snapshot-language braucht einen dieser Werte: %@";
+"snapshot.failed" = "Snapshots fehlgeschlagen: %@";
+"sample.request" = "Lege die Belege aus Q3 in einen Ordner namens Finanzen";
+"sample.desktop" = "Schreibtisch";
+"sample.weather" = "Wettervorhersage";
+"sample.weatherLower" = "wettervorhersage";
+"sample.weatherQuoted" = "„Wettervorhersage“";
+"sample.proceed" = "„Fortfahren“";
+"sample.clickFolder" = "Auf „Neuer Ordner“ klicken";
+"sample.readFinder" = "Finder lesen";
+"sample.notes" = "Notizen";
+"sample.address" = "Adresse";
+"sample.calculator" = "Rechner";
+"sample.answer" = "Die Seite zeigt eine Suche nach Pizza.";
+"sample.decline" = "In TextEdit gibt es nichts neu zu laden.";
+"sample.searchWeb" = "Im Web suchen";
+"sample.newFolder" = "Neuer Ordner";
+"sample.share" = "Teilen";

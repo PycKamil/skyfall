@@ -132,6 +132,8 @@ import Testing
         ("kliknij przycisk Zapisz", "zapisz"), ("Kliknij w Ustawienia", "ustawienia"),
         ("haz clic en el botón Guardar", "guardar"), ("pincha en Ajustes", "ajustes"),
         ("clique sur Enregistrer", "enregistrer"), ("cliquez sur le bouton Annuler", "annuler"),
+        ("Klick auf Sichern", "sichern"), ("klicke bitte auf den Button Weiter.", "weiter"), ("tippe auf Senden", "senden"),
+        ("auf Sichern klicken", "sichern"), ("Kannst du den Link Hilfe anklicken?", "hilfe"), ("klick auf Alle ablehnen bitte", "alle ablehnen"),
         ("저장 버튼을 눌러줘", "저장"), ("설정 클릭해 주세요", "설정"),
         ("请点击保存按钮", "保存"), ("點一下設定", "設定"),
     ])
@@ -140,7 +142,7 @@ import Testing
     }
 
     @Test("Other requests ask for no click", arguments: [
-        "press 7", "open Safari", "click", "kliknij", "naciśnij spację", "abre Notas", "눌러줘", "打开备忘录", "what does click mean",
+        "press 7", "open Safari", "click", "kliknij", "naciśnij spację", "abre Notas", "klicken", "tippe Hallo", "drück die Leertaste", "눌러줘", "打开备忘录", "what does click mean",
     ])
     func noClick(_ request: String) {
         #expect(Language.clickTarget(request) == nil)
