@@ -25,6 +25,17 @@ public struct AppIndex: Sendable {
     /// What macOS calls an app in the languages of `Language.all`, by bundle id.
     private var localNames: [String: [String]] = [:]
 
+    /// A longer request can try several names at each word. Keep all matches
+    /// in app order: two bundles with the same name still need a choice.
+    private var ownNames: [String: [AppRef]] = [:]
+    private var translatedNames: [String: [AppRef]] = [:]
+
+    private static let nicknamesByApp: [String: [String]] = {
+        var result: [String: [String]] = [:]
+        for (nickname, app) in Language.nicknames { result[app, default: []].append(nickname) }
+        return result
+    }()
+
     /// Default scan directories.
     public static let defaultScanDirs: [URL] = [
         URL(fileURLWithPath: "/Applications"),
@@ -83,6 +94,17 @@ public struct AppIndex: Sendable {
             byBundle[app.bundleId] = app
         }
         apps = byBundle.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        // Build after merging running apps, whether the scan was cached or fresh.
+        for app in apps {
+            let key = AppIndex.joined(app.name)
+            ownNames[key, default: []].append(app)
+            // A nickname and the name macOS gives the app can be identical.
+            var names = Set((localNames[app.bundleId] ?? []).map(AppIndex.joined))
+            names.formUnion(Self.nicknamesByApp[key] ?? [])
+            for name in names where !name.isEmpty {
+                translatedNames[name, default: []].append(app)
+            }
+        }
     }
 
     private static func readAppBundle(_ url: URL) -> AppRef? {
@@ -215,9 +237,8 @@ public struct AppIndex: Sendable {
         return result
     }
 
-    /// Resolve a spoken app name or bundle id: exact match on name or bundle
-    /// id, then word-prefix match ("settings" -> System Settings, "map" ->
-    /// Maps), then aliases. A name in another language has to be whole.
+    /// Expand aliases, then try a bundle id, the app's own name, and whole
+    /// names in other languages or nicknames before trying partial matches.
     public func resolve(_ raw: String) -> AppResolution {
         var query = raw.trimmingCharacters(in: .whitespaces).lowercased()
         for prefix in ["my ", "the ", "an ", "a "] where query.hasPrefix(prefix) {
@@ -235,24 +256,21 @@ public struct AppIndex: Sendable {
         for app in apps where app.bundleId.lowercased() == query {
             return .found(app)
         }
-        var exact: [AppRef] = []
-        // "text edit" is TextEdit and "dark line" is Darkline: speech puts
-        // the spaces where it likes.
         let joinedQuery = AppIndex.joined(query)
-        var joined: [AppRef] = []
-        // After an app's own name: Siri AI is called "Siri" in Korean.
-        var called: [AppRef] = []
+        // Speech can move spaces, but "Note Pad" still wins over "NotePad"
+        // when both are installed. Punctuation alone needs an exact match.
+        if let own = ownNames[joinedQuery] {
+            let exact = own.filter { AppIndex.spaced($0.name) == queryWords }
+            if !exact.isEmpty { return Self.resolution(exact) }
+            if !joinedQuery.isEmpty { return Self.resolution(own) }
+        }
+        if let translated = translatedNames[joinedQuery] { return Self.resolution(translated) }
+
         var beginning: [AppRef] = []
         var partial: [AppRef] = []
         for app in apps {
             let nameWords = AppIndex.spaced(app.name)
-            if nameWords == queryWords {
-                exact.append(app)
-            } else if !joinedQuery.isEmpty, AppIndex.joined(app.name) == joinedQuery {
-                joined.append(app)
-            } else if isCalled(app, joinedQuery) {
-                called.append(app)
-            } else if AppIndex.begins(AppIndex.words(app.name), with: joinedQuery) {
+            if AppIndex.begins(AppIndex.words(app.name), with: joinedQuery) {
                 beginning.append(app)
             } else if queryWords.count == 1, let queryWord = queryWords.first, queryWord.count >= 3 {
                 for nameWord in nameWords where nameWord.count >= 3 {
@@ -278,11 +296,14 @@ public struct AppIndex: Sendable {
                 if matched { partial.append(app) }
             }
         }
-        let best = [exact, joined, called, beginning, partial].first { !$0.isEmpty } ?? []
-        switch best.count {
+        return Self.resolution(beginning.isEmpty ? partial : beginning)
+    }
+
+    private static func resolution(_ matches: [AppRef]) -> AppResolution {
+        switch matches.count {
         case 0: return .none
-        case 1: return .found(best[0])
-        default: return .ambiguous(best)
+        case 1: return .found(matches[0])
+        default: return .ambiguous(matches)
         }
     }
 
@@ -321,20 +342,11 @@ public struct AppIndex: Sendable {
         String(name.lowercased().filter { $0.isLetter || $0.isNumber })
     }
 
-    /// `key` is another name of the app, as `joined`: the one macOS shows in
-    /// another language, or a nickname.
-    private func isCalled(_ app: AppRef, _ key: String) -> Bool {
-        guard !key.isEmpty else { return false }
-        return Language.nicknames[key] == AppIndex.joined(app.name)
-            || localNames[app.bundleId]?.contains { AppIndex.joined($0) == key } == true
-    }
-
     /// True when the name is an app's in another language or a nickname, and no
     /// app calls itself that.
     func isOnlyTranslated(_ name: String) -> Bool {
         let key = AppIndex.joined(name)
-        return AppIndex.aliases[name] == nil && apps.contains { isCalled($0, key) }
-            && !apps.contains { AppIndex.joined($0.name) == key }
+        return AppIndex.aliases[name] == nil && translatedNames[key] != nil && ownNames[key] == nil
     }
 
     /// `resolve` for a name with something attached: a particle, or
@@ -406,9 +418,8 @@ public struct AppIndex: Sendable {
         let key = AppIndex.joined(AppIndex.aliases[query] ?? query)
         // Two Korean syllables can be a name, two letters are not.
         guard key.count >= 3 || (key.count == 2 && !key.utf8.contains { $0 < 0x80 }) else { return nil }
-        let own = apps.filter { AppIndex.joined($0.name) == key }
-        let hits = own.isEmpty ? apps.filter { isCalled($0, key) } : own
-        return hits.count == 1 ? hits[0] : nil
+        guard let hits = ownNames[key] ?? translatedNames[key], hits.count == 1 else { return nil }
+        return hits[0]
     }
 
     /// `resolve` for a name that was said: when nothing has the name, the one

@@ -151,6 +151,54 @@ import Testing
         #expect(index.named("siri")?.name == "Siri")
     }
 
+    @Test("Exact spacing breaks a tie only when resolving the whole request")
+    func spacingCollision() {
+        let one = AppRef(bundleId: "com.fake.one", name: "NotePad")
+        let two = AppRef(bundleId: "com.fake.two", name: "Note Pad")
+        let index = AppIndex(scanDirs: [], running: [one, two])
+        #expect(index.resolve("note  pad") == .found(two))
+        #expect(index.resolve("notepad") == .found(one))
+        #expect(index.resolve("note-pad") == .ambiguous(index.apps))
+        #expect(index.named("Note Pad") == nil)
+        #expect(index.resolve("com.fake.ONE") == .found(one))
+    }
+
+    @Test("Punctuation alone only names the app spelled that way")
+    func punctuationOnly() {
+        let plus = AppRef(bundleId: "com.fake.plus", name: "++")
+        let index = AppIndex(scanDirs: [], running: [plus])
+        #expect(index.resolve("++") == .found(plus))
+        #expect(index.resolve("--") == .none)
+    }
+
+    @Test("A nickname and a translation count once per app, even after loading the scan from disk")
+    func translatedCollision() throws {
+        let dir = try folder(of: [("Safari", "사파리"), ("Other", "사파리")])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for _ in 1...2 {
+            let index = AppIndex(scanDirs: [dir], running: [])
+            #expect(index.resolve("사파리") == .ambiguous(index.apps))
+            #expect(index.named("사파리") == nil)
+            #expect(index.isOnlyTranslated("사파리"))
+        }
+        let running = AppRef(bundleId: "com.fake.running", name: "사파리")
+        let index = AppIndex(scanDirs: [dir], running: [running])
+        #expect(index.resolve("사파리") == .found(running))
+        #expect(index.named("사파리") == running)
+        #expect(!index.isOnlyTranslated("사파리"))
+    }
+
+    @Test("An app mentioned in a sentence must be unique, including across bundles")
+    func duplicatesInSentence() {
+        let first = AppRef(bundleId: "com.fake.first", name: "Editor")
+        let second = AppRef(bundleId: "com.fake.second", name: "Editor")
+        let index = AppIndex(scanDirs: [], running: [first, second])
+        #expect(index.resolve("editor") == .ambiguous(index.apps))
+        #expect(appToOpen(in: "I'd like to have Editor open", index: index) == nil)
+        let single = AppIndex(scanDirs: [], running: [first, first])
+        #expect(appToOpen(in: "I'd like to have Editor open", index: single) == first)
+    }
+
     @Test("A word is not the part of a name before its hyphen", arguments: ["signal", "Signal app", "signum"])
     func hyphens(said: String) {
         let index = AppIndex(scanDirs: [], running: [AppRef(bundleId: "com.fake.sso", name: "Single Sign-On", url: nil)])
