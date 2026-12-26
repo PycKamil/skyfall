@@ -1289,7 +1289,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     MainActor.assumeIsolated { self?.panels.pointerTrack.point = point }
                 }
             }
-            replySpeaker.onChange = { [weak real] text in
+            replySpeaker.onChange = { [weak self, weak real] text in
+                self?.store.snapshot.setAnswerSpeaking(self?.replySpeaker.isSpeakingAnswer == true)
                 if let text { real?.replyStarted(text) } else { real?.replyEnded() }
             }
             settings.onEchoCancellationChange = { [weak real] in real?.echoCancellationChanged() }
@@ -1374,7 +1375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .proposedAction(let proposed):
             switch proposed.kind {
             case .answer:
-                if let text = proposed.text { replySpeaker.speak(text) }
+                if let text = proposed.text { replySpeaker.speak(text, isAnswer: true) }
             case .ask:
                 if let question = proposed.question { replySpeaker.speak(display.question(question)) }
             case .decline:

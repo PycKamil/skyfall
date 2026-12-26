@@ -9,6 +9,33 @@ import SkyfallSession
 // ---------------------------------------------------------------------------
 
 @Suite struct SessionSnapshotTests {
+    @Test("An answer stays through speech and for two seconds afterwards")
+    func spokenAnswer() throws {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.requestStarted(id: "a", text: "Explain"))
+        snapshot.setAnswerSpeaking(true)
+        snapshot.apply(.responseDone(.completed))
+        let end = try #require(snapshot.responseDoneAt).addingTimeInterval(30)
+        #expect(snapshot.isActive(now: end))
+        snapshot.setAnswerSpeaking(false, now: end)
+        #expect(snapshot.isActive(now: end.addingTimeInterval(1)))
+        #expect(!snapshot.isActive(now: end.addingTimeInterval(2)))
+    }
+
+    @Test("Dismissal wins and a previous reply cannot extend another request")
+    func interruptedAnswer() throws {
+        var snapshot = SessionSnapshot()
+        snapshot.apply(.requestStarted(id: "a", text: "Explain"))
+        snapshot.setAnswerSpeaking(true)
+        snapshot.dismissed = true
+        #expect(!snapshot.isActive())
+        snapshot.apply(.requestStarted(id: "b", text: "Next"))
+        snapshot.apply(.responseDone(.completed))
+        let later = try #require(snapshot.responseDoneAt).addingTimeInterval(10)
+        snapshot.setAnswerSpeaking(false, now: later)
+        #expect(!snapshot.isActive(now: later))
+    }
+
     @Test("Events fold into the snapshot")
     func fold() {
         var snapshot = SessionSnapshot()

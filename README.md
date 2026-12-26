@@ -11,7 +11,8 @@
 
 <p align="center">
   <a href="https://github.com/PycKamil/skyfall/releases/latest"><strong>Download for macOS</strong></a><br>
-  <sub>Alpha · Apple silicon · macOS 27 or later · downloads a 3.2 GB model during setup</sub>
+  <sub>Alpha · Apple silicon · macOS 27 or later · downloads a 3.2 GB model during setup</sub><br>
+  <sub>Or install with <a href="https://formulae.brew.sh/cask/skyfall">Homebrew</a>: <code>brew install --cask skyfall</code></sub>
 </p>
 
 <p align="center">

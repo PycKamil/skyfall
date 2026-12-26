@@ -80,6 +80,7 @@
 "download.overall.label" = "Łączny postęp pobierania";
 "download.progress" = "%.0f%%";
 "download.progress.separator" = " · ";
+"download.retrying" = "Utracono połączenie, ponawianie…";
 "download.verifying" = "weryfikowanie";
 "download.installing" = "instalowanie";
 "download.speed" = "%.1f MB/s";
@@ -147,6 +148,7 @@
 "error.space" = "Za mało miejsca na dysku. Wolne: %@, potrzebne: %@.";
 "error.checksum" = "Suma kontrolna pobranego pliku się nie zgadza, więc plik został usunięty. Naciśnij Pobierz, aby spróbować ponownie.";
 "error.checksum.detail" = "niezgodna suma kontrolna (oczekiwano %@…, otrzymano %@…)";
+"error.connection" = "Połączenie zostało przerwane. Sprawdź połączenie z internetem i spróbuj ponownie.";
 "error.status" = "Serwer zwrócił kod %@.";
 "error.extraction" = "Rozpakowanie archiwum nie powiodło się (kod tar: %@).";
 "error.keychain" = "narzędzie security zakończyło się kodem %@";
