@@ -61,7 +61,8 @@ scripts/build_app.sh --release      # swift build -c release + assemble + lock v
 ```
 
 Produces `build/Skyfall.app`. The script verifies `config/runtime.lock`,
-copies the four dylibs into `Contents/Frameworks/`, the icon and
+builds the echo canceller (`scripts/build_echo.sh`, needs Rust: https://rustup.rs; a
+release must have it), copies the five dylibs into `Contents/Frameworks/`, the icon and
 `models.lock` into `Contents/Resources/`, and writes `Info.plist` from
 `config/app.env`.
 

@@ -374,7 +374,13 @@ drawing is an example with the app's default timings. What happens on the way:
   ask Skyfall to type.
 
 With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken
-out of the signal when the system's default microphone is in use. "Speak replies"
+out of the signal. For the microphone of the Sound settings macOS does it. For any other
+one Skyfall does: ScreenCaptureKit tells it what the Mac plays (this needs Screen
+Recording, and runs only while something plays), and WebRTC's echo canceller subtracts
+that from the microphone. Two sounds come out: one with the voice whole, which is
+transcribed, and one with the echo turned down further, which decides whether anyone
+speaks (`EchoCanceller.swift`; `skyfall-voice-bench echo-rooms` measures it in simulated rooms, with `--recorded` on
+recordings from a real one, which are harder). "Speak replies"
 turns this on too, and what still sounds like the reply is ignored. Through speakers, only "stop", "yes" and
 "no" count while it speaks; on headphones you can talk over
 it.
@@ -600,6 +606,7 @@ run only when `SKYFALL_LIVE_TESTS=1` and target `SkyfallFixtureApp`.
 |---|---|
 | `build_app.sh` | `swift build -c release` + assemble and locally sign `build/Skyfall.app` |
 | `setup_local_codesign.sh` | create the self-signed "Skyfall Local Development" identity so privacy grants survive rebuilds |
+| `build_echo.sh` | the echo canceller in `echo/` (needs Rust); without it only the microphone of the Sound settings can ignore what the Mac plays |
 | `fetch_runtime.sh` | pinned runtime dylibs → `build/runtime/` + `runtime.lock` |
 | `sign_app.sh` / `make_dmg.sh` / `notarize.sh` / `make_icon.sh` | the release chain (docs/RELEASING.md) |
 | `eval_cascade.sh` | the 17-task evaluation, one warm batch |

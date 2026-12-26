@@ -4,6 +4,7 @@
 /litert-config.json
 /.build/
 /swift/.build/
+/echo/target/
 .DS_Store
 *.log
 

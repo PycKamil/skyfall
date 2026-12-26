@@ -1,0 +1,19 @@
+[package]
+name = "skyfall-echo"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "C interface to the WebRTC echo canceller (AEC3), loaded by Skyfall at runtime"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sonora-aec3 = "=0.3.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
