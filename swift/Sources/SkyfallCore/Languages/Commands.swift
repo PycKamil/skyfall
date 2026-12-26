@@ -190,9 +190,14 @@ struct PointWords: Sendable {
 }
 
 extension Language {
+    /// Not an app: like "show me the calendar", "montre-moi le calendrier" may
+    /// open one, and is left to the model.
     public static func pointTarget(_ request: String) -> String? {
         let text = request.lowercased()
-        return all.lazy.compactMap { $0.pointing?.target(in: text) }.first
+        guard let target = all.lazy.compactMap({ $0.pointing?.target(in: text) }).first,
+            AppIndex.shared.named(target) == nil
+        else { return nil }
+        return target
     }
 
     /// The request with a command of another language in the English the

@@ -319,6 +319,7 @@ func followUpCandidates(
 /// Edit distance between two words with adjacent transpositions, capped at 3
 /// so long words stop counting early.
 func editDistance(_ a: String, _ b: String) -> Int {
+    guard abs(a.count - b.count) < 3 else { return 3 }
     let left = Array(a), right = Array(b)
     guard !left.isEmpty, !right.isEmpty else { return min(max(left.count, right.count), 3) }
     var row2 = Array(0...right.count)  // row i-2: the transposition reaches back two
@@ -326,6 +327,7 @@ func editDistance(_ a: String, _ b: String) -> Int {
     var row = [Int](repeating: 0, count: right.count + 1)
     for i in 1...left.count {
         row[0] = i
+        var rowMinimum = i
         for j in 1...right.count {
             let cost = left[i - 1] == right[j - 1] ? 0 : 1
             var best = min(row1[j] + 1, row[j - 1] + 1, row1[j - 1] + cost)
@@ -333,7 +335,12 @@ func editDistance(_ a: String, _ b: String) -> Int {
                 best = min(best, row2[j - 2] + 1)
             }
             row[j] = best
+            rowMinimum = min(rowMinimum, best)
         }
+        // Once every prefix costs three edits, even a swap that skips
+        // this row cannot help. It costs one and the previous row cost
+        // at least two, since a deletion could have extended it here.
+        if rowMinimum >= 3 { return 3 }
         (row2, row1, row) = (row1, row, row2)
     }
     return min(row1[right.count], 3)

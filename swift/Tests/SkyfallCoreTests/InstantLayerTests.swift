@@ -208,6 +208,8 @@ struct GrammarTests {
         "Ne me montre pas mon panier", "Montre-moi comment payer", "Montre-moi mon panier puis valide",
         "Montre-moi le panier et clique sur Acheter", "Montre-moi le panier. Clique sur Acheter.",
         "Montre-moi le panier, clique sur Acheter", "Montre-moi le panier and click Buy",
+        // An app may be meant.
+        "Montre-moi le calendrier", "Montre-moi mes notes",
     ])
     func notJustAFrenchPointRequest(_ said: String) {
         #expect(parseRequest(said) == nil)
