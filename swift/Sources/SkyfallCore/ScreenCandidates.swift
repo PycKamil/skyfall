@@ -62,6 +62,9 @@ func labelScore(_ label: String, taskWords: Set<String>) -> Int {
         } else if let groups = synonymGroups[word],
             taskWords.contains(where: { !(synonymGroups[$0]?.isDisjoint(with: groups) ?? true) }) {
             score += 6
+        } else if word.count >= 2, !word.allSatisfy(\.isASCII),
+            taskWords.contains(where: { $0.contains(word) }) {
+            score += 8
         } else if word.count >= 4,
             taskWords.contains(where: { $0.count >= 4 && ($0.hasPrefix(word) || word.hasPrefix($0)) }) {
             score += 3
@@ -80,7 +83,10 @@ public func screenCandidates(
     guard elements.count > maxModelIds else {
         return (withIds(elements, ids), [])
     }
-    let taskWords = Set(words(task)).subtracting(rankingStopWords)
+    var taskWords = Set(words(task)).subtracting(rankingStopWords)
+    if let target = Language.clickTarget(task) {
+        taskWords.formUnion(Set(words(target)).subtracting(rankingStopWords))
+    }
     let displays = activeDisplays()
     let ranked = elements.enumerated().map { index, element in
         let center = element.center

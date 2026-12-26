@@ -166,4 +166,18 @@ import Testing
         #expect(lineSaying("export", in: lines, area: CGRect(x: 0, y: 0, width: 0.5, height: 1)) == nil)
         #expect(lineSaying("export", in: lines, area: CGRect(x: 0.5, y: 0, width: 0.5, height: 1)) != nil)
     }
+
+    @Test("A unique line with a leading 1-char OCR icon artifact still matches")
+    func iconPrefixedLine() {
+        let lines = [line("消息", y: 0.1), line("品 工作台", y: 0.3), line("P 微盘", y: 0.5)]
+        #expect(lineSaying("工作台", in: lines)?.text == "品 工作台")
+        #expect(lineSaying("微盘", in: lines)?.text == "P 微盘")
+        #expect(lineSaying("工作", in: lines) == nil)
+    }
+
+    @Test("Unspaced CJK task ranks matching CJK labels above unrelated ones")
+    func cjkLabelRanking() {
+        #expect(labelScore("品 工作台", taskWords: Set(words("点击工作台"))) > 0)
+        #expect(labelScore("消息", taskWords: Set(words("点击工作台"))) == 0)
+    }
 }
