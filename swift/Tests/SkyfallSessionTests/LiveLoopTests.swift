@@ -85,6 +85,49 @@ import Testing
         #expect(model.decideCalls == 1)
     }
 
+    private func askedAboutNewNote() async throws -> LiveHarness {
+        let (harness, model) = try harness(payload: "hello")
+        model.picker = nil
+        model.decideQueue = [ModelDecision(index: 0, p: 0.97)]
+        model.shuffledQueue = [ModelDecision(index: 1, p: 0.97)]
+        _ = try await run(harness, "Create a note that says hello")
+        #expect(harness.collector.all.lastProposedAction()?.question?.hasPrefix("Did you mean New Note?") == true)
+        #expect(!harness.postedAnything())
+        return harness
+    }
+
+    private func accept(_ harness: LiveHarness) async throws {
+        try #require(harness.driver.answerQuestion(yes: true))
+        try await harness.collector.waitUntil { events in
+            events.filter { if case .responseDone = $0 { true } else { false } }.count == 2
+        }
+    }
+
+    @Test("Yes to New Note after the picks disagree continues the original request")
+    func confirmedFirstStep() async throws {
+        let harness = try await askedAboutNewNote()
+        try await accept(harness)
+        #expect(harness.collector.all.lastResponse() == .completed)
+        expectNote(harness)
+    }
+
+    @Test("Yes cannot pick a missing control or choose between two controls", arguments: [false, true])
+    func changedBeforeYes(duplicate: Bool) async throws {
+        let harness = try await askedAboutNewNote()
+        let tree = duplicate
+            ? "AXButton|New Note|100|100|80|20\nAXButton|New Note|100|140|80|20"
+            : "AXButton|Share|100|100|80|20"
+        try tree.write(to: harness.treeURL, atomically: true, encoding: .utf8)
+        try await accept(harness)
+        #expect(!harness.postedAnything())
+        let action = harness.collector.all.lastProposedAction()
+        if duplicate {
+            #expect(twinLabel(inQuestion: action?.question ?? "") == "New Note")
+        } else {
+            #expect(action?.kind == .decline)
+        }
+    }
+
     @Test("A second pick cannot replace the question about two controls called Save")
     func ambiguousPick() async throws {
         let (harness, model) = try harness(elements: [
