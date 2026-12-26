@@ -2622,7 +2622,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // The router places a request in one step; "create a note that says
         // milk" is several, and it gives up on it. When it can act the planner
         // gets to look for a first step before the person is asked.
+        // "Where is Recents" that found none, or several, stays a question:
+        // the planner can only act, and would click what was to be shown.
         if canAct, !active.previewOnly, active.choice == nil, !decision.isPointed,
+            !asksOnlyWhere(active.info.text),
             let step = await firstPlannedStep(active, after: decision, target: target) {
             decision = step
         }
@@ -4459,7 +4462,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func firstPlannedStep(
         _ active: ActiveRequest, after decision: Decision, target: TargetInfo
     ) async -> Decision? {
-        guard !decision.requiresAnswer else { return nil }
+        guard !decision.requiresAnswer || decision.isDisputed else { return nil }
         switch decision.actions.first {
         // The planner can click a control, but it cannot point to one.
         case .ask? where Language.pointTarget(withoutPoliteOpening(active.info.text)) != nil: return nil
@@ -4473,7 +4476,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         guard case .act(let planned) = await planLiveStep(
             active, goal: active.info.text, history: [], threshold: firstStepThreshold
-        ) else { return nil }
+        ), !decision.disputes(planned) else { return nil }
         return planned
     }
 

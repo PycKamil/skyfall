@@ -226,6 +226,7 @@ func asksForWords(_ task: String) -> Bool {
     guard let first = tokens.first else { return false }
     let second = tokens.dropFirst().first
     if first == "tell" { return second == "me" || second == "us" }
+    if first == "there" { return second == "is" || second == "s" }
     if ["what", "how"].contains(first), second == "about" { return false }
     return QUESTION_WORDS.contains(first) || EXPLAIN_VERBS.contains(first)
 }

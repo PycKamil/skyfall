@@ -91,6 +91,7 @@
 "models.remove.qwen3ASR" = "Qwen3-ASR speech recognition stops working. Getting it back is a %@ download.";
 "models.resume" = "Resume";
 "models.resume.label" = "Resume the %@ download";
+"models.retrying" = "Connection lost, retrying…";
 "models.speed" = "%.0f MB/s";
 "models.tts" = "Spoken replies";
 "models.tts.detail" = "Optional Chinese and English voices for replies.";

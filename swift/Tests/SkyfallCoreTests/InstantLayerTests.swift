@@ -215,6 +215,81 @@ struct GrammarTests {
         #expect(parseRequest(said) == nil)
     }
 
+    @Test("A control named with its kind is found by its label")
+    func kindWordIsNotPartOfTheName() {
+        func control(_ label: String, y: Double) -> Element {
+            Element(id: "?", role: "AXButton", label: label, x: 100, y: y, width: 80, height: 20, enabled: true)
+        }
+        let elements = [control("Plugins", y: 100), control("Recents", y: 140), control("Share", y: 180)]
+
+        #expect(displayElementMatch(elements, task: "show me the Plugins button") == 0)
+        #expect(displayElementMatch(elements, task: "show me the Recents tab") == 1)
+        // A label that has the word keeps the exact match.
+        let withWord = elements + [control("Share button", y: 220)]
+        #expect(displayElementMatch(withWord, task: "show me the Share button") == 3)
+        // Nothing is called "button".
+        #expect(displayElementMatch(elements, task: "show me the button") == nil)
+
+        guard case .point(let element, _, _, _)? = guidancePlan(
+            target: "the plugins button", elements: elements, highlight: false
+        )?.steps.first else {
+            Issue.record("expected a point at Plugins")
+            return
+        }
+        #expect(element?.label == "Plugins")
+    }
+
+    @Test("Only requests to be shown where something is count as such")
+    func whereRequests() {
+        #expect(asksOnlyWhere("where is Recents"))
+        #expect(asksOnlyWhere("point at Save"))
+        #expect(!asksOnlyWhere("how do I make a note"))
+        #expect(!asksOnlyWhere("click Recents"))
+        #expect(!asksOnlyWhere("make me a note"))
+    }
+
+    @Test("A where-request that goes on to an action is not only a where-request")
+    func whereWithAFurtherAction() {
+        #expect(!asksOnlyWhere("where is Share and click it"))
+        #expect(!asksOnlyWhere("point at Save and click it"))
+        #expect(!asksOnlyWhere("where is the sidebar, then close it"))
+        // A name with "and" in it is one thing to find.
+        #expect(asksOnlyWhere("where is Find and Replace"))
+        #expect(asksOnlyWhere("where is Privacy and Security"))
+    }
+
+    @Test("Highlight and underline requests may format, so they are not where-requests")
+    func formattingIsNotAWhereRequest() {
+        #expect(!asksOnlyWhere("highlight the invoice total"))
+        #expect(!asksOnlyWhere("underline the selected text"))
+        #expect(!asksOnlyWhere("highlight the first row in yellow"))
+        #expect(!asksOnlyWhere("highlight the title and make it bold"))
+    }
+
+    @Test("Without its kind word a name must match a label exactly")
+    func kindWordRetryIsExact() {
+        func control(_ label: String) -> Element {
+            Element(id: "?", role: "AXButton", label: label, x: 100, y: 100, width: 80, height: 20, enabled: true)
+        }
+        func note(_ target: String, _ labels: [String]) -> String? {
+            guidancePlan(target: target, elements: labels.map(control), highlight: false)?.note
+        }
+        // "x" is inside "Next" and "save" inside "Autosave": neither is the control asked for.
+        #expect(note("x button", ["Next"]) == "point miss")
+        #expect(note("save icon", ["Autosave"]) == "point miss")
+        #expect(note("save icon", ["Save", "Autosave"]) == "point")
+        // "The next tab" is a position, not a control called "Next".
+        for position in ["next", "previous", "last", "new"] {
+            #expect(displayElementMatch([control(position.capitalized)], task: "show me the \(position) tab") == nil)
+        }
+        // A button has no position: "the Next button" is the one called "Next".
+        #expect(displayElementMatch([control("Next")], task: "show me the Next button") == 0)
+        #expect(note("the next button", ["Next", "Next page"]) == "point")
+        // The kind word still comes off an ordinary name.
+        #expect(displayElementMatch([control("Downloads")], task: "show me the Downloads tab") == 0)
+        #expect(note("the downloads icon", ["Downloads"]) == "point")
+    }
+
     @Test func spokenSitesBecomeURLs() {
         #expect(parseRequest("open github.com") == .single(.openURL(url: "https://github.com", browser: nil)))
         #expect(parseRequest("search for cats on youtube")?.singleURL?.contains("youtube.com") == true)

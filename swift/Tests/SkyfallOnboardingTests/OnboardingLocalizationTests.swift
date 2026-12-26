@@ -81,6 +81,12 @@ final class OnboardingLocalizationTests: XCTestCase {
         let error = DownloadManager.ManagerError.unexpectedStatus(503)
         XCTAssertEqual(OnboardingController.describe(error, l10n: .chinese), "服务器返回了状态码 503。")
         XCTAssertEqual(OnboardingController.describe(error), "The server responded with status 503.")
+        let offline = URLError(.notConnectedToInternet)
+        XCTAssertEqual(OnboardingController.describe(offline, l10n: .chinese), "网络连接已断开。请检查网络连接，然后重试。")
+        XCTAssertEqual(
+            OnboardingController.describe(offline),
+            "The connection was lost. Check your internet connection, then try again."
+        )
         XCTAssertEqual(OnboardingStep.tryIt.title(l10n: .chinese), "试一试")
         XCTAssertEqual(OnboardingStep.tryIt.title, "Try it")
         XCTAssertEqual(OnboardingStep.tryIt.caption(l10n: .chinese), "看看效果")

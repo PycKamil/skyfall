@@ -469,6 +469,25 @@ public func planNextStep(
         }
     }
 
+    /// True for a part no step was done for yet, going by its words.
+    func isUntouched(_ part: String) -> Bool {
+        uncoveredWords(goal: part, done: done, appName: appName).count
+            == uncoveredWords(goal: part, done: [], appName: appName).count
+    }
+
+    /// "Open the issue about X" is not "New issue", and nobody asked to send
+    /// yet: such a pick has to be sure or named.
+    func isUncalledFor(_ element: Element, p: Double, for part: String) -> Bool {
+        // A title may start the same way: "Add dark mode" is a pull request
+        // when the request asks for dark mode.
+        if createsSomething(element.label), !wantsCreation(goal),
+            Set(words(element.label).dropFirst()).intersection(uncoveredWords(goal: part, done: [], appName: appName)).count < 2 {
+            return true
+        }
+        return undoesSomething(element, unasked: goal)
+            || (isHighRisk(element) && !requestNamesElement(task: goal, element: element) && p < 0.9)
+    }
+
     var weakest: Double?
     parts: for part in open {
         if let app = appToOpen(part, appName: appName, done: done) {
@@ -528,13 +547,13 @@ public func planNextStep(
             windowCommand(part) != nil || !hasClicked(command.label, done) {
             return PlannedStep(step: .click(command))
         }
-        let offered = screenCandidates(
+        let (offered, overflow) = screenCandidates(
             windowCommand(part) == nil ? usable
                 : elements.filter { element in
                     usable.contains { $0.id == element.id } || movesNextWindow(element, part)
                 },
             task: part
-        ).top
+        )
         guard !offered.isEmpty else { continue }
         for task in phrasings(of: part, done: done, appName: appName) {
             let pick = try model.decide(
@@ -543,16 +562,7 @@ public func planNextStep(
             weakest = pick.p
             guard let index = pick.index, index < offered.count, pick.p >= threshold else { continue }
             let element = offered[index]
-            // "Open the issue about X" is not "New issue", and nobody asked
-            // to send yet: such a pick has to be sure or named.
-            // A title may start the same way: "Add dark mode" is a pull
-            // request when the request asks for dark mode.
-            if createsSomething(element.label), !wantsCreation(goal),
-                Set(words(element.label).dropFirst()).intersection(uncoveredWords(goal: part, done: [], appName: appName)).count < 2 {
-                continue
-            }
-            if undoesSomething(element, unasked: goal) { continue }
-            if isHighRisk(element), !requestNamesElement(task: goal, element: element), pick.p < 0.9 { continue }
+            if isUncalledFor(element, p: pick.p, for: part) { continue }
             if let wanted, isSwitch(element) {
                 if isNegated(element, for: wanted) { continue }
                 // Already as asked: that part is done.
@@ -563,15 +573,28 @@ public func planNextStep(
             }
             return click(element, p: pick.p)
         }
+        // The rest of a large screen, with the checks a first step gets there.
+        // That one was already looked for by the cascade.
+        if !overflow.isEmpty, wanted == nil, windowCommand(part) == nil, !onlyLooked, isUntouched(part) {
+            var args = ActArgs(
+                task: part, treeFile: nil, image: nil, threshold: threshold, noVision: true, shortlist: nil,
+                model: URL(fileURLWithPath: "/"), litertLib: nil, dispatchDir: nil // loaded already
+            )
+            args.overflow = overflow
+            var note: String?
+            var timings = Timings()
+            if let found = try overflowPick(model, args: args, note: &note, timings: &timings),
+                !isUncalledFor(found.element, p: found.p, for: part) {
+                return click(found.element, p: found.p)
+            }
+        }
         // Nothing here for this part. If no step was taken yet it is still
         // ahead; otherwise the words may just differ, so try the next part.
         if onlyLooked { break }
     }
     // Look further for a part nothing was done for yet. One that is half
     // done is where it should be, and the words may just differ.
-    if let part = open.first, switchRequest(part) != nil
-        || uncoveredWords(goal: part, done: done, appName: appName).count
-            == uncoveredWords(goal: part, done: [], appName: appName).count,
+    if let part = open.first, switchRequest(part) != nil || isUntouched(part),
         let step = exploringStep(part: part, done: done, elements: usable, appName: appName) {
         return PlannedStep(step: step, p: weakest)
     }

@@ -99,8 +99,23 @@ import Testing
         _ = try await run(harness, "Open the weather forecast")
         #expect(isYesNoQuestion(harness.collector.all.lastProposedAction()?.question ?? ""))
         #expect(!harness.postedAnything())
-        #expect(model.decideCalls == 1)
     }
+
+    @Test("When the two picks disagree the planner may still take another first step")
+    func disagreedPickOpensAnother() async throws {
+        let (harness, model) = try harness(elements: [
+            control("New Message", "AXButton", y: 100), control("Flight confirmation", "AXRow", y: 140),
+        ])
+        model.picker = nil
+        model.decideQueue = [ModelDecision(index: 0, p: 0.97)]
+        model.shuffledQueue = [ModelDecision(index: 1, p: 0.97)]
+        model.decideResult = ModelDecision(index: 1, p: 0.97)
+        model.shuffledResult = model.decideResult
+        _ = try await run(harness, "Forward the flight confirmation to Dana")
+        #expect(harness.poster.events.first { $0.hasPrefix("mouseDown") } == "mouseDown 140,150")
+        #expect(!harness.poster.events.contains("mouseDown 140,110"))
+    }
+
 
     private func askedAboutNewNote() async throws -> LiveHarness {
         let (harness, model) = try harness(payload: "hello")
@@ -443,6 +458,21 @@ import Testing
         harness.front.set(pid: 77, name: "Mail")
         #expect(try await run(harness, "press 7") == .cancelled)
         #expect(!harness.postedAnything())
+    }
+
+    @Test("A where-question that finds nothing is not turned into a click")
+    func whereStaysAQuestion() async throws {
+        // The planner would pick Share; the request only asked where it is.
+        let (harness, _) = try harness(first: "Share", picks: ["Share"])
+        _ = try await run(harness, "where is the sharing")
+        #expect(!harness.postedAnything())
+    }
+
+    @Test("A where-question that goes on to an action still reaches the planner")
+    func whereWithAnActionStillActs() async throws {
+        let (harness, _) = try harness(first: "Share", picks: ["Share"])
+        _ = try await run(harness, "where is the sharing and click it")
+        #expect(harness.postedAnything())
     }
 
     @Test("A target that appears a moment later is still used")
