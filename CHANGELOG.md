@@ -18,6 +18,8 @@
   name, instead of clicking one of them, and your "yes" goes on with the whole request.
 - **Fix:** searching finds the page's own search box on sites such as YouTube and GitHub.
 - **Fix:** the beginning of a sentence said right after another one is no longer lost.
+- **Fix:** a short loss of the connection no longer stops a model download: Skyfall tries
+  again and goes on where it was. When the connection stays away it says so, once.
 
 ## 0.4.0 — 2026-12-25
 

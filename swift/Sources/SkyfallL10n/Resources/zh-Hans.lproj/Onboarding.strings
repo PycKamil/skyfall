@@ -80,6 +80,7 @@
 "download.overall.label" = "总体下载进度";
 "download.progress" = "%.0f%%";
 "download.progress.separator" = " · ";
+"download.retrying" = "连接已断开，正在重试…";
 "download.verifying" = "正在校验";
 "download.installing" = "正在安装";
 "download.speed" = "%.1f MB/秒";
@@ -147,6 +148,7 @@
 "error.space" = "磁盘空间不足，剩余 %@，需要 %@。";
 "error.checksum" = "下载的文件未通过校验，已移除。请重新下载。";
 "error.checksum.detail" = "校验和不匹配，预期为 %@…，实际为 %@…";
+"error.connection" = "网络连接已断开。请检查网络连接，然后重试。";
 "error.status" = "服务器返回了状态码 %@。";
 "error.extraction" = "解压失败，tar 退出码为 %@。";
 "error.keychain" = "security 命令已退出，退出码为 %@";

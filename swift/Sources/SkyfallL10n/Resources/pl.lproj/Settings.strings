@@ -91,6 +91,7 @@
 "models.remove.qwen3ASR" = "Rozpoznawanie mowy Qwen3-ASR przestanie działać. Aby je odzyskać, trzeba pobrać %@.";
 "models.resume" = "Wznów";
 "models.resume.label" = "Wznów pobieranie: %@";
+"models.retrying" = "Utracono połączenie, ponawianie…";
 "models.speed" = "%.0f MB/s";
 "models.tts" = "Odpowiedzi głosowe";
 "models.tts.detail" = "Opcjonalne chińskie i angielskie głosy do odpowiedzi.";

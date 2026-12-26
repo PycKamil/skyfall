@@ -288,6 +288,13 @@ public final class OnboardingController {
             } catch {
                 state.setDownloadStatus(.failed(Self.describe(error, l10n: l10n)), for: artifact.id)
                 lastError = error
+                // Stop once a connectivity failure exhausted its retries so
+                // remaining artifacts don't each repeat the full backoff.
+                // Queued packages would too: they go back to Download.
+                if DownloadManager.isTransientNetworkError(error) {
+                    state.queued = []
+                    break
+                }
             }
         }
         let verified = !artifacts.isEmpty
@@ -320,6 +327,9 @@ public final class OnboardingController {
             case .extractionFailed(let code):
                 return l10n.format("error.extraction", table: .onboarding, String(code))
             }
+        }
+        if DownloadManager.isTransientNetworkError(error) {
+            return l10n.string("error.connection", table: .onboarding)
         }
         return String(describing: error)
     }
