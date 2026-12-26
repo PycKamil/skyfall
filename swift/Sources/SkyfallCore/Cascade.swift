@@ -825,7 +825,8 @@ let PICKED_TEXT = "picked: "
 /// A line that does not say it word for word is the model's to pick.
 func writtenTarget(
     _ phrase: String, source: VisionSource, timings: inout Timings,
-    model: any Model, task: String, threshold: Double
+    model: any Model, task: String, threshold: Double,
+    visionCache: VisionCache? = nil, imageKey: String? = nil
 ) throws -> GroundPoint? {
     let started = DispatchTime.now()
     defer { timings.readTextMs = elapsedMsPublic(started) }
@@ -839,9 +840,30 @@ func writtenTarget(
             width: window.width / source.display.0, height: window.height / source.display.1
         )
     }
-    var lines: [ScreenLine]?
-    if let screen = source.screen, let area { lines = readScreenText(on: screen, area: area) }
-    let read = lines ?? readScreenText(source.path)
+    let resolvedImageKey = visionCache != nil ? (imageKey ?? VisionCache.imageKey(imagePath: source.path)) : nil
+    let read: [ScreenLine]
+    if let screen = source.screen, let area {
+        let cropKey = resolvedImageKey.map { VisionCache.ocrKey(imageKey: $0, cropRegion: area) }
+        if let cropKey, let cached = visionCache?.ocrLines(forImageKey: cropKey) {
+            read = cached
+        } else if let lines = readScreenText(on: screen, area: area) {
+            if let cropKey { visionCache?.storeOcrLines(lines, forImageKey: cropKey) }
+            read = lines
+        } else {
+            // Capture/OCR timed out on the window crop: fall back without caching under the crop key.
+            read = readScreenTextResult(source.path) ?? []
+        }
+    } else {
+        let fullKey = resolvedImageKey.map { VisionCache.ocrKey(imageKey: $0, cropRegion: nil) }
+        if let fullKey, let cached = visionCache?.ocrLines(forImageKey: fullKey) {
+            read = cached
+        } else if let lines = readScreenTextResult(source.path) {
+            if let fullKey { visionCache?.storeOcrLines(lines, forImageKey: fullKey) }
+            read = lines
+        } else {
+            read = []
+        }
+    }
     // The whole name first: the phrase of "click My Fonts" is only "fonts".
     var line = Language.clickTarget(task).flatMap { lineSaying($0, in: read, area: area) }
         ?? lineSaying(phrase, in: read, area: area)
@@ -1866,17 +1888,19 @@ func routeTurn(
         }
         if looksAtScreen(args, route: .click), !args.noVision {
             let source = try visionSource(args: args, timings: &timings)
-            let groundKey = try VisionCache.key(imagePath: source.path, target: phrase)
+            let imageKey = args.visionCache != nil ? VisionCache.imageKey(imagePath: source.path) : nil
+            let groundKey = imageKey.map { "\($0)|\(phrase)" }
             let point: GroundPoint
-            if let cached = args.visionCache?.ground(groundKey) {
+            if let groundKey, let cached = args.visionCache?.ground(groundKey) {
                 // The screen region is unchanged: reuse the grounding.
                 point = cached
             } else if let written = try writtenTarget(
                 phrase, source: source, timings: &timings,
-                model: model, task: args.task, threshold: args.threshold
+                model: model, task: args.task, threshold: args.threshold,
+                visionCache: args.visionCache, imageKey: imageKey
             ) {
                 point = written
-                args.visionCache?.storeGround(groundKey, point)
+                if let groundKey { args.visionCache?.storeGround(groundKey, point) }
             } else if !namesVisibleTarget(args.task) {
                 // Only its text was worth a look: a guessed point is not.
                 if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
@@ -1896,7 +1920,7 @@ func routeTurn(
                     )
                 }
                 timings.groundMs = elapsedMsPublic(groundStarted)
-                args.visionCache?.storeGround(groundKey, point)
+                if let groundKey { args.visionCache?.storeGround(groundKey, point) }
             }
             let local = gridToPoints(y: point.y, x: point.x, width: source.display.0, height: source.display.1)
             let clickX = source.origin.0 + local.x
@@ -2158,16 +2182,16 @@ func routeTurn(
             return blind
         }
         let source = try visionSource(args: args, timings: &timings)
-        let answerKey = try VisionCache.key(imagePath: source.path, target: args.task)
+        let answerKey = args.visionCache != nil ? try VisionCache.key(imagePath: source.path, target: args.task) : nil
         let answer: AnswerResult
-        if let cached = args.visionCache?.answer(answerKey) {
+        if let answerKey, let cached = args.visionCache?.answer(answerKey) {
             // The screen region is unchanged: reuse the answer.
             answer = cached
         } else {
             answer = try model.answer(image: source.path, question: args.task, progress: args.answerProgress)
             timings.answerMs = answer.totalMs
             timings.firstTextMs = elapsedMsPublic(totalStarted) - answer.totalMs + answer.firstTokenMs
-            args.visionCache?.storeAnswer(answerKey, answer)
+            if let answerKey { args.visionCache?.storeAnswer(answerKey, answer) }
         }
         if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
         var result = baseDecision(

@@ -59,14 +59,20 @@ private let textReader = ImpatientRunner()
 /// takes some 50 ms, but macOS prepares its text model on the very first use,
 /// for as long as 25 s. The vision model answers meanwhile.
 public func readScreenText(_ path: URL, limitMs: Int = 400) -> [ScreenLine] {
+    readScreenTextResult(path, limitMs: limitMs) ?? []
+}
+
+/// Same as `readScreenText(_:limitMs:)`, returning `nil` on read failure or
+/// timeout so callers can avoid caching transient timeouts as empty screens.
+func readScreenTextResult(_ path: URL, limitMs: Int = 400) -> [ScreenLine]? {
     // Loaded here: the caller may delete the file as soon as this returns.
-    guard let data = try? Data(contentsOf: path) else { return [] }
+    guard let data = try? Data(contentsOf: path) else { return nil }
     return textReader.run(limitMs: limitMs) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { return [] }
         return recognizeLines(image)
-    } ?? []
+    }
 }
 
 /// Every line in one part of a display, `area` from 0 to 1, with frames on the
