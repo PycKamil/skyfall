@@ -3943,15 +3943,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return result
     }
 
-    /// True for a row of a web page: Slack's "Threads" accepts the press, but
-    /// only highlights the row, and nothing tells that from a press that
-    /// worked. It gets the mouse click a person would make, and only that:
-    /// pressing first and clicking after could do the same thing twice. One
-    /// that is scrolled away cannot be clicked, so it is still pressed.
+    /// True for a visible list or table row: Slack's web rows and native/Swing
+    /// list rows (such as IntelliJ IDEA's project list) accept AXPress and report
+    /// success while only highlighting the row instead of opening it. Sending a
+    /// real mouse click matches what a person does; a row scrolled out of view
+    /// cannot be clicked, so it still falls back to AXPress.
     private func ignoresPress(_ element: Element, pid: pid_t) -> Bool {
-        element.role == "AXRow"
-            && (webAreaProvider?(element) ?? isInWebArea(element))
-            && AXActions.isInView(element, pid: pid)
+        element.role == "AXRow" && AXActions.isInView(element, pid: pid)
     }
 
     private func performStep(

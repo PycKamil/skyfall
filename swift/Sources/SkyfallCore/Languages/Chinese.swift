@@ -1,8 +1,8 @@
 extension Language {
     /// Traditional and Simplified, as both are "zh" and share many words. Nothing
     /// separates words, so most are `parts`. Buttons are worded as macOS words them,
-    /// Traditional first. Requests are read for safety only: the rules that open and
-    /// quit apps know no Chinese verb yet.
+    /// Traditional first. Covers safety checks, click verbs, and verb-first app
+    /// open/quit requests.
     static let chinese = Language(
         code: "zh",
         attachesEndings: true,
@@ -13,7 +13,12 @@ extension Language {
                 "停", "停止", "停下", "停下来", "停下來", "快停下", "别动", "別動", "暂停", "暫停", "等一下", "等等", "取消", "算了",
             ]
         ),
-        apps: AppRequestWords(kinds: ["應用程式", "应用程序", "應用", "应用", "瀏覽器", "浏览器"]),
+        apps: AppRequestWords(
+            openFirst: ["打开", "打開", "开启", "開啟", "启动", "啟動", "运行", "運行", "切换到", "切換到"],
+            quitFirst: ["退出", "关闭", "關閉", "关掉", "關掉"],
+            openings: ["请", "請", "帮我", "幫我", "给我", "給我"],
+            kinds: ["應用程式", "应用程序", "應用", "应用", "瀏覽器", "浏览器"]
+        ),
         clicks: ClickWords(
             before: [
                 "点击一下", "點擊一下", "点击", "點擊", "单击", "單擊", "点一下", "點一下", "按一下", "点选", "點選", "轻点", "輕點", "点", "點",
