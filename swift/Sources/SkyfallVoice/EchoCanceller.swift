@@ -1,9 +1,10 @@
+import AEC3
 import Foundation
 
 // ---------------------------------------------------------------------------
 // EchoCanceller — the microphone without what the Mac plays
 //
-// The library gives two sounds. One is the microphone less the echo its filter
+// WebRTC's canceller (the package AEC3) gives two sounds. One is the microphone less the echo its filter
 // predicts: some echo is left, but the voice is whole. In the other the rest is
 // turned down as well, and with it a good part of a voice that speaks at the
 // same time. So the recognizer gets the first, and the second decides whether
@@ -14,28 +15,6 @@ import Foundation
 // Nothing is changed while the Mac is quiet, nor on headphones, where what it
 // plays never reaches the microphone.
 // ---------------------------------------------------------------------------
-
-/// One canceller, fed block by block. One thread at a time.
-private final class EchoFilter {
-    /// How much of the room's answer it covers: 120 ms in blocks of 4 ms.
-    private static let roomBlocks: UInt32 = 30
-
-    private let library: EchoLibrary
-    private let handle: OpaquePointer
-
-    init?(library: EchoLibrary) {
-        guard let handle = library.create(Self.roomBlocks) else { return nil }
-        self.library = library
-        self.handle = handle
-    }
-
-    deinit { library.free(handle) }
-
-    /// All four are `EchoLibrary.block` long; the results are one block late.
-    func process(_ microphone: [Float], _ played: [Float], subtracted: inout [Float], turnedDown: inout [Float]) {
-        library.process(handle, microphone, played, &subtracted, &turnedDown)
-    }
-}
 
 /// 16 kHz sound that has been through the canceller.
 public struct CleanedSound: Sendable, Equatable {
@@ -52,13 +31,14 @@ public struct CleanedSound: Sendable, Equatable {
 
 /// One thread at a time.
 public final class EchoCanceller {
-    private static let block = EchoLibrary.block
+    private static let block = AEC3.EchoCanceller.blockLength
     /// An echo can come this long after the last sound: 1 s.
     private static let tailBlocks = 250
     /// Below this (-72 dB) nothing is playing.
     private static let audible: Float = 0.00025
 
-    private let filter: EchoFilter
+    /// Covers 120 ms of the room's answer. Its results are one block late.
+    private let filter = AEC3.EchoCanceller(roomBlocks: 30)
     private var waitingMicrophone = [Float]()
     private var waitingPlayed = [Float]()
     /// The microphone's last block: the filter answers one late.
@@ -71,10 +51,7 @@ public final class EchoCanceller {
     private var voiceMix: Float = 0
     private var judgedMix = SIMD3<Float>(1, 0, 0)
 
-    public init?(library: EchoLibrary) {
-        guard let filter = EchoFilter(library: library) else { return nil }
-        self.filter = filter
-    }
+    public init() {}
 
     /// `played` is what the Mac played over the same time, as long as `microphone`. What does not fill a block waits
     /// for the next call.
@@ -102,7 +79,7 @@ public final class EchoCanceller {
         var voice: Float = 0
         var judged = SIMD3<Float>(1, 0, 0)
         // Also while nothing plays: with gaps in what it hears, the filter learns the room worse.
-        filter.process(microphone, played, subtracted: &subtracted, turnedDown: &turnedDown)
+        filter.process(microphone: microphone, played: played, subtracted: &subtracted, turnedDown: &turnedDown)
         levels.add(microphone: raw, subtracted: subtracted, turnedDown: turnedDown, played: played)
         if quietBlocks < Self.tailBlocks, levels.reaches != false {
             voice = 1

@@ -30,10 +30,6 @@ jobs:
       - name: Toolchain
         run: swift --version
 
-      # Here, not only in build_app.sh, which goes on without cargo.
-      - name: Echo canceller
-        run: scripts/build_echo.sh
-
       - name: Test
         working-directory: swift
         # One at a time: the latency tests measure real time, and a small

@@ -154,7 +154,6 @@ struct EchoRooms: AsyncParsableCommand {
         let clips = try all.map { try WavFile.readMono16k(wavs.appendingPathComponent($0.wavFileName(noise: "clean"))).samples }
         let library = try openSherpaLibrary(paths)
         let recognizer = try makeAnalyzerRecognizer(library: library, paths: paths, stt: "parakeet").recognizer
-        guard let echo = EchoLibrary.shared else { throw SkyfallVoiceError("run scripts/build_echo.sh first") }
         let wanted = rooms?.split(separator: ",").map(String.init)
         if let recorded {
             let dir = URL(fileURLWithPath: recorded)
@@ -168,7 +167,7 @@ struct EchoRooms: AsyncParsableCommand {
                 for take in mine {
                     func read(_ what: String) throws -> [Float] { try WavFile.readMono16k(dir.appendingPathComponent("\(take.name).\(what).wav")).samples }
                     let mix = RoomMix(microphone: try read("mic"), played: try read("ref"), speechStart: take.speechStart)
-                    let out = clean(mix, drift: 0, library: echo, seed: 1)
+                    let out = clean(mix, drift: 0, seed: 1)
                     for (i, (judged, voice)) in [(mix.microphone, mix.microphone), (out.judged, out.voice), (out.judged, out.judged)].enumerated() {
                         let heard = try hear(judged, voice, library: library, recognizer: recognizer, paths: paths)
                         totals[i][1] += Double(heard.filter { $0.end < mix.speechStart && !$0.text.isEmpty }.count)
@@ -209,7 +208,7 @@ struct EchoRooms: AsyncParsableCommand {
                     continue
                 }
                 if !quick { try score("raw", mix.microphone, mix.microphone) }
-                let out = clean(mix, drift: room.drift, library: echo, seed: UInt64(n))
+                let out = clean(mix, drift: room.drift, seed: UInt64(n))
                 try score("cleaned", out.judged, out.voice)
                 // What Apple's recognizer gets, which listens and decides on one sound.
                 try score("cleaned, one", out.judged, out.judged)
@@ -229,9 +228,9 @@ struct EchoRooms: AsyncParsableCommand {
     }
 
     /// As in the app: in pieces, with uneven times, and what was played comes a little late.
-    private func clean(_ mix: RoomMix, drift: Double, library: EchoLibrary, seed: UInt64) -> CleanedSound {
+    private func clean(_ mix: RoomMix, drift: Double, seed: UInt64) -> CleanedSound {
         var random = SplitMix(state: seed)
-        var aligner = EchoAligner(canceller: EchoCanceller(library: library)!)
+        var aligner = EchoAligner(canceller: EchoCanceller())
         _ = aligner.setCapturing(true)
         var out = CleanedSound(), next = 0
         func take(_ sounds: [CleanedSound]) {

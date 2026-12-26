@@ -27,9 +27,6 @@ jobs:
         working-directory: swift
         run: swift build -c release 2>&1 | tee /tmp/build.log; grep -q 'Build complete' /tmp/build.log
 
-      - name: Echo canceller
-        run: scripts/build_echo.sh
-
       - name: Test
         working-directory: swift
         # One at a time: the latency tests measure real time, and a small

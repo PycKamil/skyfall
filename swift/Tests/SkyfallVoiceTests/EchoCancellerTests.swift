@@ -42,8 +42,7 @@ import Testing
     }
 }
 
-/// These need libskyfall_echo.dylib (scripts/build_echo.sh).
-@Suite(.enabled(if: EchoLibrary.shared != nil)) struct EchoCancellerTests {
+@Suite struct EchoCancellerTests {
     private func noise(_ count: Int, seed: UInt64) -> [Float] {
         var state = seed
         return (0..<count).map { _ in
@@ -52,12 +51,11 @@ import Testing
         }
     }
     private func power(_ x: some Collection<Float>) -> Float { x.reduce(0) { $0 + $1 * $1 } / Float(x.count) }
-    private func canceller() -> EchoCanceller { EchoCanceller(library: EchoLibrary.shared!)! }
 
     @Test("Nothing changes while the Mac is quiet")
     func quiet() {
         let microphone = noise(16000, seed: 1)
-        let out = canceller().clean(microphone, played: [Float](repeating: 0, count: 16000))
+        let out = EchoCanceller().clean(microphone, played: [Float](repeating: 0, count: 16000))
         // One block late.
         #expect(out.voice[64...] == microphone[..<(16000 - 64)])
         #expect(out.judged == out.voice)
@@ -69,7 +67,7 @@ import Testing
         var microphone = room
         let voice = noise(16000, seed: 3)
         for i in voice.indices { microphone[128_000 + i] += voice[i] }
-        let out = canceller().clean(microphone, played: noise(160_000, seed: 4))
+        let out = EchoCanceller().clean(microphone, played: noise(160_000, seed: 4))
         #expect(out.voice[128_064..<144_064] == microphone[128_000..<144_000])
         #expect(out.judged[128_064..<144_064] == microphone[128_000..<144_000])
     }
@@ -78,10 +76,10 @@ import Testing
     func echo() {
         let played = noise(160_000, seed: 5)
         let microphone = (0..<160_000).map { $0 >= 1600 ? played[$0 - 1600] * 0.5 : 0 }
-        let out = canceller().clean(microphone, played: played)
+        let out = EchoCanceller().clean(microphone, played: played)
         #expect(power(out.voice[128_000...]) < 0.01 * power(microphone[128_000...]))
         #expect(power(out.judged[128_000...]) < 0.01 * power(microphone[128_000...]))
-        let other = canceller()
+        let other = EchoCanceller()
         var pieces = CleanedSound()
         for start in stride(from: 0, to: 160_000, by: 777) {
             let range = start..<min(start + 777, 160_000)
@@ -98,7 +96,7 @@ import Testing
         let played = noise(192_000, seed: 6), room = noise(192_000, seed: 7), voice = noise(16000, seed: 8)
         var microphone = (0..<192_000).map { ($0 >= 1600 ? played[$0 - 1600] * 0.5 : 0) + room[$0] * 0.003 }
         for i in voice.indices { microphone[160_000 + i] += voice[i] * 0.5 }
-        let out = canceller().clean(microphone.map { $0 * gain }, played: played)
+        let out = EchoCanceller().clean(microphone.map { $0 * gain }, played: played)
         // Whole, not turned down with the echo.
         let spoken = 164_000..<174_000
         #expect(power(out.judged[spoken]) > 0.8 * power(out.voice[spoken]))
@@ -107,7 +105,7 @@ import Testing
 
     @Test("The microphone waits for what was played, but not for ever")
     func waits() {
-        var aligner = EchoAligner(canceller: canceller())
+        var aligner = EchoAligner(canceller: EchoCanceller())
         let chunk = [Float](repeating: 0.01, count: 1600)
         // Nothing is captured: it goes straight through.
         #expect(aligner.heard(chunk, at: 0).count == 1)

@@ -356,11 +356,9 @@ final class OwnEchoCancellation: @unchecked Sendable {
     private let deliver: (CleanedSound, Double) -> Void
 
     init?(deliver: @escaping (CleanedSound, Double) -> Void) {
-        guard SystemSound.isAllowed, let library = EchoLibrary.shared,
-            let canceller = EchoCanceller(library: library)
-        else { return nil }
+        guard SystemSound.isAllowed else { return nil }
         self.deliver = deliver
-        aligner = EchoAligner(canceller: canceller)
+        aligner = EchoAligner(canceller: EchoCanceller())
         system = SystemSound(queue: queue)
         system.onCapturing = { [weak self] on in
             guard let self else { return }

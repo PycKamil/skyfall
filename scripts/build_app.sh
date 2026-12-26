@@ -45,7 +45,6 @@ dispatch_dylib="$runtime/libLiteRtDispatch_AppleCoreAI.dylib"
 sherpa_dylib="$runtime/libsherpa-onnx-c-api.dylib"
 onnxruntime_dylib="$runtime/libonnxruntime.dylib"
 lock="$root/config/runtime.lock"
-echo_dylib="$root/echo/target/release/libskyfall_echo.dylib"
 icon="$root/assets/AppIcon.icns"
 entitlements="$root/config/Skyfall.entitlements"
 
@@ -102,13 +101,6 @@ if [[ $release -eq 1 ]]; then
 	swift build -c release
 	cd "$root"
 fi
-# Optional for a local build: without it only the microphone of the Sound
-# settings can leave out what the Mac plays. A release must have it.
-if command -v cargo >/dev/null; then
-	"$root/scripts/build_echo.sh"
-elif [[ ! -f "$echo_dylib" ]]; then
-	echo "    no cargo: building without the echo canceller (scripts/build_echo.sh)"
-fi
 [[ -f "$bin" ]] || {
 	echo "missing $bin — run scripts/build_app.sh --release first" >&2
 	exit 1
@@ -122,7 +114,6 @@ cp "$litert_dylib" "$app/Contents/Frameworks/liblitert-lm.dylib"
 cp "$dispatch_dylib" "$app/Contents/Frameworks/libLiteRtDispatch_AppleCoreAI.dylib"
 cp "$sherpa_dylib" "$app/Contents/Frameworks/libsherpa-onnx-c-api.dylib"
 cp "$onnxruntime_dylib" "$app/Contents/Frameworks/libonnxruntime.dylib"
-[[ -f "$echo_dylib" ]] && cp "$echo_dylib" "$app/Contents/Frameworks/libskyfall_echo.dylib"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
 cp "$root/config/models.lock" "$app/Contents/Resources/models.lock"
 cp "$root/keymap.json" "$app/Contents/Resources/keymap.json"
