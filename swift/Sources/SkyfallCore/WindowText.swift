@@ -97,16 +97,20 @@ public func readWindow(pid: pid_t, elements: [Element], limit: Int = 20_000, bud
     return WindowReading(items: items, isPartial: isPartial)
 }
 
-/// The window `readWindow` reads. The first one in the window list can be a
-/// tooltip.
+/// The window `readWindow` reads: the same focused front window.
 public func workingWindowFrame(pid: pid_t) -> CGRect? {
+    frontWindowFrame(pid: pid)
+}
+
+/// The focused (or main) window of `pid` as Accessibility reports it.
+func focusedWindowFrame(pid: pid_t) -> CGRect? {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, axMessagingTimeout)
     let window = axCopyAttribute(app, "AXFocusedWindow").0.flatMap(axElement(of:))
         ?? axCopyAttribute(app, "AXMainWindow").0.flatMap(axElement(of:))
     guard let attrs = window.map({ axCopyAttributes($0, ["AXPosition", "AXSize"]) }),
         let position = axPoint(attrs["AXPosition"]), let size = axSize(attrs["AXSize"])
-    else { return frontWindowFrame(pid: pid) }
+    else { return nil }
     return CGRect(x: position.0, y: position.1, width: size.0, height: size.1)
 }
 
