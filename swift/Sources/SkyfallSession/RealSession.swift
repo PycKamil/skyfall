@@ -340,7 +340,7 @@ private func livePerformedSummary(_ action: PlannedAction) -> String {
     case .clickPoint(_, _, let target): return "click \(target)"
     case .press(let combo): return "press \(combo.display)"
     case .type(let text, let into):
-        if let into { return "type \"\(text)\" into \(into.label)" }
+        if let into { return "type \(isSecret(into) ? "a password" : "\"\(text)\"") into \(into.label)" }
         return "type \"\(text)\""
     case .scroll(let direction, let amount, _):
         return "scroll \(direction.rawValue) \(amount)"
@@ -392,6 +392,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// choosing one, instead of the live menus.
     public var menuCommandsProvider: ((pid_t) -> [Element])?
     public var menuChooser: ((Element) -> Bool)?
+    /// Tests: pressing an element through Accessibility, and whether it is
+    /// part of a web page, instead of asking the app.
+    public var elementPresser: ((Element) -> Bool)?
+    public var webAreaProvider: ((Element) -> Bool)?
     /// A screen image for the vision stage instead of a live capture.
     public var visionImageOverride: URL?
     /// Round 10 phase 3: the AXObserver-backed tree freshness cache.
@@ -550,6 +554,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Typed while another request ran; starts as soon as that one has ended.
     private var nextRequest: String?
     private var replyEcho = ReplyEcho()
+    /// Whether the microphone can hear the replies (tests say so themselves).
+    var playsAloud: () -> Bool = AudioOutputs.playAloud
     /// Until then speech needs no wake phrase.
     private var awakeUntilMs: Double = 0
     private var questionAskedMs: Double = 0
@@ -586,6 +592,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// plan; only deliberate movement past the threshold counts.
     private var takeoverAnchor: CGPoint?
     private var undoState: (offer: UndoOffer, appName: String?, requestText: String)?
+    private lazy var screenWords = ScreenWords(
+        mayRead: { [weak self] in self?.mayReadScreenWords() ?? false },
+        read: { [weak self] in await self?.readScreenWords() },
+        changed: { [weak self] in self?.sendScreenWords() }
+    )
     private lazy var defaultScreenProbe = TreeFreshnessProbe(treeFreshness)
 
     /// End-to-end time from request submission to the proposed action.
@@ -682,6 +693,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         self.actionLog = actionLog
         self.policyValue = liveSettings.policy
         self.voiceEngineKind = voiceEngine ?? VoiceSettings().engine
+        // Made here: it is used from several threads, and lazy is not safe there.
+        _ = screenWords
     }
 
     /// What this session does with an action it found.
@@ -868,6 +881,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         withLock { awakeUntilMs = until }
         send(.awaitsPhrase(voiceSettings.activation == .wakePhrase && duration <= 0))
         guard duration > 0 else { return }
+        screenWords.refresh()
         Task.detached { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000))
             guard let self, withLock({ self.awakeUntilMs }) == until else { return }
@@ -877,7 +891,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     /// The voice reads `text` aloud from now on.
     public func replyStarted(_ text: String) {
-        withLock { replyEcho.started(text, atMs: uptimeMs()) }
+        let aloud = playsAloud()
+        withLock { replyEcho.started(text, atMs: uptimeMs(), aloud: aloud) }
     }
 
     public func replyEnded() {
@@ -1249,10 +1264,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
             let choice = MicChoice(voiceSettings)
             let mic = MicSource(deviceUID: choice.deviceUID, cancelsEcho: choice.cancelsEcho)
-            mic.onChunk = { [weak self] samples, rms in
+            mic.onChunk = { [weak self] sound, rms in
                 // It may be turned off while it is still starting.
                 guard let self, withLock({ self.micEnabled }) else { return }
-                handleMic(samples: samples, rms: rms)
+                handleMic(sound, rms: rms)
             }
             mic.onEchoCancellation = { [weak self] missing in
                 self?.send(.echoCancellationMissing(missing))
@@ -1288,7 +1303,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 return outcome
             }
             switch outcome {
-            case .listen: return
+            case .listen: return watchScreenWords()
             case .reopen: mic.stop()
             case .discard:
                 mic.stop()
@@ -1307,7 +1322,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Load the voice session once; false when the assets are missing.
     private func loadVoice() async -> Bool {
         if withLock({ voiceSession != nil }) { return true }
-        send(.voiceStarting(voiceEngineKind == .parakeet ? "Loading voice model…" : "Starting Apple speech…"))
+        send(.voiceStarting(voiceEngineKind == .appleSpeechAnalyzer ? "Starting Apple speech…" : "Loading voice model…"))
         do {
             try await startVoiceSession()
         } catch {
@@ -1324,6 +1339,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         switch voiceEngineKind {
         case .parakeet:
             return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
+        case .qwen3ASR:
+            return "voice stack unavailable (sherpa-onnx dylib, Qwen3-ASR model or Silero VAD missing)"
         case .appleSpeechAnalyzer:
             return "Apple speech unavailable (\(error))"
         }
@@ -1375,8 +1392,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 timeline?.noteSegment(startSample: start, endSample: end)
                 if let timeline { timeline.noteEndpoint(at: timeline.mark(now)) }
             }
-        case .final(let text, let decodeMs, let startedAt):
-            processDecodedFinal(text, decodeMs: decodeMs, started: startedAt)
+        case .final(let text, let decodeMs, let startedAt, let spoken):
+            processDecodedFinal(text, decodeMs: decodeMs, started: startedAt, spoken: spoken)
         }
     }
 
@@ -1387,7 +1404,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     /// The audio thread's view of the mic: level for the waveform, samples
     /// handed to the @MainActor voice session.
-    private func handleMic(samples: [Float], rms: Double) {
+    private func handleMic(_ sound: CleanedSound, rms: Double) {
         let now = uptimeMs()
         let holdBlocked = voiceSettings.holdToTalk && !withLock({ holdToTalkPressed })
         let pointer = pointerNow()
@@ -1402,10 +1419,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             if timeline == nil {
                 timeline = UtteranceTimeline(sampleOrigin: audioSamplesProcessed)
             }
-            audioSamplesProcessed += samples.count
+            audioSamplesProcessed += sound.voice.count
             return voiceFeeder
         }
-        feeder?.feed(samples)
+        feeder?.feed(sound)
     }
 
     /// Stability detection, the speculation gate and the early endpoint, from
@@ -1462,8 +1479,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if earlyEndpoint { closeEndpointEarly() }
     }
 
-    private func heardWhileReplying(_ text: String) -> ReplyEcho.Heard {
-        withLock { replyEcho.judge(text, speechBeganMs: speechBeganMs ?? uptimeMs()) }
+    private func heardWhileReplying(_ text: String, spoken: ClosedRange<Double>? = nil) -> ReplyEcho.Heard {
+        let now = uptimeMs()
+        return withLock { replyEcho.judge(text, spoken: spoken ?? min(speechBeganMs ?? now, now)...now) }
     }
 
     /// The request in what was said: without the fillers before it and
@@ -1704,7 +1722,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         )
     }
 
-    func processDecodedFinal(_ text: String, decodeMs: Double, started: Double) {
+    func processDecodedFinal(_ text: String, decodeMs: Double, started: Double, spoken: ClosedRange<Double>? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let collecting = withLock { () -> Bool in
@@ -1713,7 +1731,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return true
         }
         if collecting { return }
-        switch heardWhileReplying(trimmed) {
+        switch heardWhileReplying(trimmed, spoken: spoken) {
         case .user: break
         case .echo:
             vadDebugLog("final: own reply heard, dropped")
@@ -1822,7 +1840,58 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let target = await TargetReader.read(excludePid: self.ownPid)
             let tree = try? self.treeFreshness.liveTree(frontPid: target.pid, excludePid: self.ownPid)
             self.withLock { self.prefetchingTree = false }
-            if let elements = tree?.tree.elements { self.prefill(elements, target: target) }
+            if let elements = tree?.tree.elements {
+                if voiceEngineKind == .appleSpeechAnalyzer { screenWords.note(Self.screenWords(of: elements, in: target)) }
+                self.prefill(elements, target: target)
+            }
+        }
+    }
+
+    // MARK: Names on the screen, for the speech recognizer
+
+    private static func screenWords(of elements: [Element], in target: TargetInfo) -> ScreenWords.Found {
+        ScreenWords.Found(pid: pid_t(target.pid), words: ScreenVocabulary.extract(
+            elements: elements, appName: target.appName, windowTitle: target.location
+        ))
+    }
+
+    /// Follow the front app and window. Only Apple's recognizer takes hints.
+    private func watchScreenWords() {
+        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return }
+        screenWords.start(ownPid: pid_t(ownPid))
+        treeFreshness.onWindowChange = { [weak self] in self?.screenWords.refresh() }
+        screenWords.refresh()
+    }
+
+    /// Whether the screen may be read with nothing said yet: only while what is
+    /// said next would be a request, and not while one is running.
+    private func mayReadScreenWords() -> Bool {
+        guard voiceEngineKind == .appleSpeechAnalyzer, treeFileOverride == nil, screenProbeOverride == nil else { return false }
+        let activation = voiceSettings.activation
+        return withLock {
+            guard micEnabled, mic != nil, request == nil else { return false }
+            switch activation {
+            case .handsFree: return true
+            case .wakePhrase: return awakeUntilMs > uptimeMs()
+            case .holdToTalk: return holdToTalkPressed
+            }
+        }
+    }
+
+    private func readScreenWords() async -> ScreenWords.Found? {
+        let target = await TargetReader.read(excludePid: ownPid)
+        guard target.pid > 0,
+            let tree = try? treeFreshness.liveTree(frontPid: target.pid, excludePid: ownPid)
+        else { return nil }
+        return Self.screenWords(of: tree.tree.elements, in: target)
+    }
+
+    /// Always the latest words: two of these may arrive in either order.
+    private func sendScreenWords() {
+        guard let session = withLock({ voiceSession }) else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            session.updateScreenHints(screenWords.current)
         }
     }
 
@@ -2261,7 +2330,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         guard let model = await readyModel(),
             let score = try? modelWork.withLock({ try secondOpinion(context, model: model) })
         else { return "Skyfall\u{2019}s second opinion on this step is not available, so it asks you." }
-        return score >= SECOND_OPINION_THRESHOLD
+        let threshold = InstalledModel.load(from: modelsRoot)?.secondOpinionThreshold ?? SECOND_OPINION_THRESHOLD
+        return score >= threshold
             ? "Skyfall is not sure this step is harmless. It may spend, send, delete or change something." : nil
     }
 
@@ -2352,6 +2422,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // An agent's request is no conversation with the person.
         if voiceSettings.activation == .wakePhrase {
             stayAwake(forMs: active.agent == nil ? voiceSettings.staysAwakeSeconds * 1000 : 0)
+        } else {
+            // It may have changed the screen, which was not read meanwhile.
+            screenWords.refresh()
         }
         if let agent = active.agent {
             agentBox.clear(agent)
@@ -3503,7 +3576,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             active.withLock {
                 $0.planIndex = index + 1
                 $0.actionCount += 1
-                $0.performedSummaries.append(livePerformedSummary(action))
+                // A refused step was not done.
+                if result.ok || active.agent == nil { $0.performedSummaries.append(livePerformedSummary(action)) }
                 $0.lastActionSignature = liveActionSignature(action)
                 $0.lastAction = action
                 $0.lastStepChanged = nil
@@ -3856,6 +3930,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return result
     }
 
+    /// True for a row of a web page: Slack's "Threads" accepts the press, but
+    /// only highlights the row, and nothing tells that from a press that
+    /// worked. It gets the mouse click a person would make, and only that:
+    /// pressing first and clicking after could do the same thing twice. One
+    /// that is scrolled away cannot be clicked, so it is still pressed.
+    private func ignoresPress(_ element: Element, pid: pid_t) -> Bool {
+        element.role == "AXRow"
+            && (webAreaProvider?(element) ?? isInWebArea(element))
+            && AXActions.isInView(element, pid: pid)
+    }
+
     private func performStep(
         _ action: PlannedAction, active: ActiveRequest, generation: Int
     ) async -> LivePostResult {
@@ -3880,7 +3965,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         case .click(let element, let x, let y):
             let point = CGPoint(x: x, y: y)
             clickFeedback?(point)
-            if liveAX {
+            if liveAX || elementPresser != nil {
                 // Glide the cursor there first so the AX press (which does
                 // not move the pointer) still shows where the click lands.
                 // Not for an agent: the person may be using the mouse, and
@@ -3889,9 +3974,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     guard input.easeMouseTo(point, while: goesOn) else { return .interrupted }
                 }
                 guard goesOn() else { return .interrupted }
-                if AXActions.press(element, pid: pid_t(pid)) {
-                    return LivePostResult(ok: true, message: "pressed")
+                let pressed: Bool
+                if ignoresPress(element, pid: pid_t(pid)) {
+                    pressed = false
+                } else {
+                    pressed = elementPresser?(element) ?? AXActions.press(element, pid: pid_t(pid))
                 }
+                if pressed { return LivePostResult(ok: true, message: "pressed") }
             }
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             if active.agent != nil, liveAX, !AXActions.isInView(element, pid: pid_t(pid)) { return Self.outOfView }
@@ -4560,6 +4649,35 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
+    /// Give the model back, let `work` change its files, and load what is there
+    /// then. Requests wait meanwhile, and two models are never in memory.
+    public func exchangeModel(_ work: @escaping @Sendable () throws -> Void) async throws {
+        var old: (any Model)?
+        // Marked as loading: a request waits for it instead of loading its own.
+        while !withLock({ () -> Bool in
+            if warmingModel { return false }
+            (old, warmedModel, warmingModel) = (warmedModel, nil, true)
+            return true
+        }) { try? await Task.sleep(for: .milliseconds(20)) }
+        let task = Task.detached(priority: .userInitiated) { [modelWork, model = Slot(old)] in
+            try modelWork.withLock {
+                model.value = nil // waits until it is out of memory
+                try work()
+            }
+        }
+        old = nil
+        let result = await task.result
+        withLock { warmingModel = false }
+        warmModel()
+        try result.get()
+    }
+
+    /// Hands over the last reference to a model.
+    private final class Slot: @unchecked Sendable {
+        var value: (any Model)?
+        init(_ value: (any Model)?) { self.value = value }
+    }
+
     /// The warm-loaded model, waiting while the load is still in flight.
     /// `nil` when no warm load was started or it failed: the cascade then
     /// spawns its own and reports the error as it always did.
@@ -4587,7 +4705,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         var sum = 0.0
         for sample in samples { sum += Double(sample) * Double(sample) }
         let rms = sqrt(sum / Double(max(1, samples.count)))
-        handleMic(samples: samples, rms: rms)
+        handleMic(CleanedSound(voice: samples, judged: samples), rms: rms)
     }
 
     /// The audio feed ended (mic off, or a replay finished): flush the VAD's

@@ -21,6 +21,9 @@ struct URLParseTests {
         #expect(validateHTTPURL("javascript:alert(1)") == nil)
         #expect(validateHTTPURL("file:///etc/passwd") == nil)
         #expect(validateHTTPURL("https://example.com") == "https://example.com")
+        #expect(validateHTTPURL("http://127.0.0.1:8765/") == "http://127.0.0.1:8765/")
+        #expect(validateHTTPURL("http://1.2.3.400/") == nil)
+        #expect(validateHTTPURL("http://1.2/") == nil)
     }
 
     @Test func searchOnSiteBuildsAQueryURL() {

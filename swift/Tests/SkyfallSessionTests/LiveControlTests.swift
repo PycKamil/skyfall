@@ -204,6 +204,8 @@ final class LiveHarness: @unchecked Sendable {
             liveSettings: LiveSettings(defaults: defaults),
             actionLog: log
         )
+        // Not the speakers of the Mac that runs the tests.
+        driver.playsAloud = { false }
         driver.treeFileOverride = tree
         driver.eventPosterOverride = poster
         driver.eventTapOverride = tap
@@ -264,6 +266,51 @@ private final class OpenedAddresses: @unchecked Sendable {
     private func makeFixtureHarness(model: FakeModel? = nil) throws -> LiveHarness {
         let (url, elements) = try fixtureTree()
         return LiveHarness(tree: url, elements: elements, appName: "Skyfall Fixture", model: model)
+    }
+
+    // MARK: Pressing and clicking
+
+    /// "Search" of the fixture with another role, in a web page or not, in an
+    /// app that takes every press and shows no reaction.
+    private func clickSearch(role: String, inPage: Bool) async throws -> (presses: Int, mouseDowns: Int) {
+        let (url, elements) = try fixtureTree()
+        let changed = elements.map { element in
+            var copy = element
+            if copy.label == "Search" { copy.role = role }
+            return copy
+        }
+        let tree = FileManager.default.temporaryDirectory.appendingPathComponent("row-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: tree) }
+        let text = try String(contentsOf: url, encoding: .utf8)
+        try text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.contains("Search") ? $0.replacingOccurrences(of: "AXButton", with: role) : String($0) }
+            .joined(separator: "\n").write(to: tree, atomically: true, encoding: .utf8)
+        let harness = LiveHarness(tree: tree, elements: changed, appName: "Skyfall Fixture")
+        harness.enableLive()
+        harness.autoAck = false
+        harness.driver.settleTimeoutMs = 40
+        let presses = CounterBox()
+        harness.driver.elementPresser = { _ in presses.increment(); return true }
+        harness.driver.webAreaProvider = { _ in inPage }
+        harness.driver.submitRequest("click Search")
+        try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        return (presses.current, harness.poster.events.count { $0.hasPrefix("mouseDown ") })
+    }
+
+    @Test("A row of a web page gets one mouse click and no press")
+    func webRowIsClicked() async throws {
+        let done = try await clickSearch(role: "AXRow", inPage: true)
+        #expect(done.presses == 0)
+        #expect(done.mouseDowns == 1)
+    }
+
+    @Test("Everything else is pressed once, also when nothing on the screen changes", arguments: [
+        ("AXButton", true), ("AXRadioButton", true), ("AXButton", false), ("AXRow", false),
+    ])
+    func othersArePressedOnce(role: String, inPage: Bool) async throws {
+        let done = try await clickSearch(role: role, inPage: inPage)
+        #expect(done.presses == 1)
+        #expect(done.mouseDowns == 0)
     }
 
     // MARK: Defaults

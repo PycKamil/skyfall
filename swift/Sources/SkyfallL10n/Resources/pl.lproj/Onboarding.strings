@@ -60,6 +60,9 @@
 "voice.title" = "Rozpoznawanie mowy";
 "voice.parakeet.title" = "Parakeet";
 "voice.parakeet.detail" = "Zalecany · najlepszy wynik w teście głosowym Skyfall · %@";
+"voice.qwen3ASR.title" = "Qwen3-ASR 0.6B";
+"voice.qwen3ASR.detail" = "Mandaryński, angielski i mowa mieszana · %@";
+"voice.qwen3ASR.included" = "W zestawie z Qwen3-ASR";
 "voice.apple.title" = "Apple SpeechAnalyzer";
 "voice.apple.detail" = "Rozpoznawanie mowy Apple na urządzeniu · bez pobierania modelu";
 "voice.skip.title" = "Na razie pomiń głos";
@@ -140,6 +143,7 @@
 
 "error.license" = "Najpierw zaakceptuj licencję modelu.";
 "error.busy" = "Trwa inne pobieranie.";
+"model.trial.failed" = "Nowy model nie przeszedł testu na tym Macu.";
 "error.space" = "Za mało miejsca na dysku. Wolne: %@, potrzebne: %@.";
 "error.checksum" = "Suma kontrolna pobranego pliku się nie zgadza, więc plik został usunięty. Naciśnij Pobierz, aby spróbować ponownie.";
 "error.checksum.detail" = "niezgodna suma kontrolna (oczekiwano %@…, otrzymano %@…)";

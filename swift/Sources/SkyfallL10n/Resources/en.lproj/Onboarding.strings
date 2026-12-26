@@ -60,6 +60,9 @@
 "voice.title" = "Voice recognition";
 "voice.parakeet.title" = "Parakeet";
 "voice.parakeet.detail" = "Recommended · best result in Skyfall’s voice benchmark · %@";
+"voice.qwen3ASR.title" = "Qwen3-ASR 0.6B";
+"voice.qwen3ASR.detail" = "Mandarin, English and mixed speech · %@";
+"voice.qwen3ASR.included" = "Included with Qwen3-ASR";
 "voice.apple.title" = "Apple SpeechAnalyzer";
 "voice.apple.detail" = "On-device Apple speech recognition · no model download";
 "voice.skip.title" = "Skip voice for now";
@@ -140,6 +143,7 @@
 
 "error.license" = "Accept the model license first.";
 "error.busy" = "Another download is running.";
+"model.trial.failed" = "The new model didn't pass its test on this Mac.";
 "error.space" = "Not enough disk space: %@ free, %@ needed.";
 "error.checksum" = "The downloaded file didn't match its checksum; it was removed. Press Download to try again.";
 "error.checksum.detail" = "checksum mismatch (expected %@…, got %@…)";

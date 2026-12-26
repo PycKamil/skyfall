@@ -786,6 +786,8 @@ struct VisionSource {
     var display: (Double, Double)
     var origin: (Double, Double)
     var captureDir: URL?
+    /// The display the picture was taken of; nil for a given image.
+    var screen: DisplayGeometry?
 }
 
 func visionSource(args: ActArgs, timings: inout Timings) throws -> VisionSource {
@@ -802,13 +804,29 @@ func visionSource(args: ActArgs, timings: inout Timings) throws -> VisionSource 
     timings.captureMs = elapsedMsPublic(captureStarted)
     return VisionSource(
         path: path, display: try displayPoints(screen),
-        origin: (screen.x, screen.y), captureDir: dir
+        origin: (screen.x, screen.y), captureDir: dir, screen: screen
     )
 }
 
+/// Whether a click the tree has no target for is looked for on the screenshot.
+func looksAtScreen(_ args: ActArgs, route: Route) -> Bool {
+    if namesVisibleTarget(args.task) { return true }
+    guard route == .click || Language.clickTarget(args.task) != nil else { return false }
+    // Reading the text is an extra: without the permission the request ends in
+    // a question as before, not in an error or the system's prompt.
+    return args.image != nil || CGPreflightScreenCaptureAccess()
+}
+
+/// Marks a point that is the place of a line the model picked.
+let PICKED_TEXT = "picked: "
+
 /// The target's place when its name is written on the screen, on the model's
 /// 0-1000 grid. Only the front window counts: the same word may be in others.
-func writtenTarget(_ phrase: String, source: VisionSource, timings: inout Timings) -> GroundPoint? {
+/// A line that does not say it word for word is the model's to pick.
+func writtenTarget(
+    _ phrase: String, source: VisionSource, timings: inout Timings,
+    model: any Model, task: String, threshold: Double
+) throws -> GroundPoint? {
     let started = DispatchTime.now()
     defer { timings.readTextMs = elapsedMsPublic(started) }
     var area: CGRect?
@@ -821,10 +839,20 @@ func writtenTarget(_ phrase: String, source: VisionSource, timings: inout Timing
             width: window.width / source.display.0, height: window.height / source.display.1
         )
     }
-    guard let line = lineSaying(phrase, in: readScreenText(source.path), area: area) else { return nil }
+    var lines: [ScreenLine]?
+    if let screen = source.screen, let area { lines = readScreenText(on: screen, area: area) }
+    let read = lines ?? readScreenText(source.path)
+    // The whole name first: the phrase of "click My Fonts" is only "fonts".
+    var line = Language.clickTarget(task).flatMap { lineSaying($0, in: read, area: area) }
+        ?? lineSaying(phrase, in: read, area: area)
+    let exact = line != nil
+    if line == nil {
+        line = try pickedLine(task, in: read, area: area, model: model, threshold: threshold)
+    }
+    guard let line else { return nil }
     return GroundPoint(
         y: Int64((line.frame.midY * 1000).rounded()), x: Int64((line.frame.midX * 1000).rounded()),
-        raw: "text: \(line.text)"
+        raw: (exact ? "text: " : PICKED_TEXT) + line.text
     )
 }
 
@@ -840,6 +868,39 @@ func keyComboFromReply(_ reply: String) -> KeyCombo? {
         text = text.replacingOccurrences(of: glyph, with: machine)
     }
     return KeyCombo(machine: text).flatMap { $0.isPressable ? $0 : nil }
+}
+
+/// What a request says when it means a key that is pressed alone.
+private let keyNames: [String: [String]] = [
+    "return": ["return", "enter", "submit", "send", "confirm", "go", "ok", "zatwierdź", "wyślij", "potwierdź", "intro",
+        "enviar", "envía", "confirmar", "entrée", "envoyer", "valider", "eingabe", "senden", "回车", "回車", "发送", "發送", "确认",
+        "엔터", "보내", "확인"],
+    "escape": ["escape", "esc", "cancel", "close", "dismiss", "exit", "leave", "anuluj", "zamknij", "cancelar", "cerrar",
+        "annuler", "fermer", "退出", "取消", "关闭", "취소", "닫"],
+    "delete": ["delete", "backspace", "erase", "remove", "clear", "usuń", "skasuj", "borra", "borrar", "eliminar",
+        "effacer", "supprimer", "删除", "刪除", "삭제", "지워"],
+    "space": ["space", "spacebar", "play", "pause", "spacja", "espacio", "espace", "空格", "播放", "暂停", "스페이스"],
+    "tab": ["tab", "field", "next", "previous"],
+    "up": ["up", "previous", "above", "góra", "górę", "arriba", "haut", "上", "위"],
+    "down": ["down", "next", "below", "dół", "abajo", "bas", "下", "아래"],
+    "left": ["left", "back", "previous", "lewo", "izquierda", "gauche", "左", "왼쪽"],
+    "right": ["right", "forward", "next", "prawo", "derecha", "droite", "右", "오른쪽"],
+]
+
+/// Whether a key the model wrote down can be what was asked for. It writes one
+/// for anything: Return for "thank you", which sends a message, and ⌘Q for "bye".
+func requestAllows(_ combo: KeyCombo, task: String) -> Bool {
+    let lowered = task.lowercased()
+    let said = words(lowered)
+    if combo.modifiers.isEmpty || combo.modifiers == ["shift"] {
+        guard let names = keyNames[combo.key] else { return said.contains(combo.key.lowercased()) }
+        // Chinese and Korean words are not apart from the ones around them.
+        return names.contains { name in
+            said.contains(name) || (name.unicodeScalars.contains { $0.value > 0x2E80 } && lowered.contains(name))
+        }
+    }
+    // One word is no description of a shortcut; Chinese has no spaces.
+    return said.count >= 2 || lowered.unicodeScalars.filter { $0.value > 0x2E80 && $0.properties.isAlphabetic }.count >= 3
 }
 
 /// The open-type verbs: the open route may only produce `open` when the
@@ -1698,6 +1759,19 @@ private func decideStages(
                 fallback.route = route?.rawValue
                 return finish(fallback, totalStarted: totalStarted, frontApp: frontApp)
             }
+            // Only a click: "play the video" is no reason to search for a point.
+            if Language.clickTarget(args.task) != nil, looksAtScreen(args, route: .decline) {
+                var looked = try routeTurn(
+                    .click, activeModel, args: args, elements: elements, modelElements: modelElements,
+                    phrase: phrase, summary: summary, note: note, timings: &timings,
+                    frontApp: frontApp, totalStarted: totalStarted
+                )
+                if case .clickPoint? = looked.actions.first {
+                    looked.needsConfirmation = true
+                    return looked
+                }
+                if looked.visionSkipped { return looked }
+            }
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
                 timings: timings, note: note
@@ -1790,16 +1864,23 @@ func routeTurn(
                 "\($0); model stage: answered none with p = \(rustDoubleString(decision.p))"
             } ?? "model stage: answered none with p = \(rustDoubleString(decision.p))"
         }
-        if namesVisibleTarget(args.task), !args.noVision {
+        if looksAtScreen(args, route: .click), !args.noVision {
             let source = try visionSource(args: args, timings: &timings)
             let groundKey = try VisionCache.key(imagePath: source.path, target: phrase)
             let point: GroundPoint
             if let cached = args.visionCache?.ground(groundKey) {
                 // The screen region is unchanged: reuse the grounding.
                 point = cached
-            } else if let written = writtenTarget(phrase, source: source, timings: &timings) {
+            } else if let written = try writtenTarget(
+                phrase, source: source, timings: &timings,
+                model: model, task: args.task, threshold: args.threshold
+            ) {
                 point = written
                 args.visionCache?.storeGround(groundKey, point)
+            } else if !namesVisibleTarget(args.task) {
+                // Only its text was worth a look: a guessed point is not.
+                if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
+                return ask("Which element did you mean?")
             } else {
                 let groundStarted = DispatchTime.now()
                 do {
@@ -1824,17 +1905,21 @@ func routeTurn(
                 task: args.task, stage: .vision, element: nil,
                 click: Click(x: clickX, y: clickY), p: nil, timings: timings, note: note
             )
+            // What is there, not what was said: "remove it" may be "Delete".
+            let picked = point.raw.hasPrefix(PICKED_TEXT) ? String(point.raw.dropFirst(PICKED_TEXT.count)) : nil
             result.vision = VisionInfo(
                 image: source.path, target: phrase, y: point.y, x: point.x, raw: point.raw,
                 displayWidth: source.display.0, displayHeight: source.display.1
             )
             result.route = route.rawValue
-            result.actions = [.clickPoint(x: clickX, y: clickY, target: phrase)]
+            result.actions = [.clickPoint(x: clickX, y: clickY, target: picked ?? phrase)]
             if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
-            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
+            var found = finish(result, totalStarted: totalStarted, frontApp: frontApp)
+            if picked != nil { found.needsConfirmation = true }
+            return found
         }
         var missed = ask("Which element did you mean?")
-        missed.visionSkipped = args.noVision && namesVisibleTarget(args.task)
+        missed.visionSkipped = args.noVision && looksAtScreen(args, route: .click)
         return missed
     case .press:
         if case .single(.press(let combo))? = parseRequest(args.task) {
@@ -1874,7 +1959,7 @@ func routeTurn(
             } ?? "shortcuts: answered none with p = \(rustDoubleString(shortcutDecision.p))"
         }
         let reply = try model.generate(routePrompt(route, task: args.task, summary: summary), maxTokens: 24)
-        if let combo = keyComboFromReply(reply) {
+        if let combo = keyComboFromReply(reply), requestAllows(combo, task: args.task) {
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
                 timings: timings, note: note
@@ -1883,7 +1968,8 @@ func routeTurn(
             result.actions = [.press(combo)]
             return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
-        return ask("Which keys?")
+        return ask(words(args.task).contains { ["press", "hit", "push", "key", "keys"].contains($0) }
+            ? "Which keys?" : unsureQuestion(args.task))
     case .type:
         // Typing: the payload gate and the field target. A request that only
         // mentions a field ("focus the search field") carries no text to
@@ -2096,7 +2182,7 @@ func routeTurn(
         // An explicit "click the …" still deserves a look at the elements
         // and at the screen itself. The router may be right that it is not
         // there, so a point found this way is always confirmed first.
-        if namesVisibleTarget(args.task) {
+        if looksAtScreen(args, route: .decline) {
             var looked = try routeTurn(
                 .click, model, args: args, elements: elements, modelElements: modelElements,
                 phrase: phrase, summary: summary, note: note, timings: &timings,
