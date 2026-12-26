@@ -1251,12 +1251,20 @@ let SEARCH_FIELD_WORDS: Set<String> = [
     "zoeken", "sök", "søg", "hledat", "поиск", "найти", "検索", "搜索", "검색",
 ]
 
+/// True when the label names a browser address bar, including Firefox's
+/// "Search with <Engine> or enter address" phrasing for any default engine.
+func isAddressBarLabel(_ label: String) -> Bool {
+    let plain = plainText(label)
+    if ADDRESS_BAR_LABELS.contains(plain) { return true }
+    return plain.hasPrefix("search ") && plain.hasSuffix(" or enter address")
+}
+
 /// The page's own search box: the first enabled text field that is not the
 /// browser's address bar and whose label reads as a search box.
 public func searchFieldTarget(_ elements: [Element]) -> Element? {
     elements.first { element in
         guard element.enabled, isTextField(element.role),
-            !ADDRESS_BAR_LABELS.contains(plainText(element.label))
+            !isAddressBarLabel(element.label)
         else { return false }
         let labelWords = Set(plainText(element.label).split(separator: " ").map(String.init))
         return !labelWords.isDisjoint(with: SEARCH_FIELD_WORDS)
@@ -1300,21 +1308,23 @@ public func typingPayload(_ task: String) -> String? {
 
 /// Roles a typing or focus request can land in.
 public func isTextField(_ role: String) -> Bool {
-    role == "AXTextField" || role == "AXTextArea" || role == "AXSearchField"
+    role == "AXTextField" || role == "AXTextArea" || role == "AXSearchField" || role == "AXComboBox"
 }
 
 /// The field a typing or focus request lands in: the text-role element whose
 /// label shares the most words with the task (ties: tree order); else the
-/// first text field in the tree. The word "field" itself says nothing about
-/// which one, and a browser's address bar is the last resort.
+/// first ordinary text field in the tree, falling back to a combobox and
+/// finally a browser's address bar. The word "field" itself says nothing about
+/// which one.
 public func fieldTarget(_ elements: [Element], task: String) -> Element? {
     let taskWords = Set(words(task))
     var best: (score: Int, index: Int)?
     for (index, element) in elements.enumerated() where element.enabled && isTextField(element.role) {
         let shared = words(element.label).filter { taskWords.contains($0) }
         let telling = shared.filter { !["field", "box", "bar"].contains($0) }.count
-        let isAddressBar = ADDRESS_BAR_LABELS.contains(plainText(element.label))
-        let score = telling * 2 - (isAddressBar && telling == 0 ? 1 : 0)
+        let isAddressBar = isAddressBarLabel(element.label)
+        let penalty = telling == 0 ? (isAddressBar ? 2 : (element.role == "AXComboBox" ? 1 : 0)) : 0
+        let score = telling * 2 - penalty
         if let best, score <= best.score { continue }
         best = (score, index)
     }
