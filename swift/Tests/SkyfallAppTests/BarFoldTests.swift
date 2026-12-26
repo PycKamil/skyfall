@@ -19,6 +19,12 @@ import Testing
         )
     }
 
+    private func wait(_ done: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !done(), .now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(done())
+    }
+
     @Test func theSurfaceGrowsFromTheOrbToTheWholeBar() {
         func morph(_ progress: Double) -> BarMorph {
             BarMorph(
@@ -46,6 +52,39 @@ import Testing
             try await Task.sleep(for: .milliseconds(50))
         }
         #expect(panels.barPanel.frame.size == NSSize(width: 44, height: 44))
+    }
+
+    @Test func foldingToTheOrbNearTheTopWhileTheCardClosesKeepsItsRoom() async throws {
+        _ = NSApplication.shared
+        let panels = PanelController()
+        update(panels, listening: true)
+        panels.showBar()
+        panels.showCard()
+        defer { panels.hideCard(); panels.hideBar() }
+
+        let visible = panels.targetScreen.visibleFrame
+        let unfolded = panels.barPanel.frame
+        // Overshoot the top so the orb's frame is actually clamped while the
+        // card still holds the bar away from the screen edge.
+        panels.dragHUD(by: NSSize(width: 0, height: visible.height))
+        let orbAtBottom = unfolded.height - BarMorph.orbSide / 2
+
+        update(panels, listening: false)
+        #expect(panels.barPanel.frame.height == unfolded.height)
+        #expect(abs(panels.orbCenter.y - orbAtBottom) < 0.5)
+        panels.hideCard()
+        #expect(panels.cardPanel.isVisible)
+        #expect(abs(panels.orbCenter.y - orbAtBottom) < 0.5)
+
+        let foldedTop = visible.maxY - 8 - BarMorph.orbSide
+        try await wait {
+            panels.barPanel.frame.size == NSSize(width: BarMorph.orbSide, height: BarMorph.orbSide)
+                && !panels.cardPanel.isVisible
+                && abs(panels.barPanel.frame.minY - foldedTop) < 0.5
+        }
+        let center = CGPoint(x: BarMorph.orbSide / 2, y: BarMorph.orbSide / 2)
+        #expect(abs(panels.orbCenter.x - center.x) < 0.5)
+        #expect(abs(panels.orbCenter.y - center.y) < 0.5)
     }
 
     @Test func unfoldingAgainWhileFoldingKeepsTheBar() async throws {
