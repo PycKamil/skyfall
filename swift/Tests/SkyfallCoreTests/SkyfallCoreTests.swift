@@ -121,6 +121,18 @@ struct ModelPromptTests {
         #expect(allCandidates[3].id == "D")
     }
 
+    @Test("Repeated words in a label count, repeated words in the task do not")
+    func selectionCountsLabelWords() {
+        let elements = [
+            ModelElement(role: "AXButton", label: "Back"),
+            ModelElement(role: "AXButton", label: "Go Go"),
+            ModelElement(role: "AXButton", label: "Go Back"),
+        ]
+        let result = selection(elements, task: "go back back", shortlist: 2)
+        #expect(result.indices == [1, 2])
+        #expect(result.candidates.map(\.id) == ["A", "B"])
+    }
+
     @Test
     func selectionShortlistIsCappedByTheIdAlphabet() {
         let elements = (0..<60).map { index in ModelElement(role: "AXButton", label: "Item \(index)") }
