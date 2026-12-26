@@ -115,12 +115,18 @@ enum Snapshots {
             }
         }
 
-        let agentsModel = AgentsModel(l10n: l10n)
+        // On for the first time, then in use.
         for dark in [false, true] {
+            let agentsModel = AgentsModel(l10n: l10n, connector: AgentConnector(
+                installer: nil, executable: "/Applications/Skyfall.app/Contents/MacOS/Skyfall",
+                states: dark ? [.claudeCode: .added, .codex: .found, .cursor: .added]
+                    : [.claudeCode: .found, .codex: .missing, .cursor: .found]
+            ))
             if dark {
                 agentsModel.connected = [
                     ConnectedAgent(client: "Claude Code", folder: "skyfall", requests: 9, lastRequest: Date()),
                     ConnectedAgent(client: "Claude Code", folder: "website"),
+                    ConnectedAgent(client: "Zed"),
                 ]
                 agentsModel.activity = [
                     AgentActivity(client: "Claude Code", what: sample("sample.clickFolder"), state: .running),
@@ -131,21 +137,20 @@ enum Snapshots {
                 readsOnly: true, apps: ["com.apple.Notes": sample("sample.notes"), "com.apple.Safari": "Safari"],
                 until: Date().addingTimeInterval(8 * 3600)
             )
-            var agents = AgentSettings(isOn: dark)
-            if dark { agents.setLimits(limits, for: "Claude Code") }
+            var agents = AgentSettings(isOn: true)
+            if dark { agents.setLimits(limits, for: "Zed") }
             try renderInWindow(
                 AgentLimitsSheet(name: "Claude Code", limits: .constant(limits)),
-                size: NSSize(width: 440, height: 440), dark: dark,
+                size: NSSize(width: 440, height: 500), dark: dark,
                 l10n: l10n, to: dir, name: "agent-limits-\(dark ? "dark" : "light")"
             )
             try renderInWindow(
                 Form {
                     AgentsSections(
-                        agents: .constant(agents), model: agentsModel,
-                        executable: "/Applications/Skyfall.app/Contents/MacOS/Skyfall"
+                        agents: .constant(agents), model: agentsModel
                     )
                 }.formStyle(.grouped),
-                size: NSSize(width: SettingsTab.width, height: dark ? 1080 : SettingsTab.agents.height), dark: dark,
+                size: NSSize(width: SettingsTab.width, height: dark ? 1010 : 830), dark: dark,
                 l10n: l10n, to: dir, name: "settings-agents-example-\(dark ? "dark" : "light")"
             )
         }
@@ -167,6 +172,39 @@ enum Snapshots {
                     dark: dark, l10n: l10n, to: dir, name: "settings-\(tab.snapshotID)-\(dark ? "dark" : "light")"
                 )
             }
+        }
+
+        if let models = settings.models {
+            let example = ModelRelease(
+                version: "1.1", file: "", url: "", sha256: "", bytes: 3_193_123_456,
+                notes: ["en": "Finds buttons on the screen almost twice as often."]
+            )
+            let stages: [(String, ModelUpdater.Stage)] = [
+                ("offer", .idle), ("waiting", .waiting), ("trying", .switching),
+                ("failed", .failed(l10n.string("model.trial.failed", table: .onboarding))),
+            ]
+            for (name, stage) in stages {
+                models.modelUpdater.show(example, stage)
+                try renderInWindow(
+                    settings.snapshotView(.models),
+                    size: NSSize(width: SettingsTab.width, height: 420), dark: name == "trying",
+                    l10n: l10n, to: dir, name: "settings-models-update-\(name)"
+                )
+            }
+        }
+
+        for dark in [false, true] {
+            let sample = ReplySample()
+            sample.isPlaying = dark
+            try renderInWindow(
+                Form {
+                    Section(l10n.string("voice.replies", table: .settings)) {
+                        ReplyVoiceRows(speaks: true, sample: sample, playSample: {}, engineChanged: {}, showModels: {})
+                    }
+                }.formStyle(.grouped),
+                size: NSSize(width: SettingsTab.width, height: 270), dark: dark,
+                l10n: l10n, to: dir, name: "settings-replies-\(dark ? "dark" : "light")"
+            )
         }
 
         for (name, words) in [("empty", [:]), ("filled", ["get hub": "GitHub", "duck line": "Dockline"])] {

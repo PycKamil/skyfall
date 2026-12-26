@@ -20,6 +20,8 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
         // Replaces the installed app: exact, so a new version is read first.
         .package(url: "https://github.com/mxcl/AppUpdater", exact: "4.2.2"),
+        // Its arithmetic decides what is heard: exact, so a new version is measured first.
+        .package(url: "https://github.com/PycKamil/swift-aec3", exact: "0.1.0"),
     ],
     targets: [
         .target(name: "SkyfallLiteRT"),
@@ -45,7 +47,9 @@ let package = Package(
         // `swift build` of the existing targets is unaffected;
         // skyfall-voice-bench dlopen's sherpa-onnx at runtime like
         // SkyfallLiteRT does.
-        .target(name: "SkyfallVoice", dependencies: ["SkyfallCore", "CSherpaOnnx"]),
+        .target(name: "SkyfallVoice", dependencies: [
+            "SkyfallCore", "CSherpaOnnx", .product(name: "AEC3", package: "swift-aec3"),
+        ]),
         .executableTarget(
             name: "skyfall-voice-bench",
             dependencies: [

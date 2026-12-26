@@ -1235,26 +1235,25 @@ struct StepTrackerView: View {
         if steps.isEmpty {
             EmptyView()
         } else {
-            GeometryReader { geo in
-                let count = max(steps.count, 1)
-                let current = steps.firstIndex { $0.status == .current } ?? steps.count
-                ZStack(alignment: .topLeading) {
-                    // The connector: track + filled portion.
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    StepColumnView(step: step, index: index, total: steps.count)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .background(alignment: .topLeading) {
+                GeometryReader { geo in
+                    let count = max(steps.count, 1)
+                    let current = steps.firstIndex { $0.status == .current } ?? steps.count
                     ConnectorLine(
                         width: geo.size.width,
                         count: count,
                         filledUpTo: current,
                         differentiate: differentiate
                     )
-                    HStack(spacing: 0) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                            StepColumnView(step: step, index: index, total: steps.count)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
                 }
             }
-            .frame(height: 42)
+            .frame(minHeight: 42, alignment: .top)
             .accessibilityElement(children: .contain)
         }
     }
@@ -1412,8 +1411,8 @@ struct LocalModelBadgeView: View {
 // MARK: - Click ripples
 
 /// The ripple feedback store: each performed click drops an expanding,
-/// fading ring at its point on the click-through overlay. Points use the
-/// same screen coordinate space as the pointer preview.
+/// fading ring at its point on the click-through overlay. Points
+/// count from the corner of the screen the overlay covers.
 @MainActor
 final class RippleStore: ObservableObject {
     struct Mark: Identifiable {
@@ -1483,13 +1482,15 @@ final class PointerTrack: ObservableObject {
 /// The cursor at the pen, not at the middle of the area.
 private struct DrawingCursor: View {
     @ObservedObject var track: PointerTrack
+    let origin: CGPoint
     var look: CursorLook
     let start: CGPoint
     let canvas: CGSize
     let words: CursorWords
 
     var body: some View {
-        AgentCursorView(look: look, point: track.point ?? start, canvas: canvas, words: words)
+        let pen = track.point.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
+        AgentCursorView(look: look, point: pen ?? start, canvas: canvas, words: words)
     }
 }
 
@@ -1508,6 +1509,9 @@ public struct PointerPreviewView: View {
     /// Snapshot mode: place the cursor at this canvas point instead of the
     /// action's screen point (the live panel uses the screen point).
     public var canvasPoint: CGPoint?
+    /// The top-left corner of the screen the overlay covers, in the
+    /// coordinates of the action's point.
+    var origin = CGPoint.zero
     var look: CursorLook
     /// The cursor glides between targets of one request, not across requests.
     var requestID: String?
@@ -1548,11 +1552,11 @@ public struct PointerPreviewView: View {
                     EmptyView()
                 case .click, .type, .scroll, .drag, .point, .highlight:
                     if let target = action.point {
-                        let point = canvasPoint ?? target
+                        let point = canvasPoint ?? CGPoint(x: target.x - origin.x, y: target.y - origin.y)
                         if action.kind == .highlight { highlight(at: point) }
                         let words = CursorWords(action: action, phase: phase, l10n: l10n)
                         if action.kind == .drag, phase != .proposed, let track {
-                            DrawingCursor(track: track, look: stuckToPen, start: point, canvas: geo.size, words: words)
+                            DrawingCursor(track: track, origin: origin, look: stuckToPen, start: point, canvas: geo.size, words: words)
                         } else {
                             AgentCursorView(look: look, point: point, canvas: geo.size, words: words)
                                 .id(requestID)

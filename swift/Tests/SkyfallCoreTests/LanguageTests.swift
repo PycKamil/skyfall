@@ -250,6 +250,8 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Enviar", "Enviar mensaje", "Enviar de todos modos", "Publicar…", "Pagar", "Pagar ahora", "Comprar", "Comprar ahora",
         "Realizar pedido", "Finalizar compra", "Transferir", "Transferencia", "Hacer transferencia", "Realizar una transferencia",
         "Transferir ahora", "Transferir dinero a Ana", "Transferir $200 a Ana",
+        // Also Move To in the macOS of Latin America; it may be money, so it asks.
+        "Transferir a Ana", "Transferir a…",
         "Confirmar", "Restablecer", "Restablecer contraseña", "Restaurar configuración de Casa…", "Desinstalar",
         "Cerrar sesión", "Cerrar sesión de Ana…", "Salir", "Salir de Safari", "Forzar salida",
     ])
@@ -264,9 +266,6 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Aceptar", "OK", "Cancelar", "Cerrar", "Guardar", "Buscar", "Atrás", "Siguiente", "Responder", "Reenviar", "Archivar",
         "Borradores", "Enviados", "Eliminados recientemente", "Correo no deseado", "Compras", "Pedidos", "Envíos", "Pagos",
         "Transferencias", "Transferencia de archivos",
-        // Move, in the macOS of Latin America.
-        "Transferir a…", "Transferir a Entrada", "Transferir mensaje", "Transferir los mensajes seleccionados", "Transferir nota",
-        "Transferir carpeta", "Transferir de nuevo", "Transferir pestaña a una ventana nueva", "No transferir",
         "Publicaciones", "Ordenar por nombre", "Salir de pantalla completa", "Exportar como PDF…", "Formato", "Restaurar",
         "Descargas", "Nuevo mensaje", "Más información", "Página siguiente",
     ])

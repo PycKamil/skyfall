@@ -20,7 +20,8 @@ enum RequestGate {
     static let fillers: [[String]] = [
         ["and", "then"], ["that", "s"], ["let", "s"], ["all", "right"],
         ["okay"], ["ok"], ["yeah"], ["yes"], ["no"], ["um"], ["uh"], ["hmm"],
-        ["mm"], ["so"], ["well"], ["alright"],
+        ["mm"], ["so"], ["well"], ["alright"], ["mhm"], ["ah"], ["oh"], ["er"], ["erm"],
+        ["thank", "you"], ["thanks"], ["谢谢"], ["謝謝"],
         // Not "right" here: it opens real commands ("right click the file",
         // "right arrow"). It is a filler only as its own sentence ("Right.",
         // "Right, delete it") - see `acknowledgedRight`.
@@ -83,6 +84,9 @@ enum RequestGate {
         return after.drop(while: { $0.isWhitespace || $0.isPunctuation })
     }
 
+    /// "嗯": what a recognizer for Chinese writes for a hum, and for some noises.
+    private static func isHum(_ word: String) -> Bool { word.allSatisfy { "嗯啊哦噢喔呃额額唉哎欸诶呀".contains($0) } }
+
     /// Only fillers: every word is an acknowledgement or hesitation.
     static func isFiller(_ text: String) -> Bool {
         let rest = stripPreamble(text)
@@ -93,7 +97,7 @@ enum RequestGate {
         while index < toks.count, let phrase = fillerAt(toks, index) {
             index += phrase.count
         }
-        return index == toks.count
+        return index == toks.count || toks[index...].allSatisfy(isHum)
     }
 
     /// A leading filler opens a longer utterance ("Okay. Let's open the

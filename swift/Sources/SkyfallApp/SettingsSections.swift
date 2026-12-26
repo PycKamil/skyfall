@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import NaturalLanguage
 import SkyfallCore
 import SkyfallL10n
 import SkyfallOnboarding
@@ -314,6 +315,8 @@ struct SpeechLanguageRow: View {
             Text(l10n.string("voice.language", table: .settings))
             Text(engine == .appleSpeechAnalyzer
                  ? l10n.string("voice.language.detail", table: .settings)
+                 : engine == .qwen3ASR
+                 ? l10n.string("voice.language.qwen3ASR", table: .settings)
                  : l10n.string("voice.language.apple", table: .settings))
         }
         .pickerStyle(.menu)
@@ -442,18 +445,71 @@ enum ReplyVoices {
         var code: String { Locale(identifier: language).language.languageCode?.identifier ?? language }
     }
 
-    /// App names and version numbers often appear inside Chinese replies.
+    static let kokoroLanguages: Set<String> = ["en", "zh"]
+    /// The languages Skyfall takes requests in, so answers come in them.
+    static let languages = ["en", "de", "es", "fr", "ko", "pl", "zh"]
+
+    /// The language to read a reply in, as a code. App names and version
+    /// numbers often appear inside Chinese replies, so the script goes first.
     static func language(of text: String) -> String {
-        var han = 0, letters = 0
+        var han = 0, kana = 0, letters = 0
         for scalar in text.unicodeScalars where scalar.properties.isAlphabetic {
             if scalar.properties.isIdeographic { han += 1 }
+            if (0x3040...0x30FF).contains(scalar.value) { kana += 1 }
             letters += 1
         }
-        return han > 0 && han * 5 >= letters ? "zh" : "en"
+        if han + kana > 0, (han + kana) * 5 >= letters { return kana > 0 ? "ja" : "zh" }
+        // A word or two fits many languages; then Skyfall's own go first. Hints
+        // for a clear text would only hide the languages without one.
+        let hints = Dictionary(uniqueKeysWithValues: languages.map {
+            (NLLanguage($0 == "zh" ? "zh-Hans" : $0), $0 == "en" ? 0.4 : 0.1)
+        })
+        let best = guess(text, hints: [:], least: 0.8) ?? guess(text, hints: hints, least: 0.5)
+        return best.flatMap { Locale(identifier: $0.rawValue).language.languageCode?.identifier } ?? "en"
     }
 
+    private static func guess(_ text: String, hints: [NLLanguage: Double], least: Double) -> NLLanguage? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageHints = hints
+        recognizer.processString(text)
+        return recognizer.languageHypotheses(withMaximum: 1).first { $0.value >= least }?.key
+    }
+
+    /// The code with the region it is spoken in most: "pl-PL", "en-US".
     static func locale(for language: String) -> String {
-        language == "zh" ? "zh-CN" : "en-US"
+        let region = Locale.Language(identifier: Locale.Language(identifier: language).maximalIdentifier).region
+        return region.map { "\(language)-\($0.identifier)" } ?? language
+    }
+
+    /// What the play button says, in the languages it has a sentence for.
+    static let samples = [
+        "en": "Hi, I'm Skyfall. This is how I sound.",
+        "de": "Hallo, ich bin Skyfall. So klinge ich.",
+        "es": "Hola, soy Skyfall. Así suena mi voz.",
+        "fr": "Bonjour, je suis Skyfall. Voici ma voix.",
+        "it": "Ciao, sono Skyfall. Questa è la mia voce.",
+        "ja": "こんにちは、Skyfallです。これが私の声です。",
+        "ko": "안녕하세요, Skyfall입니다. 제 목소리는 이렇습니다.",
+        "pl": "Cześć, jestem Skyfall. Tak brzmi mój głos.",
+        "pt": "Olá, eu sou o Skyfall. Esta é a minha voz.",
+        "zh": "你好，我是 Skyfall。这是我的声音。",
+    ]
+
+    /// A sample of what is chosen, in the language of the voice. Automatic has
+    /// none of its own, so it speaks the one of the interface.
+    static func sample(
+        settings: VoiceSettings, interface: String, lookup: (String) -> Choice?
+    ) -> (text: String, spoken: SpokenAs) {
+        func sentence(_ code: String) -> String { samples[code] ?? samples["en"]! }
+        if settings.replyEngine == .kokoro {
+            let code = settings.kokoroSpeakerId < VoiceSettings.defaultKokoroSpeaker ? "en" : "zh"
+            return (sentence(code), SpokenAs(language: code))
+        }
+        if let voice = settings.replyVoice.flatMap(lookup) {
+            return (sentence(voice.code), SpokenAs(language: voice.code, voice: voice.id))
+        }
+        let code = Locale(identifier: interface).language.languageCode?.identifier ?? "en"
+        return (sentence(code), SpokenAs(language: samples[code] == nil ? "en" : code))
     }
 
     /// Only a quality upgrade can displace the system choice. Localized
@@ -475,40 +531,57 @@ enum ReplyVoices {
                quality: voice.quality, novelty: voice.voiceTraits.contains(.isNoveltyVoice))
     }
 
+    /// The voices of a language, for its submenu.
+    struct Group: Identifiable, Equatable {
+        /// The code of the language.
+        let id: String
+        let choices: [Choice]
+    }
+
     /// A saved identifier can be available even when speechVoices() omits it.
     static func choices(
-        voices: [Choice], saved: [String?], languages: [String] = Locale.preferredLanguages,
+        voices: [Choice], saved: String?, preferred: [String] = Locale.preferredLanguages,
         lookup: (String) -> Choice?
-    ) -> [Choice] {
-        let wanted = Set((["en", "zh"] + languages).compactMap {
+    ) -> [Group] {
+        let wanted = Set((languages + preferred).compactMap {
             Locale(identifier: $0).language.languageCode?.identifier
         })
-        let ids = Set(saved.compactMap { $0 })
-        var menu = voices.filter { !$0.novelty && wanted.contains($0.code) && !ids.contains($0.id) }
-        menu += ids.compactMap(lookup)
-        return menu.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        var menu = voices.filter { !$0.novelty && wanted.contains($0.code) && $0.id != saved }
+        if let voice = saved.flatMap(lookup) { menu.append(voice) }
+        return Dictionary(grouping: menu, by: \.code).map { code, choices in
+            Group(id: code, choices: choices.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
+        }.sorted { $0.id < $1.id }
     }
 
-    static func resolve<Voice>(
-        for text: String, settings: VoiceSettings,
-        lookup: (String) -> Voice?, automatic: (String) -> Voice?
-    ) -> Voice? {
-        let code = language(of: text)
-        let saved = code == "zh" ? settings.chineseReplyVoice : settings.englishReplyVoice
-        return saved.flatMap(lookup) ?? automatic(code)
+    /// The chosen voice reads its own language only: a Polish voice makes
+    /// nonsense of English.
+    static func resolve(
+        for text: String, as spoken: SpokenAs = SpokenAs(), settings: VoiceSettings,
+        lookup: (String) -> Choice?, automatic: (String) -> Choice?
+    ) -> Choice? {
+        if let voice = spoken.voice.flatMap(lookup) { return voice }
+        let code = spoken.language ?? language(of: text)
+        if let saved = settings.replyVoice.flatMap(lookup), saved.code == code { return saved }
+        return automatic(code)
     }
 
-    static func systemVoice(for text: String, settings: VoiceSettings) -> AVSpeechSynthesisVoice? {
-        resolve(for: text, settings: settings, lookup: AVSpeechSynthesisVoice.init(identifier:)) { code in
-            let system = AVSpeechSynthesisVoice(language: locale(for: code))
-            let voices = AVSpeechSynthesisVoice.speechVoices()
-            let selected = automatic(
-                for: code, systemDefault: system.map { choice($0) },
-                choices: voices.map { choice($0) }
+    static func systemVoice(for text: String, as spoken: SpokenAs, settings: VoiceSettings) -> AVSpeechSynthesisVoice? {
+        resolve(for: text, as: spoken, settings: settings, lookup: installed) { code in
+            automatic(
+                for: code, systemDefault: AVSpeechSynthesisVoice(language: locale(for: code)).map { choice($0) },
+                choices: AVSpeechSynthesisVoice.speechVoices().map { choice($0) }
             )
-            guard let selected, selected.id != system?.identifier else { return system }
-            return voices.first { $0.identifier == selected.id } ?? system
-        }
+        }.flatMap { AVSpeechSynthesisVoice(identifier: $0.id) }
+    }
+
+    static func installed(_ id: String) -> Choice? {
+        AVSpeechSynthesisVoice(identifier: id).map { choice($0) }
+    }
+
+    /// "Polish"; some languages write their names in lower case.
+    static func languageName(_ code: String, l10n: L10n) -> String {
+        let name = l10n.locale.localizedString(forLanguageCode: code) ?? code
+        return name.prefix(1).uppercased(with: l10n.locale) + name.dropFirst()
     }
 
     static func speakerTitle(_ index: Int, l10n: L10n) -> String {
@@ -532,16 +605,23 @@ enum ReplyVoices {
     }
 }
 
+/// Whether the sample of the voice plays now.
+@MainActor
+final class ReplySample: ObservableObject {
+    @Published var isPlaying = false
+}
+
 struct ReplyVoiceRows: View {
     @Environment(\.l10n) private var l10n
     let speaks: Bool
-    let preview: (Bool) -> Void
+    @ObservedObject var sample: ReplySample
+    /// Plays the sample, or stops it.
+    let playSample: () -> Void
     let engineChanged: () -> Void
     let showModels: () -> Void
     @State private var engine = VoiceSettings().replyEngine
     @State private var speaker = VoiceSettings().kokoroSpeakerId
-    @State private var voice = VoiceSettings().englishReplyVoice
-    @State private var chinese = VoiceSettings().chineseReplyVoice
+    @State private var voice = VoiceSettings().replyVoice
     @State private var speed = VoiceSettings().replySpeed
     @State private var voices = AVSpeechSynthesisVoice.speechVoices()
 
@@ -558,22 +638,33 @@ struct ReplyVoiceRows: View {
                 engineChanged()
             }
             if engine == .system {
-                let menu = ReplyVoices.choices(
-                    voices: voices.map { ReplyVoices.choice($0, l10n: l10n) }, saved: [voice, chinese]
-                ) { id in
-                    AVSpeechSynthesisVoice(identifier: id).map { ReplyVoices.choice($0, l10n: l10n) }
-                }
-                voicePicker("reply.english", choices: menu, selection: $voice)
-                    .onChange(of: voice) { VoiceSettings().englishReplyVoice = voice }
-                voicePicker("reply.chinese", choices: menu, selection: $chinese)
-                    .onChange(of: chinese) { VoiceSettings().chineseReplyVoice = chinese }
-            } else if available {
-                Picker(l10n.string("reply.speaker", table: .settings), selection: $speaker) {
-                    ForEach(VoiceSettings.kokoroSpeakers.indices, id: \.self) { id in
-                        Text(ReplyVoices.speakerTitle(id, l10n: l10n)).tag(Int32(id))
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        voiceMenu
+                        playButton
                     }
+                } label: {
+                    Text(l10n.string("reply.voice", table: .settings))
+                    Text(voiceDetail)
+                    Text(l10n.string("reply.more", table: .settings))
                 }
-                .pickerStyle(.menu)
+                .onChange(of: voice) { VoiceSettings().replyVoice = voice }
+            } else if available {
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Picker(l10n.string("reply.speaker", table: .settings), selection: $speaker) {
+                            ForEach(VoiceSettings.kokoroSpeakers.indices, id: \.self) { id in
+                                Text(ReplyVoices.speakerTitle(id, l10n: l10n)).tag(Int32(id))
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        playButton
+                    }
+                } label: {
+                    Text(l10n.string("reply.speaker", table: .settings))
+                    Text(l10n.string("reply.kokoro.detail", table: .settings))
+                }
                 .onChange(of: speaker) { VoiceSettings().kokoroSpeakerId = speaker }
             } else {
                 LabeledContent(l10n.string("models.kokoro", table: .settings)) {
@@ -596,13 +687,6 @@ struct ReplyVoiceRows: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 240)
             }
-            if available {
-                LabeledContent(l10n.string("reply.try", table: .settings)) {
-                    Button(l10n.string("reply.preview", table: .settings)) { preview(false) }
-                        .accessibilityLabel(l10n.string("reply.preview.english.label", table: .settings))
-                    Button(l10n.string("reply.preview.chinese", table: .settings)) { preview(true) }
-                }
-            }
         }
         .disabled(!speaks)
         .onReceive(NotificationCenter.default.publisher(
@@ -610,19 +694,45 @@ struct ReplyVoiceRows: View {
         ).receive(on: DispatchQueue.main)) { _ in voices = AVSpeechSynthesisVoice.speechVoices() }
     }
 
-    private func voicePicker(_ key: String, choices: [ReplyVoices.Choice], selection: Binding<String?>) -> some View {
-        Picker(selection: selection) {
-            Text(l10n.string("reply.automatic", table: .settings)).tag(String?.none)
-            Divider()
-            ForEach(choices) { Text($0.title).tag(Optional($0.id)) }
-            if let id = selection.wrappedValue, !choices.contains(where: { $0.id == id }) {
-                Text(l10n.string("reply.missing", table: .settings)).tag(Optional(id))
-            }
-        } label: {
-            Text(l10n.string(key, table: .settings))
-            if key == "reply.chinese" { Text(l10n.string("reply.more", table: .settings)) }
+    private var chosen: ReplyVoices.Choice? {
+        voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) }.map { ReplyVoices.choice($0, l10n: l10n) }
+    }
+
+    private var voiceDetail: String {
+        guard let chosen else { return l10n.string("reply.automatic.detail", table: .settings) }
+        return l10n.format(
+            "reply.voice.detail", table: .settings, ReplyVoices.languageName(chosen.code, l10n: l10n)
+        )
+    }
+
+    /// A language is a submenu: together they have too many voices for one list.
+    private var voiceMenu: some View {
+        let groups = ReplyVoices.choices(voices: voices.map { ReplyVoices.choice($0, l10n: l10n) }, saved: voice) { id in
+            AVSpeechSynthesisVoice(identifier: id).map { ReplyVoices.choice($0, l10n: l10n) }
         }
-        .pickerStyle(.menu)
+        let automatic = l10n.string("reply.automatic", table: .settings)
+        return Menu(voice == nil ? automatic : chosen?.title ?? l10n.string("reply.missing", table: .settings)) {
+            Toggle(automatic, isOn: Binding(get: { voice == nil }, set: { _ in voice = nil }))
+            Divider()
+            ForEach(groups) { group in
+                Menu(ReplyVoices.languageName(group.id, l10n: l10n)) {
+                    ForEach(group.choices) { choice in
+                        Toggle(choice.title, isOn: Binding(get: { voice == choice.id }, set: { _ in voice = choice.id }))
+                    }
+                }
+            }
+        }
+        .fixedSize()
+        .accessibilityLabel(l10n.string("reply.voice", table: .settings))
+    }
+
+    private var playButton: some View {
+        let title = l10n.string(sample.isPlaying ? "reply.stop" : "reply.play", table: .settings)
+        return Button(action: playSample) {
+            Image(systemName: sample.isPlaying ? "stop.fill" : "play.fill").frame(width: 12)
+        }
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
 

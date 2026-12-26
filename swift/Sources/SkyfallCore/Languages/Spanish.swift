@@ -33,6 +33,13 @@ extension Language {
                 "correo": "mail", "navegador": "safari",
             ]
         ),
+        clicks: ClickWords(
+            before: CommandWords.each(
+                ["haz clic", "haz click", "hacer clic", "haga clic", "da clic", "dar clic", "clic", "click", "clica", "cliquea", "pincha"],
+                ["en el", "en la", "en", "sobre", ""]
+            ),
+            kinds: ["botón", "boton", "enlace", "pestaña"]
+        ),
         safety: SafetyWords(
             acts: [
                 // "Borradores" are drafts and "Eliminados" is a folder: whole
@@ -79,25 +86,19 @@ extension Language {
                 ),
                 // Not "ordenar" or "pedir" alone: "Ordenar por" sorts and
                 // "pedir" asks. "Compras" and "Pedidos" are lists, and a
-                // "transferencia de archivos" moves no money. Nor does
-                // "Transferir a…", which is Move To in the macOS of Latin
-                // America, for mail, notes and the tabs of a window.
+                // "transferencia de archivos" moves no money.
                 .pay: WordList(
                     exact: ["transferencia", "nueva transferencia", "transferencia bancaria"],
                     words: [
                         "pagar", "paga", "pague", "paguen", "pagá", "comprar", "compra", "compre", "compren", "comprá",
                         "realizar pedido", "realizar el pedido", "hacer pedido", "hacer el pedido", "tramitar pedido",
                         "finalizar compra", "finalizar pedido", "completar compra", "pedir ahora", "ordenar ahora",
-                        "proceder al pago", "transferir ahora", "transfiere", "transfiera",
+                        "proceder al pago", "transferir", "transfiere", "transfiera",
                         "hacer transferencia", "hacer una transferencia", "hacer la transferencia", "haz una transferencia", "haz la transferencia",
                         "realizar transferencia", "realizar una transferencia", "realizar la transferencia",
                         "realiza una transferencia", "realiza la transferencia",
                     ],
-                    parts: ["págal", "pagal", "pagarl", "cómpral", "compral", "comprarl", "transferir"],
-                    except: [
-                        "transferir a", "transferir de nuevo", "transferir mensaje", "transferir los mensajes",
-                        "transferir nota", "transferir carpeta", "transferir pestaña", "no transferir",
-                    ]
+                    parts: ["págal", "pagal", "pagarl", "cómpral", "compral", "comprarl", "transferirl"]
                 ),
                 // Not "aceptar": it is the OK button.
                 .agree: WordList(words: ["confirmar", "confirma", "confirme"]),
