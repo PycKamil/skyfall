@@ -124,6 +124,14 @@ public struct Decision: Sendable {
     public var isFirstPart: Bool = false
     /// About the control under the mouse: there is nothing left to look for.
     public var isPointed: Bool = false
+    /// Only the person can resolve this choice. A generic router miss can
+    /// still go to the planner for the first step of a longer request.
+    public private(set) var requiresAnswer = false
+
+    mutating func askForClarification(_ question: String, requiresAnswer: Bool = true) {
+        actions = [.ask(question: question)]
+        self.requiresAnswer = requiresAnswer
+    }
 
     public init(
         task: String = "", stage: Stage = .rule, element: Element? = nil,
@@ -870,6 +878,39 @@ func keyComboFromReply(_ reply: String) -> KeyCombo? {
     return KeyCombo(machine: text).flatMap { $0.isPressable ? $0 : nil }
 }
 
+/// What a request says when it means a key that is pressed alone.
+private let keyNames: [String: [String]] = [
+    "return": ["return", "enter", "submit", "send", "confirm", "go", "ok", "zatwierdź", "wyślij", "potwierdź", "intro",
+        "enviar", "envía", "confirmar", "entrée", "envoyer", "valider", "eingabe", "senden", "回车", "回車", "发送", "發送", "确认",
+        "엔터", "보내", "확인"],
+    "escape": ["escape", "esc", "cancel", "close", "dismiss", "exit", "leave", "anuluj", "zamknij", "cancelar", "cerrar",
+        "annuler", "fermer", "退出", "取消", "关闭", "취소", "닫"],
+    "delete": ["delete", "backspace", "erase", "remove", "clear", "usuń", "skasuj", "borra", "borrar", "eliminar",
+        "effacer", "supprimer", "删除", "刪除", "삭제", "지워"],
+    "space": ["space", "spacebar", "play", "pause", "spacja", "espacio", "espace", "空格", "播放", "暂停", "스페이스"],
+    "tab": ["tab", "field", "next", "previous"],
+    "up": ["up", "previous", "above", "góra", "górę", "arriba", "haut", "上", "위"],
+    "down": ["down", "next", "below", "dół", "abajo", "bas", "下", "아래"],
+    "left": ["left", "back", "previous", "lewo", "izquierda", "gauche", "左", "왼쪽"],
+    "right": ["right", "forward", "next", "prawo", "derecha", "droite", "右", "오른쪽"],
+]
+
+/// Whether a key the model wrote down can be what was asked for. It writes one
+/// for anything: Return for "thank you", which sends a message, and ⌘Q for "bye".
+func requestAllows(_ combo: KeyCombo, task: String) -> Bool {
+    let lowered = task.lowercased()
+    let said = words(lowered)
+    if combo.modifiers.isEmpty || combo.modifiers == ["shift"] {
+        guard let names = keyNames[combo.key] else { return said.contains(combo.key.lowercased()) }
+        // Chinese and Korean words are not apart from the ones around them.
+        return names.contains { name in
+            said.contains(name) || (name.unicodeScalars.contains { $0.value > 0x2E80 } && lowered.contains(name))
+        }
+    }
+    // One word is no description of a shortcut; Chinese has no spaces.
+    return said.count >= 2 || lowered.unicodeScalars.filter { $0.value > 0x2E80 && $0.properties.isAlphabetic }.count >= 3
+}
+
 /// The open-type verbs: the open route may only produce `open` when the
 /// request carries one of them.
 let OPEN_VERB_PREFIXES = [
@@ -953,28 +994,33 @@ func quitStepsIfQuitToken(_ token: String, frontApp: FrontAppInfo? = nil) -> [Pl
 }
 
 /// Safety check 1 + 2 for a decided element: the shuffled-tree consistency
-/// check, then the high-risk naming check. Returns the ask question when a
-/// check fails; `note` and `timings` carry the story.
+/// check, then the high-risk naming check. A weak second pick of the same
+/// control can still go to the planner if the high-risk check passes.
 func safetyQuestion(
     index: Int, element: Element, model: any Model, modelElements: [ModelElement],
     args: ActArgs, note: inout String?, timings: inout Timings
-) throws -> String? {
+) throws -> (question: String, requiresAnswer: Bool)? {
     guard !args.noSafetyCheck else { return nil }
     // Safety check 1: the shuffled-tree consistency check.
     let safetyStarted = DispatchTime.now()
     let shuffled = try model.decideShuffled(modelElements, task: args.task, shortlist: args.shortlist)
     timings.safetyMs = elapsedMsPublic(safetyStarted)
-    if shuffled.index != index || shuffled.p < args.threshold {
+    let question = "Did you mean \(element.label)? Reply yes or no."
+    if shuffled.index != index {
         let other = shuffled.index.flatMap { $0 < modelElements.count ? modelElements[$0].label : nil }
         let note0 = "safety: the shuffled tree disagreed (picked \(other ?? "?") p = \(rustDoubleString(shuffled.p)))"
         note = note.map { "\($0); \(note0)" } ?? note0
-        return "Did you mean \(element.label)? Reply yes or no."
+        return (question, true)
     }
     // Safety check 2: a high-risk label the request never names.
     if isHighRisk(element) && !requestNamesElement(task: args.task, element: element) {
         let note0 = "safety: \(element.label) is high-risk and the request does not name it"
         note = note.map { "\($0); \(note0)" } ?? note0
-        return "Did you mean \(element.label)? Reply yes or no."
+        return (question, true)
+    }
+    if shuffled.p < args.threshold {
+        noteAppend(&note, "safety: the shuffled tree was unsure (p = \(rustDoubleString(shuffled.p)))")
+        return (question, false)
     }
     return nil
 }
@@ -1096,7 +1142,7 @@ func elementFallback(
         click: Click(x: x, y: y), p: decision.p, timings: timings, note: note
     )
     if let askQuestion {
-        result.actions = [.ask(question: askQuestion)]
+        result.askForClarification(askQuestion.question, requiresAnswer: askQuestion.requiresAnswer)
         return result
     }
     // Verification: does clicking this element perform the request?
@@ -1114,6 +1160,8 @@ func elementFallback(
             &note,
             "element fallback: verification said no for \(element.label) (p = \(rustDoubleString(verification.pYes)))"
         )
+        // Clicking New Note can start "create a note that says hello"
+        // without performing the whole request. Let the planner try.
         result.actions = [.ask(question: "Did you mean \(element.label)? Reply yes or no.")]
     }
     return result
@@ -1218,12 +1266,20 @@ let SEARCH_FIELD_WORDS: Set<String> = [
     "zoeken", "sök", "søg", "hledat", "поиск", "найти", "検索", "搜索", "검색",
 ]
 
+/// True when the label names a browser address bar, including Firefox's
+/// "Search with <Engine> or enter address" phrasing for any default engine.
+func isAddressBarLabel(_ label: String) -> Bool {
+    let plain = plainText(label)
+    if ADDRESS_BAR_LABELS.contains(plain) { return true }
+    return plain.hasPrefix("search ") && plain.hasSuffix(" or enter address")
+}
+
 /// The page's own search box: the first enabled text field that is not the
 /// browser's address bar and whose label reads as a search box.
 public func searchFieldTarget(_ elements: [Element]) -> Element? {
     elements.first { element in
         guard element.enabled, isTextField(element.role),
-            !ADDRESS_BAR_LABELS.contains(plainText(element.label))
+            !isAddressBarLabel(element.label)
         else { return false }
         let labelWords = Set(plainText(element.label).split(separator: " ").map(String.init))
         return !labelWords.isDisjoint(with: SEARCH_FIELD_WORDS)
@@ -1267,21 +1323,23 @@ public func typingPayload(_ task: String) -> String? {
 
 /// Roles a typing or focus request can land in.
 public func isTextField(_ role: String) -> Bool {
-    role == "AXTextField" || role == "AXTextArea" || role == "AXSearchField"
+    role == "AXTextField" || role == "AXTextArea" || role == "AXSearchField" || role == "AXComboBox"
 }
 
 /// The field a typing or focus request lands in: the text-role element whose
 /// label shares the most words with the task (ties: tree order); else the
-/// first text field in the tree. The word "field" itself says nothing about
-/// which one, and a browser's address bar is the last resort.
+/// first ordinary text field in the tree, falling back to a combobox and
+/// finally a browser's address bar. The word "field" itself says nothing about
+/// which one.
 public func fieldTarget(_ elements: [Element], task: String) -> Element? {
     let taskWords = Set(words(task))
     var best: (score: Int, index: Int)?
     for (index, element) in elements.enumerated() where element.enabled && isTextField(element.role) {
         let shared = words(element.label).filter { taskWords.contains($0) }
         let telling = shared.filter { !["field", "box", "bar"].contains($0) }.count
-        let isAddressBar = ADDRESS_BAR_LABELS.contains(plainText(element.label))
-        let score = telling * 2 - (isAddressBar && telling == 0 ? 1 : 0)
+        let isAddressBar = isAddressBarLabel(element.label)
+        let penalty = telling == 0 ? (isAddressBar ? 2 : (element.role == "AXComboBox" ? 1 : 0)) : 0
+        let score = telling * 2 - penalty
         if let best, score <= best.score { continue }
         best = (score, index)
     }
@@ -1607,7 +1665,7 @@ public func cascadeDecide(
             decision.needsConfirmation = false
         }
     case .ambiguous(let count):
-        decision.actions = [.ask(question: twinQuestion(picked, count: count))]
+        decision.askForClarification(twinQuestion(picked, count: count))
         decision.needsConfirmation = false
         noteAppend(&decision.note, "\(count) controls are called \(picked.label)")
     }
@@ -1737,7 +1795,7 @@ private func decideStages(
                     looked.needsConfirmation = true
                     return looked
                 }
-                if looked.visionSkipped { return looked }
+                if looked.requiresAnswer || looked.visionSkipped { return looked }
             }
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
@@ -1814,7 +1872,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             if let askQuestion {
-                result.actions = [.ask(question: askQuestion)]
+                result.askForClarification(askQuestion.question, requiresAnswer: askQuestion.requiresAnswer)
             } else {
                 result.actions = [.click(element: element, x: x, y: y)]
             }
@@ -1926,7 +1984,7 @@ func routeTurn(
             } ?? "shortcuts: answered none with p = \(rustDoubleString(shortcutDecision.p))"
         }
         let reply = try model.generate(routePrompt(route, task: args.task, summary: summary), maxTokens: 24)
-        if let combo = keyComboFromReply(reply) {
+        if let combo = keyComboFromReply(reply), requestAllows(combo, task: args.task) {
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
                 timings: timings, note: note
@@ -1935,7 +1993,8 @@ func routeTurn(
             result.actions = [.press(combo)]
             return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
-        return ask("Which keys?")
+        return ask(words(args.task).contains { ["press", "hit", "push", "key", "keys"].contains($0) }
+            ? "Which keys?" : unsureQuestion(args.task))
     case .type:
         // Typing: the payload gate and the field target. A request that only
         // mentions a field ("focus the search field") carries no text to
@@ -2162,7 +2221,7 @@ func routeTurn(
                 return looked
             default:
                 // A speculation without vision must not pass for the answer.
-                if looked.visionSkipped { return looked }
+                if looked.requiresAnswer || looked.visionSkipped { return looked }
             }
         }
         let reason = try model.generate(routePrompt(route, task: args.task, summary: summary), maxTokens: 24)

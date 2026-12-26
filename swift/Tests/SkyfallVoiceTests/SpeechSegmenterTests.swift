@@ -129,3 +129,23 @@ struct SpeechSegmenterTests {
         #expect(segmenter.flush() == first)
     }
 }
+
+@Suite struct JudgedSoundTests {
+    @Test("One sound decides where speech is, the other is transcribed", arguments: [160, 1600])
+    func judged(chunk: Int) {
+        let judged = audio(silence: 12000, speech: 8000, tail: 3200)
+        // Speech for the recognizer all along, such as a video.
+        let voice = judged.indices.map { 5000 + Float($0) }
+        let segmenter = SpeechSegmenter(detector: ChunkedDetector())
+        let segments = stride(from: 0, to: judged.count, by: chunk).flatMap { start in
+            let range = start..<min(start + chunk, judged.count)
+            return segmenter.accept(Array(voice[range]), judged: Array(judged[range]))
+        }
+        #expect(segments.count == 1)
+        guard let segment = segments.first else { return }
+        // The same stretch, lead-in included, of the other sound.
+        let from = segment.end - segment.samples.count
+        #expect(segment.samples == Array(voice[from..<segment.end]))
+        #expect(from <= segment.start - 7000)
+    }
+}

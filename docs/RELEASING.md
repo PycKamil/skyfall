@@ -151,6 +151,32 @@ stapled ticket.
 CI (`release.yml`) runs the same scripts when the signing secrets exist; the
 expected secret names are documented in `.github/workflows/release.yml`.
 
+## 9. A new language model, without a new app
+
+Installed apps read a list, `MODEL_FEED_URL` in `config/app.env`, and offer the newest
+model that is for them. The list is not signed: whoever can write to the Hugging Face
+repository can offer a model to every user. A write token does that without the second
+factor, so keep write tokens limited to this repository and delete those not in use.
+
+For each model:
+
+1. Pick the version. The first model was 1.0. The same base model trained further is 1.1,
+   1.2 and so on; another base model, or one that needs a new version of the app, is 2.0
+   and gets its own Hugging Face repository.
+2. Upload the file to the Hugging Face repository over the old one and tag that commit with
+   the version (`v1.1`). The tag is for people. In the list, use the URL with the commit
+   hash, never `main` or the tag: both can be moved.
+3. Write the list (the format is at the top of `scripts/model_feed.swift`). `file` is
+   `LITERT_MODEL_FILENAME` of the apps it works with. `secondOpinionThreshold` comes from
+   `bench second-opinion` with this model.
+4. `scripts/model_feed.swift models.json` checks the list. Upload `models.json` last.
+   Apps see it within a day.
+5. Point `[model]` in `config/models.lock` at the same file and version, with a new `id`, for
+   the next app release: until then new users download the old model and are offered this one.
+
+To take 1.1 back, offer the file of 1.0 as 1.2: versions only go up. When the app's prompts
+change so that older models or apps no longer fit, change `LITERT_MODEL_FILENAME`.
+
 ## Verifying a downloaded build
 
 ```sh
