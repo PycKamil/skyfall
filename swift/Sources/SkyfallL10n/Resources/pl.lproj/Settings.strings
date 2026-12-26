@@ -154,6 +154,7 @@
 "voice.parakeet.detail" = "Zalecane · najlepsze do ogólnych poleceń, wymaga pobrania";
 "voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
 "voice.qwen3ASR.detail" = "Mandaryński, angielski i mowa mieszana · wymaga pobrania";
+"voice.fluid.detail" = "Lokalny model FluidAudio · instalowany przez skyfall-setup-voice";
 "voice.replies" = "Odpowiedzi";
 "voice.speak" = "Czytaj odpowiedzi";
 "voice.speak.detail" = "Skyfall czyta swoje odpowiedzi na głos.";
@@ -237,6 +238,9 @@
 "voice.default" = "Domyślny systemowy";
 "voice.disconnected" = "Nie połączono";
 "voice.disconnected.detail" = "Nie połączono. Do czasu powrotu urządzenia Skyfall używa domyślnego mikrofonu systemu.";
+"voice.hint" = "Wskazówka językowa";
+"voice.hint.detail" = "Preferuj alfabet tego języka. Wybierz „Brak”, jeśli używasz kilku alfabetów.";
+"voice.hint.none" = "Brak";
 "voice.language" = "Język";
 "voice.language.apple" = "Tylko dla Apple SpeechAnalyzer.";
 "voice.language.qwen3ASR" = "Qwen3-ASR automatycznie rozpoznaje mandaryński, angielski i mowę mieszaną.";

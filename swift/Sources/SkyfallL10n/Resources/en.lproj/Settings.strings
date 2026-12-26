@@ -154,6 +154,7 @@
 "voice.parakeet.detail" = "Recommended · best at general commands, needs a download";
 "voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
 "voice.qwen3ASR.detail" = "Mandarin, English and mixed speech · needs a download";
+"voice.fluid.detail" = "Local FluidAudio model · installed with skyfall-setup-voice";
 "voice.replies" = "Replies";
 "voice.speak" = "Speak replies";
 "voice.speak.detail" = "Skyfall reads its answers out loud.";
@@ -237,6 +238,9 @@
 "voice.default" = "System default";
 "voice.disconnected" = "Not connected";
 "voice.disconnected.detail" = "Not connected. Skyfall uses the system default until it is back.";
+"voice.hint" = "Language hint";
+"voice.hint.detail" = "Prefer the writing system of this language. Choose None for mixed scripts.";
+"voice.hint.none" = "None";
 "voice.language" = "Language";
 "voice.language.apple" = "Only for Apple SpeechAnalyzer.";
 "voice.language.qwen3ASR" = "Qwen3-ASR detects Mandarin, English and mixed speech automatically.";

@@ -156,7 +156,12 @@ public struct SessionSnapshot: Sendable {
     private static func saysVoiceIsMissing(_ message: String) -> Bool {
         message == "voice stack unavailable"
             || message == "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
+            || message == fluidMissing
+            // Its files are managed outside Skyfall: repairing them has to take this down too.
+            || message.hasPrefix("FluidAudio speech model failed to load (")
     }
+
+    static let fluidMissing = "voice stack unavailable (sherpa-onnx dylib, FluidAudio model or Silero VAD missing)"
 
     /// Fold one event in. The single place events mutate state, shared by the
     /// live session and the snapshot tests.

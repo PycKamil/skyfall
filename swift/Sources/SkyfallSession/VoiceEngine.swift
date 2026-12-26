@@ -70,13 +70,7 @@ public final class VoiceEngine: @unchecked Sendable {
     ///   segment; 300 is round 6's recommendation, the early-endpoint
     ///   measurement runs 200.
     public init(modelsRoot: URL, silenceMs: Double = 300, model: SherpaModel = .parakeet) throws {
-        guard let libraryPath = sherpaLibraryPath(modelsRoot: modelsRoot) else {
-            throw VoiceEngineError.sherpaLibraryMissing
-        }
-        // The dylib loads libonnxruntime.dylib through @rpath; set the search
-        // path before dlopen, like the voice bench does.
-        setenv("DYLD_LIBRARY_PATH", sherpaLibraryDirectory(libraryPath).path, 1)
-        library = try SherpaLibrary(path: libraryPath.path)
+        library = try Self.loadLibrary(modelsRoot)
 
         let modelDir: URL
         switch model {
@@ -93,6 +87,20 @@ public final class VoiceEngine: @unchecked Sendable {
         }
         recognizer = try SherpaRecognizer(library: library, model: model, paths: SherpaModelPaths(directory: modelDir))
 
+        segmenter = try Self.makeSegmenter(library, modelsRoot, silenceMs)
+    }
+
+    static func loadLibrary(_ modelsRoot: URL) throws -> SherpaLibrary {
+        guard let libraryPath = sherpaLibraryPath(modelsRoot: modelsRoot) else {
+            throw VoiceEngineError.sherpaLibraryMissing
+        }
+        // The dylib loads libonnxruntime.dylib through @rpath; set the search
+        // path before dlopen, like the voice bench does.
+        setenv("DYLD_LIBRARY_PATH", sherpaLibraryDirectory(libraryPath).path, 1)
+        return try SherpaLibrary(path: libraryPath.path)
+    }
+
+    static func makeSegmenter(_ library: SherpaLibrary, _ modelsRoot: URL, _ silenceMs: Double) throws -> SpeechSegmenter {
         let vadModel = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")
         guard FileManager.default.fileExists(atPath: vadModel.path) else {
             throw VoiceEngineError.vadModelMissing
@@ -102,6 +110,6 @@ public final class VoiceEngine: @unchecked Sendable {
             library: library, vadModel: vadModel,
             settings: VadSettings(minSilenceDuration: Float(silenceMs / 1000))
         )
-        segmenter = SpeechSegmenter(detector: vad)
+        return SpeechSegmenter(detector: vad)
     }
 }

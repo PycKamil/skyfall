@@ -1129,7 +1129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onFasterAnswersChange = { [weak self] in (self?.driver as? RealSession)?.reloadModel() }
         settings.onInputDeviceChange = { [weak self] in (self?.driver as? RealSession)?.inputDeviceChanged() }
         settings.onSpeechLanguageChange = { [weak self] in
-            guard let self, self.driver is RealSession, self.settings.voiceEngine == .appleSpeechAnalyzer
+            guard let self, self.driver is RealSession,
+                  [.appleSpeechAnalyzer, .ultra, .redux].contains(self.settings.voiceEngine)
             else { return }
             self.startSession(demo: false)
         }
@@ -1254,6 +1255,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startSession(demo: Bool) {
         (driver as? RealSession)?.stopAgentTask()
         eventTask?.cancel()
+        // Before the new one listens: a start that still runs keeps the old
+        // session alive, and would open its microphone too.
+        (driver as? RealSession)?.retire()
         voicePreview?.cancel()
         replySpeaker.stop()
         replySpeaker.onChange = nil

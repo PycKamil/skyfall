@@ -394,6 +394,38 @@ phrase, because a used one loses words. The code is in
 [`SkyfallSession`](swift/Sources/SkyfallSession);
 `scripts/make_voice_diagram.py` draws the timeline.
 
+### Optional local speech engines (Apple silicon)
+
+Skip the voice package during onboarding if you only want
+Core ML recognition. See the [model credits and licenses](THIRD_PARTY_NOTICES.md#optional-local-voice-setup)
+before downloading. From the source checkout, run one of these commands:
+
+```sh
+cd swift
+swift run skyfall-setup-voice ultra    # Parakeet Ultra
+swift run skyfall-setup-voice redux    # smaller Parakeet Redux
+swift run skyfall-setup-voice phonon2  # Phonon-2, English
+```
+
+Then choose the matching engine in **Settings → Voice**, which lists only
+the ones that are installed and intact. The command installs
+the sherpa runtime and Silero VAD from the lock file without downloading
+the original Parakeet recognizer. It verifies the selected model in the
+shared FluidAudio cache, downloading a pinned revision from Hugging Face
+only if absent. A cache that another app downloaded is used as it is when
+its files match; one that does not match is left untouched. If setup reports
+a mismatch, quit apps using the model, move the folder it names aside as a
+backup and rerun setup. The app checks the model again and loads it
+offline. First use can take several minutes while
+Core ML compiles the encoder. Subsequent utterances reuse the loaded model.
+The original partial transcripts, endpoint detection and hold-to-talk
+controls still apply.
+
+To return to the default, select Parakeet TDT (install it in Models if
+needed). The FluidAudio cache is shared with other apps and is managed
+separately from Skyfall’s Models tab. While it holds one of these models,
+removing a voice model there keeps the sherpa runtime and Silero VAD.
+
 ### Voice benchmarks
 
 `bench/voice/` measures the speech path: 30 spoken commands (the everyday

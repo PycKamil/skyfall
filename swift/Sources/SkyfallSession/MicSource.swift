@@ -93,7 +93,7 @@ struct EchoWatch {
     }
 }
 
-final class MicSource: @unchecked Sendable {
+class MicSource: @unchecked Sendable {
     private var engine = AVAudioEngine()
     /// 16 kHz mono, plus the chunk's RMS level.
     var onChunk: ((CleanedSound, Double) -> Void)?

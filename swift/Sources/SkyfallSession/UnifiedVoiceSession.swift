@@ -4,8 +4,8 @@ import SkyfallCore
 import SkyfallVoice
 
 // ---------------------------------------------------------------------------
-// UnifiedVoiceSession — @MainActor voice session that abstracts both
-// Parakeet (Sherpa) and Apple (SpeechAnalyzer) engines.
+// UnifiedVoiceSession — @MainActor voice session for sherpa-onnx, FluidAudio
+// and Apple SpeechAnalyzer.
 //
 // Architecture adapted from AuralKit (github.com/rryam/AuralKit):
 //   - @MainActor for simplified concurrency (no locks needed)
@@ -14,7 +14,7 @@ import SkyfallVoice
 //
 // RealSession feeds 16 kHz mono chunks through `feeder` from the audio
 // thread and consumes `events` (activity, partials, endpoints, finals).
-// Parakeet keeps the Silero VAD + partial-cadence pipeline; Apple uses
+// The non-Apple engines share the Silero VAD + partial-cadence pipeline; Apple uses
 // SpeechDetector and DictationTranscriber's streaming results.
 // ---------------------------------------------------------------------------
 
@@ -130,24 +130,6 @@ public enum UnifiedVoiceSessionError: Error, CustomStringConvertible {
     }
 }
 
-// The synchronous Sherpa recognizer has one native handle. Partials and
-// finals run in separate tasks and must never use that handle concurrently.
-private actor SherpaDecoder {
-    let engine: VoiceEngine
-
-    init(_ engine: VoiceEngine) { self.engine = engine }
-
-    func decode(_ samples: [Float]) throws -> String {
-        try engine.recognizer.transcribe(samples)
-    }
-}
-
-// The session owns the segmenter. Only the decode closure crosses tasks.
-private struct SegmentedEngine: @unchecked Sendable {
-    let segmenter: SpeechSegmenter
-    let transcribe: @Sendable ([Float]) async throws -> String
-}
-
 /// @MainActor voice session abstracting both Parakeet and Apple engines.
 @MainActor
 public final class UnifiedVoiceSession {
@@ -208,7 +190,6 @@ public final class UnifiedVoiceSession {
         }
     }
 
-    /// Sherpa path with an injected detector and decoder, for tests.
     convenience init(segmenter: SpeechSegmenter, transcribe: @escaping @Sendable ([Float]) async throws -> String) {
         self.init(kind: .parakeet)
         parakeetEngine = SegmentedEngine(segmenter: segmenter, transcribe: transcribe)
@@ -232,21 +213,20 @@ public final class UnifiedVoiceSession {
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
         switch kind {
-        case .parakeet, .qwen3ASR:
+        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
             guard let modelsRoot else {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for \(kind.displayName)")
             }
-            let sherpaModel: SherpaModel = kind == .qwen3ASR ? .qwen3ASR : .parakeet
-            let loaded: VoiceEngine
+            let selected = kind
+            let loaded: SegmentedEngine
             do {
                 loaded = try await Task.detached(priority: .userInitiated) {
-                    try VoiceEngine(modelsRoot: modelsRoot, silenceMs: silenceMs, model: sherpaModel)
+                    try await SegmentedEngine(kind: selected, root: modelsRoot, silenceMs: silenceMs)
                 }.value
             } catch {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("\(error)")
             }
-            let decoder = SherpaDecoder(loaded)
-            parakeetEngine = SegmentedEngine(segmenter: loaded.segmenter) { try await decoder.decode($0) }
+            parakeetEngine = loaded
 
         case .appleSpeechAnalyzer:
             let engine = Self.makeAppleEngine()
@@ -280,7 +260,7 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet, .qwen3ASR:
+        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
             flushParakeet()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
@@ -311,7 +291,7 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet, .qwen3ASR:
+        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
             parakeetEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
@@ -352,7 +332,7 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed(generation: item.generation) }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet, .qwen3ASR:
+        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
             acceptParakeet(item.sound)
         case .appleSpeechAnalyzer:
             // One sound decides and is written down here: the voice alone would bring words of a video along.
@@ -442,7 +422,7 @@ public final class UnifiedVoiceSession {
         let spoken = (closed - max(length, 0))...closed
         decodeTail = Task { [weak self] in
             await previous?.value
-            guard let self, self.started, generation == self.feeder.currentGeneration else { return }
+            guard let self, started, generation == feeder.currentGeneration else { return }
             let started = uptimeMs()
             let text: String
             do {

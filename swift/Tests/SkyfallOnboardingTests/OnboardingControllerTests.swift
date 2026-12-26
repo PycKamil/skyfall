@@ -43,11 +43,14 @@ final class OnboardingControllerTests: XCTestCase {
     private func controller(
         _ artifacts: [ModelArtifact], manager: DownloadManager = DownloadManager()
     ) throws -> OnboardingController {
-        try OnboardingController(
+        let controller = try OnboardingController(
             state: OnboardingState(defaults: defaults),
             lock: try ModelsLock.parse(Self.lockText(artifacts)),
             manager: manager
         )
+        // Not what this Mac happens to have in its FluidAudio cache.
+        controller.hasFluidModel = { false }
+        return controller
     }
 
     /// Serializes the artifacts back into lock text (the parser is the
@@ -609,6 +612,9 @@ final class OnboardingControllerTests: XCTestCase {
 
         for item in qwen.artifacts { try installFake(item, manager: subject.manager) }
         XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .qwen3ASR)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .ultra), .ultra)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .redux), .redux)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .phonon2), .phonon2)
         XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .appleSpeechAnalyzer), .appleSpeechAnalyzer)
 
         // A paused download of the chosen one is waited for.
@@ -653,5 +659,33 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(subject.status(of: qwenPkg), .notInstalled)
         XCTAssertFalse(subject.manager.isPresent(runtime, modelsRoot: modelsRoot))
         XCTAssertFalse(subject.manager.isPresent(vad, modelsRoot: modelsRoot))
+    }
+
+    /// FluidAudio models are no package, but they need the runtime and VAD.
+    func testRemovingOrDiscardingVoiceKeepsSharedFilesForFluidModel() throws {
+        let artifacts = sharedVoiceArtifacts()
+        let subject = try controller(artifacts)
+        subject.hasFluidModel = { true }
+        let parakeetPkg = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let qwenPkg = try XCTUnwrap(subject.packages.first { $0.kind == .qwen3ASR })
+        let runtime = try XCTUnwrap(artifacts.first { $0.id == "sherpa-onnx-runtime" })
+        let vad = try XCTUnwrap(artifacts.first { $0.id == "silero-vad-v5" })
+        let qwen = try XCTUnwrap(artifacts.first { $0.id == "qwen3-asr-0.6b-int8" })
+
+        // Remove the only installed package.
+        for item in parakeetPkg.artifacts { try installFake(item, manager: subject.manager) }
+        _ = subject.remove(parakeetPkg)
+        XCTAssertEqual(subject.status(of: parakeetPkg), .notInstalled)
+        XCTAssertTrue(subject.manager.isPresent(runtime, modelsRoot: modelsRoot))
+        XCTAssertTrue(subject.manager.isPresent(vad, modelsRoot: modelsRoot))
+
+        // Discard a paused download.
+        let staged = subject.manager.stagedURL(for: qwen, modelsRoot: modelsRoot)
+        try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 256).write(to: staged)
+        _ = subject.remove(qwenPkg)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
+        XCTAssertTrue(subject.manager.isPresent(runtime, modelsRoot: modelsRoot))
+        XCTAssertTrue(subject.manager.isPresent(vad, modelsRoot: modelsRoot))
     }
 }

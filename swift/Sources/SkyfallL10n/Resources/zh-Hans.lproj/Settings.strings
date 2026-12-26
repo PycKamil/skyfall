@@ -154,6 +154,7 @@
 "voice.parakeet.detail" = "最适合英语指令，听不懂中文，需下载模型";
 "voice.qwen3ASR" = "Qwen3-ASR 0.6B int8";
 "voice.qwen3ASR.detail" = "支持中英文及混说 · 需下载模型";
+"voice.fluid.detail" = "本地 FluidAudio 模型 · 通过 skyfall-setup-voice 安装";
 "voice.replies" = "回复";
 "voice.speak" = "朗读回复";
 "voice.speak.detail" = "Skyfall 会读出回答。";
@@ -237,6 +238,9 @@
 "voice.default" = "系统默认";
 "voice.disconnected" = "未连接";
 "voice.disconnected.detail" = "麦克风未连接。重新连接前，Skyfall 会使用系统默认麦克风。";
+"voice.hint" = "语言提示";
+"voice.hint.detail" = "优先使用此语言的书写系统。混用多种文字时请选择“无”。";
+"voice.hint.none" = "无";
 "voice.language" = "识别语言";
 "voice.language.apple" = "仅适用于 Apple SpeechAnalyzer。";
 "voice.language.qwen3ASR" = "Qwen3-ASR 自动识别中文、英文及中英混说。";

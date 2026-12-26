@@ -27,12 +27,17 @@ final class VoiceHealth {
     /// Exact-zero input for this long counts as a dead microphone.
     let silenceWindow: TimeInterval
     private let l10n: L10n
+    private let hasFluidModel: (VoiceEngineKind) -> Bool
     private var silentSince: Date?
     private var shownWarning: String?
 
-    init(silenceWindow: TimeInterval = 3, l10n: L10n = .english) {
+    init(
+        silenceWindow: TimeInterval = 3, l10n: L10n = .english,
+        hasFluidModel: @escaping (VoiceEngineKind) -> Bool = \.fluidModelPresent
+    ) {
         self.silenceWindow = silenceWindow
         self.l10n = l10n
+        self.hasFluidModel = hasFluidModel
     }
 
     /// Forget any silence tracking (new session).
@@ -46,10 +51,11 @@ final class VoiceHealth {
     /// The voice parts the engine needs that are not installed, by name;
     /// empty when the stack is complete. Same paths VoiceEngine loads.
     static func missingVoiceParts(
-        modelsRoot: URL, engine: VoiceEngineKind = .parakeet, l10n: L10n = .english
+        modelsRoot: URL, engine: VoiceEngineKind = .parakeet, l10n: L10n = .english,
+        hasFluidModel: (VoiceEngineKind) -> Bool = \.fluidModelPresent
     ) -> [String] {
         // Apple SpeechAnalyzer ships with the OS; nothing to download.
-        guard engine == .parakeet || engine == .qwen3ASR else { return [] }
+        guard engine != .appleSpeechAnalyzer else { return [] }
         var missing: [String] = []
         if sherpaLibraryPath(modelsRoot: modelsRoot) == nil {
             missing.append(l10n.string("voice.runtime", table: .app))
@@ -63,6 +69,8 @@ final class VoiceHealth {
             if qwen3ASRDirectory(modelsRoot: modelsRoot) == nil {
                 missing.append(l10n.string("voice.qwen3ASR", table: .app))
             }
+        case .ultra, .redux, .phonon2:
+            if !hasFluidModel(engine) { missing.append(engine.displayName) }
         case .appleSpeechAnalyzer:
             break
         }
@@ -80,8 +88,14 @@ final class VoiceHealth {
         snapshot.statusIsError = false
     }
 
-    static func missingMessage(_ parts: [String], l10n: L10n = .english) -> String {
-        l10n.format("voice.missing", table: .app, l10n.joinList(parts))
+    static func missingMessage(
+        _ parts: [String], engine: VoiceEngineKind = .parakeet, l10n: L10n = .english
+    ) -> String {
+        // Settings › Models does not have the FluidAudio models.
+        if engine.isFluid {
+            return l10n.format("voice.fluid.missing", table: .app, l10n.joinList(parts), engine.rawValue)
+        }
+        return l10n.format("voice.missing", table: .app, l10n.joinList(parts))
     }
 
     // MARK: Event hook
@@ -95,12 +109,16 @@ final class VoiceHealth {
         case .error where snapshot.isVoiceMissingError, .voiceFailed where snapshot.isVoiceMissingError:
             // The session's own error for a missing stack is terse; replace
             // it with what is missing and where to get it.
-            let missing = Self.missingVoiceParts(modelsRoot: modelsRoot, engine: engine, l10n: l10n)
+            let missing = Self.missingVoiceParts(
+                modelsRoot: modelsRoot, engine: engine, l10n: l10n, hasFluidModel: hasFluidModel
+            )
             guard !missing.isEmpty else {
-                snapshot.isVoiceMissingError = false
+                // A FluidAudio model that is there but did not load: the message
+                // stays until `clearMissing`, which comes before the next try.
+                if !engine.isFluid { snapshot.isVoiceMissingError = false }
                 return
             }
-            snapshot.statusText = Self.missingMessage(missing, l10n: l10n)
+            snapshot.statusText = Self.missingMessage(missing, engine: engine, l10n: l10n)
             snapshot.statusIsError = true
             snapshot.isVoiceMissingError = true
         case .requestStarted:

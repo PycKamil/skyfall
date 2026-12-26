@@ -192,6 +192,8 @@
 "status.micFailed" = "nie udało się uruchomić mikrofonu (%@)";
 "status.voiceUnavailable" = "rozpoznawanie mowy niedostępne (brakuje biblioteki sherpa-onnx, modelu Parakeet lub Silero VAD)";
 "status.qwen3Unavailable" = "rozpoznawanie mowy niedostępne (brakuje biblioteki sherpa-onnx, modelu Qwen3-ASR lub Silero VAD)";
+"status.fluidUnavailable" = "rozpoznawanie mowy niedostępne (brakuje biblioteki sherpa-onnx, modelu FluidAudio lub Silero VAD)";
+"status.fluidFailed" = "nie udało się wczytać modelu mowy FluidAudio (%@)";
 "status.appleFailed" = "rozpoznawanie mowy Apple niedostępne (%@)";
 "status.walkFailed" = "nie udało się odczytać ekranu (%@)";
 "status.cascadeFailed" = "przetwarzanie nie powiodło się (%@)";
