@@ -11,7 +11,8 @@
 
 <p align="center">
   <a href="https://github.com/PycKamil/skyfall/releases/latest"><strong>Download for macOS</strong></a><br>
-  <sub>Alpha · Apple silicon · macOS 27 or later · downloads a 3.2 GB model during setup</sub>
+  <sub>Alpha · Apple silicon · macOS 27 or later · downloads a 3.2 GB model during setup</sub><br>
+  <sub>Or install with <a href="https://formulae.brew.sh/cask/skyfall">Homebrew</a>: <code>brew install --cask skyfall</code></sub>
 </p>
 
 <p align="center">
@@ -277,8 +278,8 @@ open Notes" becomes "open Notes" (`Corrections.swift`).
 
 The decide prompt addresses 51 elements. On larger screens
 `screenCandidates` ranks what it shows by label match (stems and common
-synonyms) and keeps text fields in reach; when the click route finds nothing
-there, the remaining elements are scored in up to three further batches, with
+synonyms) and keeps text fields in reach; when the click route or a later step
+finds nothing there, the remaining elements are scored in up to three further batches, with
 a stricter threshold.
 
 Repeated requests in one conversation reuse work: the live AX walk is cached

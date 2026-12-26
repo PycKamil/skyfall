@@ -14,12 +14,16 @@
   something.
 - **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari,
   in every language Skyfall takes requests in.
+- **Fix:** a question such as "Is there a login button?" is answered instead of getting
+  "Which app did you mean?" when it was first taken for a request to open something.
 - **Fix:** Skyfall asks which control you mean when it is not sure or two have the same
   name, instead of clicking one of them, and your "yes" goes on with the whole request.
 - **Fix:** searching finds the page's own search box on sites such as YouTube and GitHub.
 - **Fix:** the beginning of a sentence said right after another one is no longer lost.
 - **Fix:** a short loss of the connection no longer stops a model download: Skyfall tries
   again and goes on where it was. When the connection stays away it says so, once.
+- **Later steps see all of a large screen:** when nothing among the 51 best matches
+  fits, the rest is looked through as well, as the first step already did.
 - **More risky buttons ask first in Spanish:** "Cancelar suscripción", "Bloquear al
   remitente", "Reiniciar", "Cerrar cuenta", "Reservar", "Suscribirse" and others.
 
