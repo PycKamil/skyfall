@@ -7,6 +7,8 @@
   its own replies out of that microphone's sound itself, on this Mac. Speak louder than the
   video; loud music still gets in the way. It needs Screen Recording, which
   is how it learns what the Mac plays; macOS shows its recording sign while sound plays.
+- **Fix:** with spoken replies on, the answer card stays up while the answer is being
+  read out, and for two seconds after, instead of closing mid-sentence.
 
 ## 0.4.0 — 2026-12-25
 
