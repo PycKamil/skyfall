@@ -11,6 +11,7 @@ private func item(
 /// Answers "none" to every pick and `reply` to every question.
 final class SilentModel: Model, @unchecked Sendable {
     var reply = "none"
+    private(set) var generations = 0
     var pick: String?
     var name: String { "silent" }
     var loadMs: Double { 0 }
@@ -20,7 +21,10 @@ final class SilentModel: Model, @unchecked Sendable {
         ModelDecision(index: elements.firstIndex { $0.label == pick }, p: 0.8)
     }
     func ground(image: URL, target: String) throws -> GroundPoint { GroundPoint(y: 0, x: 0) }
-    func generate(_ prompt: String, maxTokens: Int) throws -> String { reply }
+    func generate(_ prompt: String, maxTokens: Int) throws -> String {
+        generations += 1
+        return reply
+    }
 }
 
 @Suite struct FieldTextTests {
@@ -78,13 +82,46 @@ final class SilentModel: Model, @unchecked Sendable {
         guard case .ask = try step([first], [fields[0]]) else { Issue.record("typed without the field"); return }
     }
 
+    @Test("A click can change the part that asks for text")
+    func changedPayload() throws {
+        let model = SilentModel()
+        let cache = PlannerPayloadCache()
+        let goal = "Add one and then type hello"
+        #expect(try goalPayload(goal, model: model, cache: cache) == nil)
+        #expect(try goalPayload(goal, done: ["click File"], model: model, cache: cache) == nil)
+        #expect(model.generations == 1)
+        model.reply = "hello"
+        #expect(try goalPayload(goal, done: ["click Add One"], model: model, cache: cache) == "hello")
+        #expect(model.generations == 2)
+    }
+
+    @Test("An invalid answer is retried and a different model or request starts fresh")
+    func payloadScope() throws {
+        let model = SilentModel()
+        let cache = PlannerPayloadCache()
+        let goal = "Write Fresh Milk"
+        model.reply = "not in the request"
+        #expect(try goalPayload(goal, model: model, cache: cache) == nil)
+        model.reply = "fresh milk"
+        #expect(try goalPayload(goal, model: model, cache: cache) == "Fresh Milk")
+        #expect(try goalPayload(goal, model: model, cache: PlannerPayloadCache()) == "Fresh Milk")
+        #expect(model.generations == 3)
+        let other = SilentModel()
+        #expect(try goalPayload(goal, model: other, cache: cache) == nil)
+        other.reply = "tea"
+        #expect(try goalPayload("Write Tea", model: other, cache: cache) == "Tea")
+        #expect(other.generations == 2)
+    }
+
     @Test("A new folder comes from the File menu, and a menu without it is closed")
     func fileMenu() throws {
         let model = SilentModel()
-        model.reply = "Taxes"
+        let cache = PlannerPayloadCache()
+        model.reply = "taxes"
         func step(_ done: [String], _ elements: [Element]) throws -> NextStep {
             try planNextStep(
-                goal: "Create a new folder called Taxes", done: done, elements: elements, appName: "Finder", model: model
+                goal: "Create a new folder called Taxes", done: done, elements: elements,
+                appName: "Finder", model: model, payloadCache: cache
             ).step
         }
         let file = item("File", "AXMenuBarItem")
@@ -93,6 +130,10 @@ final class SilentModel: Model, @unchecked Sendable {
         guard case .click(let new) = try step(["click File"], [file, item("New Folder", "AXMenuItem"), item("New Window", "AXMenuItem")])
         else { Issue.record("no command"); return }
         #expect(new.label == "New Folder")
+        guard case .type(let name, _) = try step(["click File", "click New Folder"], [])
+        else { Issue.record("the folder was not named"); return }
+        #expect(name == "Taxes")
+        #expect(model.generations == 1)
         guard case .press(let key) = try step(["click File"], [file, item("New Window", "AXMenuItem")])
         else { Issue.record("menu left open"); return }
         #expect(key.key == "escape")

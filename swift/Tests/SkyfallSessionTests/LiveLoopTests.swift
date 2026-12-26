@@ -81,6 +81,18 @@ import Testing
         #expect(statuses(harness).last == "Done")
     }
 
+    @Test("The planner asks once for the text of a new note")
+    func notePayload() async throws {
+        let (harness, model) = try harness(payload: "fresh milk")
+        model.routeDecision = RouteDecision(route: .ask, p: 0.99)
+        let goal = "Create a note that says Fresh Milk"
+        #expect(try await run(harness, goal) == .completed)
+        let clicks = harness.poster.events.filter { $0.hasPrefix("mouseDown ") }
+        #expect(clicks == ["mouseDown 140,110", "mouseDown 140,150"])
+        #expect(texts(harness) == ["text Fresh Milk"])
+        #expect(model.generatedPrompts == [payloadPrompt(goal)])
+    }
+
     @Test(
         "A spoken stop ends a running request, as the recognizer writes it",
         arguments: ["stop", "Stop.", "Wait.", "Wait,", "Cancel.", "Stop it.", "No, stop!", "Stop, stop, stop.", "Hold on.", "Never mind."]
