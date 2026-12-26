@@ -8,13 +8,13 @@ import Testing
 
     @Test("The focused window wins over a helper window listed first")
     func focusedWindowWins() {
-        #expect(pickFrontWindowFrame(focused: window, listed: [helper, window]) == window)
+        #expect(pickFrontWindowFrame(focused: window) { [helper, window] } == window)
     }
 
     @Test("Without a usable focused window the first usable listed window is used")
     func listedFallback() {
         let tiny = CGRect(x: 526, y: 134, width: 66, height: 20)
-        #expect(pickFrontWindowFrame(focused: tiny, listed: [tiny, window]) == window)
-        #expect(pickFrontWindowFrame(focused: nil, listed: [tiny, window]) == window)
+        #expect(pickFrontWindowFrame(focused: tiny) { [tiny, window] } == window)
+        #expect(pickFrontWindowFrame(focused: nil) { [tiny, window] } == window)
     }
 }
