@@ -20,6 +20,8 @@
 - **Fix:** the beginning of a sentence said right after another one is no longer lost.
 - **Fix:** a short loss of the connection no longer stops a model download: Skyfall tries
   again and goes on where it was. When the connection stays away it says so, once.
+- **Later steps see all of a large screen:** when nothing among the 51 best matches
+  fits, the rest is looked through as well, as the first step already did.
 
 ## 0.4.0 — 2026-12-25
 
