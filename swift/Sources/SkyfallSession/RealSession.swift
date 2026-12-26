@@ -90,6 +90,7 @@ final class ActiveRequest: @unchecked Sendable {
     /// The live loop re-reads the screen after a non-instant plan and decides
     /// the next step from the original request.
     var screenFollowUp = false
+    let payloadCache = PlannerPayloadCache()
     var performedSummaries: [String] = []
     /// What the user clicked while the plan was paused, and in which process.
     var userClicks: [(name: String, pid: Int32)] = []
@@ -4391,7 +4392,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             try planNextStep(
                 goal: goal, done: history, elements: screen.elements,
                 appName: frontAppInfo(for: screen.target)?.name, model: model, threshold: threshold,
-                menus: { menuCommands(pid: screen.target.pid) }
+                payloadCache: active.payloadCache, menus: { menuCommands(pid: screen.target.pid) }
             )
         }) else { return .blocked("I could not plan the next step.") }
 
