@@ -7,6 +7,8 @@
   its own replies out of that microphone's sound itself, on this Mac. Speak louder than the
   video; loud music still gets in the way. It needs Screen Recording, which
   is how it learns what the Mac plays; macOS shows its recording sign while sound plays.
+- **Fix:** Hold-to-talk captures Option-Space and releases the microphone when you let go,
+  without typing a space into the app you are using.
 
 ## 0.4.0 — 2026-12-25
 

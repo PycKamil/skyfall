@@ -995,6 +995,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     private var typeHotKey: GlobalHotKey?
+    private var holdToTalkHotKey: GlobalHotKey?
     private var closedCard = ClosedCard()
     private let settings: SettingsController
     private let history: HistoryController
@@ -1111,9 +1112,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings.onCheckForUpdates = { [weak self] in self?.checkForUpdates() }
         settings.onActivationChange = { [weak self] activation in
-            (self?.driver as? RealSession)?.setVoiceActivation(activation)
+            guard let self else { return }
+            (self.driver as? RealSession)?.setVoiceActivation(activation)
+            self.installHoldToTalkHotKey(enabled: activation == .holdToTalk)
             // Hands-free would hear the room while a request is typed.
-            if activation != .holdToTalk, self?.typing.isOn == true { self?.muteForTyping() }
+            if activation != .holdToTalk, self.typing.isOn { self.muteForTyping() }
         }
         settings.onIdleBarChange = { [weak self] in
             guard let self else { return }
@@ -1298,6 +1301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let newSession = SkyfallSession(driver: newDriver)
         session = newSession
         driver = newDriver
+        installHoldToTalkHotKey(enabled: settings.holdToTalk)
         var initialSnapshot = SessionSnapshot()
         // The scripted demo simulates a live microphone so the waveform moves;
         // the real session starts muted until the voice engine reports in.
@@ -1644,9 +1648,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Global Esc double-tap
 
     private func installGlobalMonitor() {
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
-                self?.handleHoldToTalk(event)
                 // Esc. Held down it is still one press: the first may have
                 // closed the text field, and the rest must not stop the request.
                 guard event.type == .keyDown, event.keyCode == 53, !event.isARepeat else { return }
@@ -1655,28 +1658,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Local monitor for when one of Skyfall's own windows is key (settings,
         // typed-request field, history).
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let consumed = MainActor.assumeIsolated { () -> Bool in
-                self?.handleHoldToTalk(event)
                 guard event.type == .keyDown, event.keyCode == 53, !event.isARepeat else { return false }
                 return self?.handleEscapeKey(modifiers: event.modifierFlags) ?? false
             }
             return consumed ? nil : event
-        }
-    }
-
-    private func handleHoldToTalk(_ event: NSEvent) {
-        guard settings.holdToTalk, let real = driver as? RealSession else { return }
-        let option = event.modifierFlags.contains(.option)
-        if event.type == .flagsChanged, !option {
-            real.setHoldToTalkPressed(false)
-            return
-        }
-        guard event.keyCode == 49 else { return } // Space
-        if event.type == .keyDown, option {
-            real.setHoldToTalkPressed(true)
-        } else if event.type == .keyUp {
-            real.setHoldToTalkPressed(false)
         }
     }
 
@@ -2001,6 +1988,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         typeHotKey = shortcut.hotKey { [weak self] in self?.typeOverAnything() }
         typeMenuItem?.keyEquivalent = shortcut == .off ? "" : " "
         typeMenuItem?.keyEquivalentModifierMask = shortcut.menuModifiers
+    }
+
+    /// Registering a Carbon hot key captures both edges before the front app
+    /// can receive Option-Space. A monitor cannot prevent the pass-through.
+    private func installHoldToTalkHotKey(enabled: Bool) {
+        holdToTalkHotKey = nil
+        guard enabled, driver is RealSession else { return }
+        holdToTalkHotKey = GlobalHotKey.holdToTalk(
+            l10n: l10n,
+            released: { [weak self] in
+                (self?.driver as? RealSession)?.setHoldToTalkPressed(false)
+            },
+            pressed: { [weak self] in (self?.driver as? RealSession)?.setHoldToTalkPressed(true) }
+        )
     }
 
     @objc private func openRequestField() {
