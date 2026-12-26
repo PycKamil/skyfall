@@ -80,37 +80,32 @@ private struct SherpaTtsSymbols {
     }
 }
 
-/// Sherpa v2 silently omits English words it cannot find. Check the full
-/// sentence before synthesis so the system voice can read it intact.
-func uncoveredKokoroEnglishWords(in text: String, lexicon: Set<String>) -> [String] {
-    text.replacingOccurrences(of: "’", with: "'")
-        .matches(of: /[A-Za-z]+(?:'[A-Za-z]+)*/)
-        .map { $0.output.lowercased() }
-        .filter { !lexicon.contains($0) }
-}
-
 /// Own the temporary file independently so failed model initialization also
 /// removes it. The downloaded lexicons are never modified.
 final class KokoroLexicon {
-    private static let additions = "skyfall s k ˈ I f ˌ ɔ l\nopened ˈ O p ᵊ n d\n"
     let supplement: URL
-    let english: Set<String>
+    private(set) var words: KokoroWords
 
     init(englishFile: URL) throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("skyfall-\(UUID()).txt")
         guard !url.path.contains(",") else { throw SkyfallVoiceError("Invalid Kokoro lexicon path") }
-        var words = Set<String>()
-        let source = try String(contentsOf: englishFile, encoding: .utf8)
-        for lexicon in [source, Self.additions] {
-            lexicon.enumerateLines { line, _ in
-                if let key = line.split(maxSplits: 1, whereSeparator: \.isWhitespace).first {
-                    words.insert(key.lowercased())
-                }
-            }
-        }
-        english = words
+        words = KokoroWords(lexicon: try String(contentsOf: englishFile, encoding: .utf8))
         supplement = url
-        try Self.additions.write(to: url, atomically: true, encoding: .utf8)
+        try save()
+    }
+
+    /// sherpa-onnx silently leaves out words it cannot find. True when the
+    /// model has to be started again to know the new ones.
+    func learn(_ text: String) throws -> Bool {
+        guard words.learn(text) else { return false }
+        try save()
+        return true
+    }
+
+    /// Only for this user: the words are from the replies.
+    private func save() throws {
+        try words.supplement.write(to: supplement, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: supplement.path)
     }
 
     deinit { try? FileManager.default.removeItem(at: supplement) }
@@ -124,13 +119,13 @@ private final class KokoroModel {
     let lexicon: KokoroLexicon
     let handle: OpaquePointer
 
-    init(root: URL, directory: URL) throws {
+    init(root: URL, directory: URL, lexicon: KokoroLexicon) throws {
         guard let path = sherpaLibraryPath(modelsRoot: root), !directory.path.contains(",") else {
             throw SkyfallVoiceError("Kokoro runtime or model path unavailable")
         }
         library = try SherpaLibrary(path: path.path)
         tts = try SherpaTtsSymbols(library)
-        lexicon = try KokoroLexicon(englishFile: directory.appendingPathComponent("lexicon-us-en.txt"))
+        self.lexicon = lexicon
 
         var strings: [UnsafeMutablePointer<CChar>] = []
         defer { for pointer in strings { free(pointer) } }
@@ -172,6 +167,7 @@ private final class KokoroModel {
 public actor SherpaTtsEngine {
     private let modelsRoot: URL
     private var model: KokoroModel?
+    private var lexicon: KokoroLexicon?
     private nonisolated let cancelled = Atomic<Bool>(false)
 
     public init(modelsRoot: URL) { self.modelsRoot = modelsRoot }
@@ -180,25 +176,30 @@ public actor SherpaTtsEngine {
         cancelled.store(true, ordering: .relaxed)
     }
 
+    /// Loads the model with every word of `text`. Given the whole reply first,
+    /// a new name costs one start of the model and no pause between sentences.
+    public func prepare(_ text: String) throws {
+        guard let directory = kokoroDirectory(modelsRoot: modelsRoot) else {
+            throw SkyfallVoiceError("Kokoro is not installed")
+        }
+        let lexicon = try lexicon ?? KokoroLexicon(englishFile: directory.appendingPathComponent("lexicon-us-en.txt"))
+        self.lexicon = lexicon
+        guard try lexicon.learn(KokoroWords.plain(text)) || model == nil else { return }
+        model = nil // Never two in memory.
+        model = try KokoroModel(root: modelsRoot, directory: directory, lexicon: lexicon)
+    }
+
     /// Render one sentence. The caller can enqueue it while rendering the next.
     public func generate(_ text: String, speakerId: Int32, speed: Float) throws -> (samples: [Float], sampleRate: Int32) {
         cancelled.store(false, ordering: .relaxed)
         try Task.checkCancellation()
-        if model == nil {
-            guard let directory = kokoroDirectory(modelsRoot: modelsRoot) else {
-                throw SkyfallVoiceError("Kokoro is not installed")
-            }
-            model = try KokoroModel(root: modelsRoot, directory: directory)
-        }
+        let text = KokoroWords.plain(text)
+        try prepare(text)
         guard let model, speakerId >= 0, speakerId < model.tts.numSpeakers(model.handle),
               speed.isFinite, speed > 0, !text.isEmpty, !text.utf8.contains(0)
         else { throw SkyfallVoiceError("Invalid Kokoro synthesis parameters") }
         guard !cancelled.load(ordering: .relaxed) else { throw CancellationError() }
         try Task.checkCancellation()
-
-        guard uncoveredKokoroEnglishWords(in: text, lexicon: model.lexicon.english).isEmpty else {
-            throw SkyfallVoiceError("English word missing from the Kokoro lexicon")
-        }
 
         var options = SherpaOnnxGenerationConfig()
         options.sid = speakerId

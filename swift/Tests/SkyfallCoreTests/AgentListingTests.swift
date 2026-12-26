@@ -201,3 +201,52 @@ import Testing
         #expect(keyRequest(part)?.keys == keys)
     }
 }
+
+@Suite struct OffLimitsAndSecretsTests {
+    @Test("Localized Apple Terminal stays off-limits by bundle id", arguments: [
+        "Терминал", "ターミナル", "Термінал", "الوحدة الطرفية",
+        "המסוף", "Τερματικό", "เทอร์มินัล", "टर्मिनल", "Pääte", "Terminál",
+    ])
+    func localizedAppleTerminal(name: String) {
+        #expect(isOffLimitsForAgents(name: name, bundleId: "com.apple.Terminal"))
+    }
+
+    @Test("Known terminals are matched by bundle id without relying on app name", arguments: [
+        "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable",
+        "net.kovidgoyal.kitty", "org.alacritty",
+    ])
+    func terminalBundleIds(bundleId: String) {
+        #expect(isOffLimitsForAgents(name: nil, bundleId: bundleId))
+    }
+
+    @Test("Password managers are caught by bundle id and name", arguments: [
+        ("Proton Pass", "me.proton.pass.electron"),
+        ("Strongbox", "com.markmcguill.strongbox"),
+        ("Strongbox", "com.markmcguill.strongbox.mac"),
+        ("Strongbox Pro", "com.markmcguill.strongbox.pro"),
+        ("Strongbox Pro", "com.markmcguill.strongbox.mac.pro"),
+        ("Strongbox Zero", "com.markmcguill.strongbox.graphene"),
+        ("1Password", "com.1password.1password"),
+        ("1Password 7", "com.agilebits.onepassword7"),
+        ("Bitwarden", "com.bitwarden.desktop"),
+        ("KeePassXC", "org.keepassxc.keepassxc"),
+    ])
+    func passwordManagers(name: String, bundleId: String) {
+        #expect(keepsSecrets(name: name, bundleId: bundleId))
+        #expect(keepsSecrets(name: nil, bundleId: bundleId))
+        #expect(keepsSecrets(name: name, bundleId: nil))
+        #expect(isOffLimitsForAgents(name: name, bundleId: bundleId))
+    }
+
+    @Test("Unrelated apps and missing metadata stay allowed", arguments: [
+        ("Proton Mail", "ch.protonmail.desktop"),
+        ("Notes", "com.apple.Notes"),
+        ("Safari", "com.apple.Safari"),
+    ])
+    func unrelatedApps(name: String, bundleId: String) {
+        #expect(!keepsSecrets(name: name, bundleId: bundleId))
+        #expect(!isOffLimitsForAgents(name: name, bundleId: bundleId))
+        #expect(!keepsSecrets(name: nil, bundleId: nil))
+        #expect(!isOffLimitsForAgents(name: nil, bundleId: nil))
+    }
+}

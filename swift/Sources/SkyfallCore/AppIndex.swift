@@ -55,7 +55,10 @@ public struct AppIndex: Sendable {
 
     /// Said for whichever browser the person uses. Safari, by the aliases, only
     /// when macOS names no other.
-    static let browserWords: Set<String> = ["browser", "web browser", "default browser", "브라우저"]
+    static let browserWords: Set<String> = [
+        "browser", "web browser", "default browser", "브라우저", "navigateur", "navegador",
+        "przeglądarka", "przeglądarkę", "przeglądarki", "przegladarka", "przegladarke", "przegladarki",
+    ]
 
     /// The bundle id of the app macOS opens web links with.
     private let defaultBrowser: String?
@@ -349,6 +352,14 @@ public struct AppIndex: Sendable {
         guard !key.isEmpty else { return false }
         return Language.nicknames[key] == AppIndex.joined(app.name)
             || localNames[app.bundleId]?.contains { AppIndex.joined($0) == key } == true
+    }
+
+    /// True when the name is an app's in another language or a nickname, and no
+    /// app calls itself that.
+    func isOnlyTranslated(_ name: String) -> Bool {
+        let key = AppIndex.joined(name)
+        return AppIndex.aliases[name] == nil && apps.contains { isCalled($0, key) }
+            && !apps.contains { AppIndex.joined($0.name) == key }
     }
 
     /// `resolve` for a name with something attached: a particle, or

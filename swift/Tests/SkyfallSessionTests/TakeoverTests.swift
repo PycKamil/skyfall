@@ -77,13 +77,38 @@ import SkyfallCore
     @Test("Skyfall's own reply is no request")
     func ownReply() async throws {
         let harness = try makeHarness()
+        // Without its ending it could be either of them. Being asked again is
+        // better than Skyfall doing it again by itself.
         harness.driver.replyStarted("Done — clicked Search")
+        say("Click Search.", to: harness)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(requests(harness).isEmpty)
+
+        harness.driver.replyStarted("Done — clicked Archive")
+        // The room may still hear the one before.
+        try await Task.sleep(nanoseconds: 500_000_000)
         say("Click Search.", to: harness)
         try await harness.collector.waitUntil { $0.lastResponse() == .completed }
         #expect(requests(harness) == ["Click Search."])
         say("Done, clicked Search.", to: harness)
         try await Task.sleep(nanoseconds: 100_000_000)
         #expect(requests(harness).count == 1)
+    }
+
+    @Test("Through speakers a request waits until the reply is over, and stop does not")
+    func overSpeakers() async throws {
+        let harness = try makeHarness()
+        harness.driver.playsAloud = { true }
+        harness.driver.replyStarted("You have three emails from Anna.")
+        say("Click Search.", to: harness)
+        say("Emails from Hannah.", to: harness)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(requests(harness).isEmpty)
+        harness.driver.replyEnded()
+        try await Task.sleep(nanoseconds: 600_000_000)
+        say("Click Search.", to: harness)
+        try await harness.collector.waitUntil { $0.lastResponse() == .completed }
+        #expect(requests(harness) == ["Click Search."])
     }
 
     @Test("A transcript made at the pause is planned at once")
