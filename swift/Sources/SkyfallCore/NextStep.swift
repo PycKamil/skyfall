@@ -55,9 +55,41 @@ private let askingWords: Set<String> = [
     "open", "show", "go", "get", "find", "look", "up", "check", "view", "see", "switch", "bring",
     "select", "choose", "pick", "launch", "start", "make", "create", "compose", "new", "write", "type",
     "enter", "put", "add", "search", "says", "saying", "say", "called", "named", "titled",
-    "word", "text", "then", "after", "now", "about", "from", "into", "by", "or", "be", "i",
-    "you", "can", "could", "please", "want", "need", "let", "web", "there", "its",
+    "word", "text", "then", "after", "now", "about", "from", "into", "by", "or", "be", "i", "me",
+    "you", "can", "could", "would", "will", "may", "might", "please", "just", "quick", "quickly",
+    "briefly", "hey", "thanks", "thank", "want", "need", "let", "web", "there", "its",
 ]
+
+/// Leading polite openings in English ("help me open Slack", "please click Search")
+/// that carry no part of the goal once a step has been taken.
+private let politeGoalOpenings = [
+    "please help me ", "can you help me ", "could you help me ", "would you help me ",
+    "help me ", "can you ", "could you ", "would you ", "please ", "just ", "hey ",
+]
+
+/// Normalize a goal or part before completion checks: translate supported
+/// non-English commands/click phrasing to English and strip leading polite
+/// openings so `"please click Direct Messages"` or `"help me open Slack"`
+/// stops as soon as its action is done.
+private func normalizeGoalPart(_ raw: String) -> String {
+    let translated = Language.inEnglish(raw)
+    var text = translated
+    if text == raw, let target = Language.clickTarget(raw) {
+        text = "click \(target)"
+    }
+    var lowered = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    var changed = true
+    while changed {
+        changed = false
+        for opening in politeGoalOpenings where lowered.hasPrefix(opening) {
+            text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).dropFirst(opening.count))
+            lowered = text.lowercased()
+            changed = true
+            break
+        }
+    }
+    return text
+}
 /// Kinds of things: "open the news page" is about "news".
 let kindWords: Set<String> = [
     "page", "tab", "window", "app", "email", "mail", "message", "note", "reminder", "event",
@@ -100,6 +132,7 @@ func uncoveredWords(goal: String, done: [String], appName: String?) -> [String] 
 /// True when the steps done account for the whole request, by its words.
 /// Strict on purpose: any other word left over goes to the model.
 func isCovered(goal: String, done: [String], appName: String?) -> Bool {
+    let goal = normalizeGoalPart(goal)
     // The last step must itself be part of the request, or an unrelated
     // click could finish a request that is all filler words.
     guard let last = done.last, !last.hasPrefix("open ") || done.count == 1 else { return false }
@@ -162,7 +195,8 @@ func isFinished(part: String, payload: String?, done: [String], appName: String?
         return !submits(part, payload: payload)
             || done[typed...].contains { $0.hasPrefix("press ") }
     }
-    let partWords = words(part)
+    let normalized = normalizeGoalPart(part)
+    let partWords = words(normalized)
     if let verb = partWords.first, clickVerbs.contains(verb) {
         let named = partWords.dropFirst().filter { !rankingStopWords.contains($0) && !kindWords.contains($0) }
         if !named.isEmpty {
@@ -176,8 +210,8 @@ func isFinished(part: String, payload: String?, done: [String], appName: String?
     // An app named in passing ("open mail") is done once it is in front.
     let front = words(appName ?? "")
     return (partWords.contains { front.contains($0) }
-        && uncoveredWords(goal: part, done: done, appName: appName).isEmpty)
-        || isCovered(goal: part, done: done, appName: appName)
+        && uncoveredWords(goal: normalized, done: done, appName: appName).isEmpty)
+        || isCovered(goal: normalized, done: done, appName: appName)
 }
 
 private func wantsCreation(_ part: String) -> Bool {

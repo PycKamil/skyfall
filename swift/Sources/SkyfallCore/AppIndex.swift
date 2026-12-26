@@ -51,6 +51,13 @@ public struct AppIndex: Sendable {
         "my texts": "messages",
         "my text": "messages",
         "browser": "safari",
+        "outlook": "microsoft outlook",
+        "word": "microsoft word",
+        "excel": "microsoft excel",
+        "powerpoint": "microsoft powerpoint",
+        "teams": "microsoft teams",
+        "onenote": "microsoft onenote",
+        "edge": "microsoft edge",
     ]
 
     /// Build the index. `scanDirs`/`running` exist for tests; `nil` uses the
@@ -228,8 +235,10 @@ public struct AppIndex: Sendable {
         guard !query.isEmpty, !["my", "the", "an", "a"].contains(query) else { return .none }
         let queryWords = AppIndex.spaced(query)
         if let alias = AppIndex.aliases[query], !alias.isEmpty, alias != query {
-            // Aliases resolve through the normal exact-match path.
-            return resolve(alias)
+            // Aliases resolve through the normal exact-match path; fall back
+            // when the aliased app is not installed on this Mac.
+            let resolved = resolve(alias)
+            if resolved != .none { return resolved }
         }
         // A bundle id names the app exactly ("--front com.apple.Safari").
         for app in apps where app.bundleId.lowercased() == query {

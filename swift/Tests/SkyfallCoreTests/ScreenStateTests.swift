@@ -250,6 +250,39 @@ private final class LabelModel: Model, @unchecked Sendable {
         // A step that has nothing to do with the request finishes nothing.
         #expect(!covered("Book a table", ["click Actions"], "Safari"))
         #expect(!covered("Open it", [], "Safari"))
+        // Polite phrasing and modifiers do not keep a finished step looping.
+        #expect(covered("Help me open Slack", ["open Slack"], "Slack"))
+        #expect(covered("Just open Slack quickly", ["open Slack"], "Slack"))
+        #expect(covered("Hey can you open Slack please", ["open Slack"], "Slack"))
+    }
+
+    @Test("Polite click requests stop once the target is clicked, and still require clicking Help")
+    func politeClickStopsCleanly() throws {
+        let model = LabelModel("Other")
+        let doneClick = try planNextStep(
+            goal: "Please click Direct Messages",
+            done: ["click Direct Messages"],
+            elements: [item("Direct Messages"), item("Other")],
+            appName: "Slack",
+            model: model
+        ).step
+        guard case .complete = doneClick else {
+            Issue.record("expected .complete after clicking Direct Messages, got \(doneClick)")
+            return
+        }
+
+        let helpModel = LabelModel("Help")
+        let needHelp = try planNextStep(
+            goal: "Please click Help",
+            done: ["open Safari"],
+            elements: [item("Help")],
+            appName: "Safari",
+            model: helpModel
+        ).step
+        guard case .click(let el) = needHelp, el.label == "Help" else {
+            Issue.record("expected click Help, got \(needHelp)")
+            return
+        }
     }
 
     @Test("A request splits into parts, but not inside the text to type")

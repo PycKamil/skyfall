@@ -54,6 +54,21 @@ import Testing
         #expect(index.resolveHeard(said) == .none)
     }
 
+    @Test("Microsoft Office aliases disambiguate when helper apps share a word and fall back when absent")
+    func microsoftAliases() {
+        let withOutlook = AppIndex(scanDirs: [], running: [
+            AppRef(bundleId: "com.microsoft.Outlook", name: "Microsoft Outlook", url: "/Applications/Microsoft Outlook.app"),
+            AppRef(bundleId: "com.example.OutlookCSV", name: "Outlook CSV", url: "/Applications/Outlook CSV.app"),
+        ])
+        #expect(withOutlook.resolve("outlook").singleApp?.name == "Microsoft Outlook")
+        #expect(withOutlook.resolveHeard("outlook").singleApp?.name == "Microsoft Outlook")
+
+        let withoutMicrosoft = AppIndex(scanDirs: [], running: [
+            AppRef(bundleId: "com.example.OutlookCSV", name: "Outlook CSV", url: "/Applications/Outlook CSV.app"),
+        ])
+        #expect(withoutMicrosoft.resolve("outlook").singleApp?.name == "Outlook CSV")
+    }
+
     @Test("A name written as it sounds", arguments: [("어사이드", "Aside"), ("어사이드 브라우저", "Aside"), ("테일스케일을", "Tailscale"), ("클로드", "Claude")])
     func sounds(said: String, app: String) {
         #expect(index.resolveHeard(said).singleApp?.name == app)
