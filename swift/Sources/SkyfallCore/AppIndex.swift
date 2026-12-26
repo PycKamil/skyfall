@@ -329,6 +329,14 @@ public struct AppIndex: Sendable {
             || localNames[app.bundleId]?.contains { AppIndex.joined($0) == key } == true
     }
 
+    /// True when the name is an app's in another language or a nickname, and no
+    /// app calls itself that.
+    func isOnlyTranslated(_ name: String) -> Bool {
+        let key = AppIndex.joined(name)
+        return AppIndex.aliases[name] == nil && apps.contains { isCalled($0, key) }
+            && !apps.contains { AppIndex.joined($0.name) == key }
+    }
+
     /// `resolve` for a name with something attached: a particle, or
     /// what it is ("aside browser").
     /// Without the word for what it is, only a whole name counts: "the new

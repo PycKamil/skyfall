@@ -33,6 +33,9 @@ struct CommandWords: Sendable {
     /// "Y": what joins two requests. The rules take them apart at "and" only,
     /// so "abre Safari y busca gatos" stays as it was said.
     private var joiners: Set<String> = []
+    /// Opening an app and something else are taken apart all the same: "otwórz
+    /// Safari i wyszukaj koty" is "open Safari and search for koty".
+    private var opensThenGoesOn = false
     /// What stands for two things, which is a mistake in the lists.
     private(set) var repeated: [String] = []
     /// The first word of everything above: a request that starts with none
@@ -54,7 +57,8 @@ struct CommandWords: Sendable {
     init(
         openings: [String], endings: [String], whole: [String: [String]], starts: [String: [String]],
         around: [(english: (start: String, end: String), starts: [String], ends: [String])] = [],
-        unchanged: [String] = [], fields: [String] = [], joiners: [String] = []
+        unchanged: [String] = [], fields: [String] = [], joiners: [String] = [],
+        opensThenGoesOn: Bool = false
     ) {
         self.openings = openings
         self.endings = endings
@@ -80,6 +84,7 @@ struct CommandWords: Sendable {
         self.unchanged = unchanged.map { $0 + " " }
         self.fields = Set(fields)
         self.joiners = Set(joiners)
+        self.opensThenGoesOn = opensThenGoesOn
         let said = Array(self.whole.keys) + startPairs.map { $0.said } + aroundPairs.map { $0.start }
         firstWords = Set(said.compactMap { $0.split(separator: " ").first.map(String.init) })
         verbs = Set(self.whole.keys.filter { !$0.contains(" ") })
@@ -114,6 +119,9 @@ struct CommandWords: Sendable {
         guard let start = starts.first(where: { lowered.hasPrefix($0.said) }) else { return nil }
         let rest = text.dropFirst(start.said.count)
         guard !rest.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        if opensThenGoesOn, start.english == "open ", let (name, more) = nameAndMore(String(rest)) {
+            return "open " + name + " and " + (english(for: more) ?? more)
+        }
         guard fields.isDisjoint(with: words(String(rest))),
             !asksForMore(String(rest), afterName: Self.aboutNames.contains(start.english))
         else { return nil }
@@ -130,6 +138,19 @@ struct CommandWords: Sendable {
             return (joined || before.last.map { ",.;".contains($0) } == true)
                 && verbs.contains(word.trimmingCharacters(in: .punctuationCharacters))
         }
+    }
+
+    /// "Safari i wyszukaj koty", "Safari, a potem wyszukaj koty": the name, and
+    /// what else is asked for.
+    private func nameAndMore(_ rest: String) -> (name: String, more: String)? {
+        let said = rest.split(separator: " ").map(String.init)
+        let plain = said.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+        guard let end = said.indices.dropFirst().first(where: { index in
+            joiners.contains(plain[index]) || (said[index - 1].last == "," && verbs.contains(plain[index]))
+        }), let next = plain[end...].firstIndex(where: { !joiners.contains($0) })
+        else { return nil }
+        let name = said[..<end].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+        return name.isEmpty ? nil : (name, said[next...].joined(separator: " "))
     }
 
     /// Without the punctuation and the polite words after it. Nothing is

@@ -58,8 +58,9 @@ public enum AXActions {
         }
     }
 
-    /// Focus `field` and insert `text` through AXSelectedText. Password fields
-    /// accept the insert and never read the value back.
+    /// Focus `field` and insert `text` through AXSelectedText, falling back to
+    /// AXValue only on a non-secure field that is confirmed empty or has its
+    /// entire value selected.
     public static func insert(_ text: String, into field: Element, pid: pid_t) -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let found = field.ref?.element ?? element(
@@ -69,19 +70,122 @@ public enum AXActions {
         AXUIElementSetMessagingTimeout(hit, messagingTimeout)
         let role = string(hit, kAXRoleAttribute as String) ?? ""
         let subrole = string(hit, kAXSubroleAttribute as String)
-        _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         let secure = isSecureField(role: role, subrole: subrole)
+        let wasFocused = isTrue(hit, kAXFocusedAttribute as String)
+        _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        // Safari selects all of a page's field when it gets the focus. Nobody
+        // chose that text, so it must not be replaced: go to its end instead.
+        // Native fields, such as an address bar, are meant to be replaced.
+        if !secure, !wasFocused, string(hit, kAXSelectedTextAttribute as String)?.isEmpty == false,
+            isInWebPage(hit), let value = string(hit, kAXValueAttribute as String) {
+            _ = select(CFRange(location: value.utf16.count, length: 0), in: hit)
+        }
+        let before = string(hit, kAXValueAttribute as String)
+        let beforeSelected = secure ? nil : string(hit, kAXSelectedTextAttribute as String)
         let inserted = AXUIElementSetAttributeValue(
             hit, kAXSelectedTextAttribute as CFString, text as CFTypeRef
         ) == .success
-        // A web page's field (Safari) reports success for both setters and
-        // keeps its old value. Trust a setter only when the field reads back
-        // with the text (or cannot be read back at all, e.g. a password);
-        // otherwise the caller clicks the field and types keystrokes.
-        if inserted, secure || landed(text, in: hit) { return true }
-        if secure { return false }
+        // Web fields (Safari) and NSSecureTextField can report .success for
+        // AXSelectedText without changing the field. Trust the write only when
+        // the readback shows a change (or the field cannot be read at all);
+        // otherwise let the caller click and post keystrokes.
+        if inserted, landed(text, in: hit, secure: secure, before: before, beforeSelected: beforeSelected) {
+            return true
+        }
+        guard canOverwriteWithAXValue(secure: secure, before: before, beforeSelected: beforeSelected) else {
+            return false
+        }
         let set = AXUIElementSetAttributeValue(hit, kAXValueAttribute as CFString, text as CFTypeRef) == .success
-        return set && landed(text, in: hit)
+        return set && landed(text, in: hit, secure: false, before: before, beforeSelected: beforeSelected)
+    }
+
+    /// Setting AXValue replaces the entire field, so it is only safe as an
+    /// insertion fallback on a non-secure field that is confirmed empty or has
+    /// its entire value selected.
+    static func canOverwriteWithAXValue(secure: Bool, before: String?, beforeSelected: String?) -> Bool {
+        !secure && (before == "" || (before != nil && beforeSelected == before))
+    }
+
+    /// Whether an AX insertion of `text` took effect given the field's readable
+    /// value (and selection for non-secure fields) before and after the write.
+    static func insertionLanded(
+        text: String,
+        secure: Bool,
+        before: String?,
+        beforeSelected: String? = nil,
+        after: String?,
+        afterSelected: String? = nil
+    ) -> Bool {
+        if text.isEmpty { return true }
+        guard let after else { return true }
+        if secure {
+            guard let before else { return true }
+            return after != before
+        }
+        guard after.contains(text) else { return false }
+        guard let before else { return true }
+        if after != before { return true }
+        // Replacing a selection identical to `text` leaves AXValue unchanged
+        // while collapsing the selection to empty.
+        return beforeSelected == text && afterSelected?.isEmpty == true
+    }
+
+    /// True when `field` has the focus and some of its text is selected.
+    static func hasSelection(_ field: Element, pid: pid_t) -> Bool {
+        guard let ref = field.ref, isFocused(field, pid: pid) else { return false }
+        return string(ref.element, kAXSelectedTextAttribute as String)?.isEmpty == false
+    }
+
+    /// Select what a password field holds, so that typing replaces it: added
+    /// to the old password, the new one would be wrong. False when `field` is
+    /// no password field, is empty or does not have the focus.
+    static func selectPassword(in field: Element, pid: pid_t) -> Bool {
+        guard let hit = field.ref?.element,
+            isSecureField(
+                role: string(hit, kAXRoleAttribute as String) ?? "",
+                subrole: string(hit, kAXSubroleAttribute as String)
+            ),
+            let length = string(hit, kAXValueAttribute as String)?.utf16.count, length > 0,
+            isFocused(field, pid: pid)
+        else { return false }
+        return select(CFRange(location: 0, length: length), in: hit)
+    }
+
+    /// Select `range`. True when the field reads it back: some take a moment.
+    private static func select(_ range: CFRange, in field: AXUIElement) -> Bool {
+        var wanted = range
+        guard let value = AXValueCreate(.cfRange, &wanted),
+            AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, value) == .success
+        else { return false }
+        for attempt in 0..<4 {
+            if attempt > 0 { usleep(40_000) }
+            var read: CFTypeRef?
+            var now = CFRange()
+            if AXUIElementCopyAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, &read) == .success,
+                let read, CFGetTypeID(read) == AXValueGetTypeID(),
+                AXValueGetValue(read as! AXValue, .cfRange, &now),
+                now.location == range.location, now.length == range.length { return true }
+        }
+        return false
+    }
+
+    private static func isTrue(_ element: AXUIElement, _ attribute: String) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
+            && (value as? Bool) == true
+    }
+
+    private static func isInWebPage(_ element: AXUIElement) -> Bool {
+        var current = element
+        for _ in 0..<60 {
+            var parent: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(current, kAXParentAttribute as CFString, &parent) == .success,
+                let parent, CFGetTypeID(parent) == AXUIElementGetTypeID()
+            else { return false }
+            current = parent as! AXUIElement
+            if string(current, kAXRoleAttribute as String) == "AXWebArea" { return true }
+        }
+        return false
     }
 
     /// True when typing goes to `field`.
@@ -105,17 +209,29 @@ public enum AXActions {
         return SkyfallCore.workingWindowFrame(pid: pid)?.contains(center) ?? true
     }
 
-    /// True when the field's value contains `text`, or the value is not
+    /// True when the field reflects the insertion, or its value is not
     /// readable as a string (nothing to check against). Polls briefly: some
     /// apps apply the change on their next run-loop turn.
-    private static func landed(_ text: String, in field: AXUIElement) -> Bool {
+    private static func landed(
+        _ text: String, in field: AXUIElement, secure: Bool, before: String?, beforeSelected: String?
+    ) -> Bool {
+        if text.isEmpty { return true }
         for attempt in 0..<4 {
             if attempt > 0 { usleep(40_000) }
-            var value: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(field, kAXValueAttribute as CFString, &value) == .success,
-                let current = value as? String
-            else { return true }
-            if current.contains(text) { return true }
+            let current = string(field, kAXValueAttribute as String)
+            let afterSelected = (!secure && beforeSelected == text && current == before)
+                ? string(field, kAXSelectedTextAttribute as String)
+                : nil
+            if insertionLanded(
+                text: text,
+                secure: secure,
+                before: before,
+                beforeSelected: beforeSelected,
+                after: current,
+                afterSelected: afterSelected
+            ) {
+                return true
+            }
         }
         return false
     }
@@ -172,8 +288,10 @@ public enum AXActions {
     /// `pid` (or for `element`, which can belong to a helper of that app); nil
     /// when nothing is in the way. The window list alone would report overlays
     /// that let clicks through, so both it and Accessibility must agree.
+    /// `includingMenus` also looks at menus, menu bar popovers and whatever
+    /// else lies above ordinary windows.
     static func appCovering(
-        _ point: CGPoint, pid: pid_t, element: Element? = nil, ownPid: pid_t
+        _ point: CGPoint, pid: pid_t, element: Element? = nil, ownPid: pid_t, includingMenus: Bool = false
     ) -> (name: String, pid: pid_t)? {
         var allowed: Set<pid_t> = [pid, ownPid]
         var elementPid: pid_t = 0
@@ -181,22 +299,57 @@ public enum AXActions {
         let windows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
         ) as? [[String: Any]] ?? []
-        let top = windows.first { window in
-            // Above these are the Dock, the menu bar and menus.
-            guard let layer = window[kCGWindowLayer as String] as? Int, (0..<20).contains(layer),
-                window[kCGWindowOwnerPID as String] as? pid_t != ownPid,
+        let there = windows.compactMap { window -> WindowOverPoint? in
+            guard let layer = window[kCGWindowLayer as String] as? Int,
+                let owner = window[kCGWindowOwnerPID as String] as? pid_t, owner != ownPid,
                 window[kCGWindowAlpha as String] as? Double ?? 1 > 0,
                 let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
-            else { return false }
-            return frame.contains(point)
+                let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.contains(point)
+            else { return nil }
+            return WindowOverPoint(
+                layer: layer, owner: owner, name: window[kCGWindowOwnerName as String] as? String ?? "Another app"
+            )
         }
-        guard let top, let owner = top[kCGWindowOwnerPID as String] as? pid_t, !allowed.contains(owner),
-            let hit = elementOnScreen(at: point)
-        else { return nil }
-        var hitPid: pid_t = 0
-        guard AXUIElementGetPid(hit, &hitPid) == .success, !allowed.contains(hitPid) else { return nil }
-        return (top[kCGWindowOwnerName as String] as? String ?? "Another app", owner)
+        let top = coveringWindow(there, allowed: allowed, includingMenus: includingMenus) {
+            elementOnScreen(at: point).map(owners(of:)) ?? []
+        }
+        return top.map { ($0.name, $0.owner) }
+    }
+
+    struct WindowOverPoint: Equatable {
+        var layer: Int, owner: pid_t, name: String
+    }
+
+    /// The window in the way among those over a point, front to back. `hit`
+    /// gives the processes of what Accessibility finds there: first the
+    /// element's own, then that of the window it is in.
+    static func coveringWindow(
+        _ windows: [WindowOverPoint], allowed: Set<pid_t>, includingMenus: Bool, hit: () -> [pid_t]
+    ) -> WindowOverPoint? {
+        // From layer 20 on are the Dock, the menu bar and menus.
+        let ordinary = windows.first { (0..<20).contains($0.layer) }.flatMap { allowed.contains($0.owner) ? nil : $0 }
+        let above = includingMenus ? windows.filter { $0.layer >= 20 && !allowed.contains($0.owner) } : []
+        guard ordinary != nil || !above.isEmpty else { return nil }
+        let owners = hit()
+        guard let element = owners.first, !allowed.contains(element) else { return nil }
+        // The Dock has a clear window over the whole screen, and the mouse
+        // pointer is one too: up there only the window that would get the
+        // click counts.
+        return above.first { owners.contains($0.owner) } ?? ordinary
+    }
+
+    /// The process of an element, and of its window: a web page belongs to a
+    /// helper of the app that shows it.
+    private static func owners(of element: AXUIElement) -> [pid_t] {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return [] }
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
+        var window: CFTypeRef?, windowPid: pid_t = 0
+        guard AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &window) == .success,
+            let window, CFGetTypeID(window) == AXUIElementGetTypeID(),
+            AXUIElementGetPid(window as! AXUIElement, &windowPid) == .success
+        else { return [pid] }
+        return [pid, windowPid]
     }
 
     /// The control the user clicked at `point`, and the process it belongs to;

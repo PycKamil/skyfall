@@ -30,6 +30,8 @@ public struct ModelArtifact: Equatable, Identifiable, Sendable {
     public var licenseURL: String
     /// True when the file is Hugging Face-gated and needs the user's token.
     public var gated: Bool
+    /// Of the language model (`ModelRelease.version`).
+    public var version = InstalledModel.firstVersion
 
     public init(
         id: String, group: String, name: String, dest: String,
@@ -63,6 +65,28 @@ public struct ModelsLock: Equatable, Sendable {
     public var model: [ModelArtifact] { artifacts.filter { $0.group == "model" } }
     public var voice: [ModelArtifact] { artifacts.filter { $0.group == "voice" } }
     public var tts: [ModelArtifact] { artifacts.filter { $0.group == "tts" } }
+    public var qwen3ASR: [ModelArtifact] { artifacts.filter { $0.group == "qwen3asr" } }
+
+    /// Qwen3-ASR plus the shared sherpa-onnx runtime and Silero VAD from `[voice]`.
+    public var qwen3ASRStack: [ModelArtifact] {
+        guard !qwen3ASR.isEmpty else { return [] }
+        let shared = voice.filter { $0.id == "sherpa-onnx-runtime" || $0.id == "silero-vad-v5" }
+        return shared + qwen3ASR
+    }
+
+    /// The lock with the language model that is installed: a model update has
+    /// another size and address than the one this app came with.
+    func describing(_ installed: InstalledModel?) -> ModelsLock {
+        guard let installed else { return self }
+        var lock = self
+        for index in lock.artifacts.indices where lock.artifacts[index].dest == LITERT_MODEL_FILENAME {
+            lock.artifacts[index].version = installed.version
+            lock.artifacts[index].url = installed.url
+            lock.artifacts[index].sha256 = installed.sha256
+            lock.artifacts[index].bytes = installed.bytes
+        }
+        return lock
+    }
 
     // MARK: Parsing
 
@@ -85,14 +109,14 @@ public struct ModelsLock: Equatable, Sendable {
                 throw LockError.missingKey("id/name/dest/url/sha256/bytes/license/license_url")
             }
             guard let size = Int64(bytes) else { throw LockError.missingKey("bytes (integer)") }
-            artifacts.append(
-                ModelArtifact(
-                    id: id, group: group, name: name, dest: dest,
-                    archive: draft["archive"], url: url, sha256: sha, bytes: size,
-                    license: license, licenseURL: licenseURL,
-                    gated: draft["gated"] == "true"
-                )
+            var artifact = ModelArtifact(
+                id: id, group: group, name: name, dest: dest,
+                archive: draft["archive"], url: url, sha256: sha, bytes: size,
+                license: license, licenseURL: licenseURL,
+                gated: draft["gated"] == "true"
             )
+            if let version = draft["version"] { artifact.version = version }
+            artifacts.append(artifact)
             draft = [:]
         }
 

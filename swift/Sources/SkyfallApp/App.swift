@@ -310,12 +310,27 @@ final class PanelController {
         newestCard = card
         // A request that is over leaves its card as it was, to close.
         if cardShown, card.snapshot.isActive() { self.card = card }
-        if let pointer { pointerHost.rootView.content = pointer }
         self.targetPid = targetPid
+        if var pointer {
+            pointerTarget = pointer.action.point
+            pointer.origin = overlayScreen(for: pointerTarget).origin
+            pointerHost.rootView.content = pointer
+        }
         relayout(hasPointer: hasPointer)
     }
 
     typealias ScreenBounds = (frame: NSRect, visibleFrame: NSRect)
+
+    /// The point the pointer shows, in the coordinates of ``DisplaySpace``.
+    private var pointerTarget: CGPoint?
+
+    /// The screen to draw on for `point`, and where its corner is. The point
+    /// decides, not the app's window: the menu bar may be on another display.
+    private func overlayScreen(for point: CGPoint?) -> (frame: NSRect, origin: CGPoint) {
+        let space = DisplaySpace(screens: NSScreen.screens.map(\.frame))
+        let frame = point.flatMap { space.screen(at: $0) } ?? targetScreen.frame
+        return (frame, space.origin(of: frame))
+    }
 
     /// Screens can be empty between displays or in a headless test runner.
     /// Keep measuring the panels until there is a screen to position them on.
@@ -371,7 +386,7 @@ final class PanelController {
 
         // Pointer preview: the whole target screen, click-through.
         if hasPointer ?? (pointerPanel.isVisible) {
-            pointerPanel.setFrame(frame, display: true)
+            pointerPanel.setFrame(overlayScreen(for: pointerTarget).frame, display: true)
         }
         // Ripples share the pointer preview's screen and coordinate space.
         ripplePanel.setFrame(frame, display: true)
@@ -404,12 +419,13 @@ final class PanelController {
         )
     }
 
-    /// Drop a click ripple at `point` (the pointer preview's coordinate
-    /// space) on the click-through overlay.
+    /// Drop a click ripple at `point`, in the coordinates of
+    /// ``DisplaySpace``, on the click-through overlay.
     func ripple(at point: CGPoint) {
-        ripplePanel.setFrame(targetScreen.frame, display: true)
+        let screen = overlayScreen(for: point)
+        ripplePanel.setFrame(screen.frame, display: true)
         ripplePanel.orderFrontRegardless()
-        rippleStore.addRipple(at: point)
+        rippleStore.addRipple(at: CGPoint(x: point.x - screen.origin.x, y: point.y - screen.origin.y))
     }
 
     var isBarUnfolded: Bool { barExpanded && barPanel.isVisible }
@@ -584,28 +600,28 @@ final class PanelController {
     func showPointer() { pointerPanel.orderFrontRegardless() }
     func hidePointer() { pointerPanel.orderOut(nil) }
 
-    /// The screen whose on-screen window belongs to `pid` (CGWindowList needs
-    /// no permissions for window bounds/owner).
+    /// The screen with the middle of the front window of `pid`.
     private func screenForWindow(of pid: Int32) -> NSScreen? {
-        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-            return nil
-        }
-        for window in info {
-            guard let owner = window[kCGWindowOwnerPID as String] as? Int32, owner == pid else { continue }
-            guard let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let x = bounds["X"] as? CGFloat, let y = bounds["Y"] as? CGFloat,
-                  let w = bounds["Width"] as? CGFloat, let h = bounds["Height"] as? CGFloat else { continue }
-            let windowFrame = CGRect(x: x, y: y, width: w, height: h) // top-left origin
-            for screen in NSScreen.screens {
-                // Convert the window's top-left rect into the screen's
-                // bottom-left frame.
-                let appKitY = screen.frame.maxY - windowFrame.maxY
-                if screen.frame.contains(CGRect(x: windowFrame.minX, y: appKitY, width: windowFrame.width, height: windowFrame.height)) {
-                    return screen
-                }
-            }
-        }
-        return nil
+        guard let window = frontWindowFrame(pid: pid) else { return nil }
+        let screens = NSScreen.screens
+        let frame = DisplaySpace(screens: screens.map(\.frame)).screen(at: CGPoint(x: window.midX, y: window.midY))
+        return screens.first { $0.frame == frame }
+    }
+}
+
+/// Controls and windows are placed from the top-left corner of the main
+/// display, down. AppKit places screens from its bottom-left corner, up.
+struct DisplaySpace {
+    /// As `NSScreen.screens` lists them: the main display first.
+    var screens: [NSRect]
+
+    /// The top-left corner of a screen, where a panel that covers it starts.
+    func origin(of screen: NSRect) -> CGPoint {
+        CGPoint(x: screen.minX, y: (screens.first?.maxY ?? screen.maxY) - screen.maxY)
+    }
+
+    func screen(at point: CGPoint) -> NSRect? {
+        screens.first { CGRect(origin: origin(of: $0), size: $0.size).contains(point) }
     }
 }
 
@@ -1110,13 +1126,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.startSession(demo: false)
         }
         settings.store = store
+        settings.onFasterAnswersChange = { [weak self] in (self?.driver as? RealSession)?.reloadModel() }
         settings.onInputDeviceChange = { [weak self] in (self?.driver as? RealSession)?.inputDeviceChanged() }
         settings.onSpeechLanguageChange = { [weak self] in
             guard let self, self.driver is RealSession, self.settings.voiceEngine == .appleSpeechAnalyzer
             else { return }
             self.startSession(demo: false)
         }
-        settings.onPreviewVoice = { [weak self] chinese in self?.previewReplyVoice(chinese: chinese) }
+        settings.onReplySample = { [weak self] in self?.playReplySample() }
         settings.onReplyEngineChange = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onRepliesDisabled = { [weak self] in self?.replySpeaker.resetVoice() }
         settings.onMicrophoneAllowed = { [weak self] in
@@ -1135,7 +1152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings.demoMode = true
             settings.show()
         } else {
-            startSession(demo: demo || focusTest)
+            if !demo, !focusTest { ModelUpdater.recover() }
+        startSession(demo: demo || focusTest)
         }
         installOnboarding()
         installMenuBar()
@@ -1196,6 +1214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let onboarding, !onboarding.state.isDownloading else { return false }
         let snapshot = store.snapshot
         if case .installing = updates.model.state { return false }
+        if onboarding.modelUpdater.stage == .switching { return false }
         return snapshot.state != .acting && snapshot.state != .stopping
             && !snapshot.paused && !snapshot.confirming
             && (snapshot.request == nil || snapshot.response != nil)
@@ -1365,13 +1384,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 break
             }
         case .permissionRequest(let app):
-            replySpeaker.speak(display.permission(app))
+            replySpeaker.speak(display.permission(app), language: "en")
         case .responseDone(let status):
             guard status == .completed, !snapshot.shownOnly,
                   let action = snapshot.proposedAction,
                   !Self.isConversational(action.kind)
             else { return }
-            replySpeaker.speak(display.spokenConfirmation(action))
+            replySpeaker.speak(display.spokenConfirmation(action), language: "en")
         default:
             break
         }
@@ -1383,10 +1402,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Say a sentence in the chosen voice. Skyfall must not take it for a
     /// request, so it does not listen meanwhile.
-    private func previewReplyVoice(chinese: Bool) {
+    private func playReplySample() {
+        if settings.replySample.isPlaying { return replySpeaker.stop() }
         voicePreview?.cancel()
         if settings.micEnabled { session?.setMicEnabled(false) }
-        replySpeaker.speak((chinese ? L10n.chinese : L10n.english).string("voice.preview", table: .app))
+        let sample = ReplyVoices.sample(
+            settings: VoiceSettings(), interface: l10n.language.rawValue, lookup: ReplyVoices.installed
+        )
+        replySpeaker.speak(sample.text, as: sample.spoken) { [weak self] in
+            self?.settings.replySample.isPlaying = false
+        }
+        settings.replySample.isPlaying = replySpeaker.isSpeaking
         voicePreview = Task { [weak self] in
             // It takes a moment to start, and the room a moment to be quiet.
             repeat {
@@ -1688,6 +1714,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var stopMenuItem: NSMenuItem?
     private var typeMenuItem: NSMenuItem?
     private var updateMenuItem: NSMenuItem?
+    private var newModelMenuItem: NSMenuItem?
+    private let newModelDot = NSView()
     private let policyMenu = NSMenu()
 
     private func installMenuBar() {
@@ -1725,6 +1753,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         add(l10n.string("menu.settings", table: .app), #selector(openSettings), key: ",")
         updateMenuItem = add(l10n.string("menu.checkUpdates", table: .app), #selector(checkForUpdates))
+        newModelMenuItem = add("", #selector(openModelSettings))
+        newModelMenuItem?.isHidden = true
+        if let button = item.button { Self.pin(newModelDot, to: button) }
         // Only while an agent is there.
         let agentsItem = NSMenuItem(title: "", action: #selector(openAgentSettings), keyEquivalent: "")
         agentsItem.target = self
@@ -1748,6 +1779,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
         updateMenuState(snapshot: store.snapshot)
+    }
+
+    /// A blue dot on the corner of the icon, which itself has no color.
+    private static func pin(_ dot: NSView, to button: NSView) {
+        dot.wantsLayer = true
+        dot.layer?.backgroundColor = NSColor.systemBlue.cgColor
+        dot.layer?.cornerRadius = 3
+        dot.isHidden = true
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(dot)
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6), dot.heightAnchor.constraint(equalToConstant: 6),
+            dot.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: 7),
+            dot.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: 6 * (button.isFlipped ? -1 : 1)),
+        ])
     }
 
     private func updateMenuState(snapshot: SessionSnapshot) {
@@ -1819,7 +1865,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func installModelUpdates(_ updater: ModelUpdater) {
+        updater.isIdle = { [weak self] in
+            guard let self else { return true }
+            return self.canRelaunch && self.settings.agentsModel.working == nil
+        }
+        updater.exchange = { [weak self] work in
+            guard let real = self?.driver as? RealSession else { return try work() }
+            try await real.exchangeModel(work)
+        }
+        updater.$isNew
+            .sink { [weak self] isNew in self?.newModelDot.isHidden = !isNew }
+            .store(in: &subscriptions)
+        updater.$offer
+            .sink { [weak self] offer in
+                guard let self, let item = self.newModelMenuItem else { return }
+                item.title = offer.map { self.l10n.format("menu.newModel", table: .app, $0.version) } ?? ""
+                item.isHidden = offer == nil
+            }
+            .store(in: &subscriptions)
+        updater.startAutomaticChecks { UpdateModel.checksAutomatically }
+    }
+
+    @objc private func openModelSettings() {
+        settings.select(.models)
+        openSettings()
+    }
+
     @objc private func checkForUpdates() {
+        Task { await onboarding?.modelUpdater.check() }
         updates.checkNow()
     }
 
@@ -2046,6 +2120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.settings.refresh()
         }
         controller.modelsInstalled = { [weak self] in
+            self?.chooseInstalledSpeechEngine()
             self?.refreshVoice()
             // Setup warms the model itself, in its Prepare step.
             if self?.onboarding?.isWindowVisible == false {
@@ -2055,6 +2130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A new session: the old one keeps the removed model in memory.
         controller.modelsRemoved = { [weak self] in
             self?.stopRequest()
+            if self?.chooseInstalledSpeechEngine() == true { self?.settings.adoptSpeechEngine() }
             self?.startSession(demo: false)
         }
         // An engine chosen in setup starts now, not at the next launch.
@@ -2064,7 +2140,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.refreshVoice() }
             .store(in: &subscriptions)
         settings.models = controller
+        if !autopilot { installModelUpdates(controller.modelUpdater) }
+        if chooseInstalledSpeechEngine() { refreshVoice() }
         if let step = controller.launchStep() { controller.show(startingAt: step) }
+    }
+
+    /// Downloading a model does not choose it, and removing one does not
+    /// choose another: without this Skyfall asked for the missing one with a
+    /// working one beside it. True when it changed the choice.
+    @discardableResult
+    private func chooseInstalledSpeechEngine() -> Bool {
+        let chosen = VoiceSettings().engine
+        guard let usable = onboarding?.usableSpeechEngine(insteadOf: chosen), usable != chosen else { return false }
+        VoiceSettings().engine = usable
+        return true
     }
 
     /// The session looks for its speech models once, when it starts. Setup
@@ -2074,8 +2163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard VoiceHealth.missingVoiceParts(modelsRoot: SkyfallCore.modelRoot(), engine: engine, l10n: l10n).isEmpty
         else { return }
         if engine != settings.voiceEngine {
-            settings.voiceEngine = engine
-            settings.refresh()
+            settings.adoptSpeechEngine()
             startSession(demo: false)
             return
         }

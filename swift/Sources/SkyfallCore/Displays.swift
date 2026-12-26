@@ -72,26 +72,36 @@ public func mainDisplayGeometry() -> DisplayGeometry {
     )
 }
 
-/// The display that owns the front window of `pid`, else the display under
-/// the pointer, else the main display.
-public func targetDisplay(pid: pid_t? = nil) -> DisplayGeometry {
-    let displays = activeDisplays()
-    guard !displays.isEmpty else { return mainDisplayGeometry() }
-    if let pid, let window = frontWindowFrame(pid: pid) {
+/// Pick the display that owns `window` (in Quartz top-left points), else the
+/// display under `mouse` (AppKit global points, bottom-left of `displays[0]`),
+/// else `displays[0]`.
+func resolveTargetDisplay(
+    displays: [DisplayGeometry], window: CGRect?, mouse: CGPoint
+) -> DisplayGeometry? {
+    guard let main = displays.first else { return nil }
+    if let window {
         let cx = window.midX
         let cy = window.midY
         if let match = displays.first(where: { $0.contains(x: cx, y: cy) }) {
             return match
         }
     }
-    let mouse = NSEvent.mouseLocation
-    // NSEvent uses bottom-left origin; CGDisplayBounds uses top-left.
-    let screenHeight = displays.map { $0.y + $0.height }.max() ?? mouse.y
-    let cgY = screenHeight - mouse.y
+    // NSEvent.mouseLocation origin is the bottom-left of the main display;
+    // CGDisplayBounds origin is the top-left of the main display.
+    let cgY = main.height - mouse.y
     if let match = displays.first(where: { $0.contains(x: mouse.x, y: cgY) }) {
         return match
     }
-    return displays[0]
+    return main
+}
+
+/// The display that owns the front window of `pid`, else the display under
+/// the pointer, else the main display.
+public func targetDisplay(pid: pid_t? = nil) -> DisplayGeometry {
+    let displays = activeDisplays()
+    guard !displays.isEmpty else { return mainDisplayGeometry() }
+    let window = pid.flatMap { frontWindowFrame(pid: $0) }
+    return resolveTargetDisplay(displays: displays, window: window, mouse: NSEvent.mouseLocation) ?? displays[0]
 }
 
 /// True when `frame` is large enough to be a real app window rather than a
