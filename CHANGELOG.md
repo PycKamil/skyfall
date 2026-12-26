@@ -9,6 +9,10 @@
   is how it learns what the Mac plays; macOS shows its recording sign while sound plays.
 - **Fix:** a question such as "Is there a login button?" is answered instead of getting
   "Which app did you mean?" when it was first taken for a request to open something.
+- **Fix:** Skyfall asks which control you mean when it is not sure or two have the same
+  name, instead of clicking one of them, and your "yes" goes on with the whole request.
+- **Fix:** searching finds the page's own search box on sites such as YouTube and GitHub.
+- **Fix:** the beginning of a sentence said right after another one is no longer lost.
 
 ## 0.4.0 — 2026-12-25
 
