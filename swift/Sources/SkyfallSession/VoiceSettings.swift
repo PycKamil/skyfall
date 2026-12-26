@@ -52,8 +52,6 @@ public struct VoiceSettings {
     public static let speechLanguageKey = "skyfall.speechLanguage"
     public static let replyEngineKey = "skyfall.replyEngine"
     public static let kokoroSpeakerIdKey = "skyfall.kokoroSpeakerId"
-    public static let englishReplyVoiceKey = "skyfall.englishReplyVoice"
-    public static let chineseReplyVoiceKey = "skyfall.chineseReplyVoice"
     public static let replyVoiceKey = "skyfall.replyVoice"
     public static let replySpeedKey = "skyfall.replySpeed"
 
@@ -167,24 +165,8 @@ public struct VoiceSettings {
         nonmutating set { defaults.set(Int(newValue), forKey: Self.kokoroSpeakerIdKey) }
     }
 
-    // Absent inherits the original, language-independent preference. An
-    // empty override is an explicit Automatic, even after a relaunch.
-    private func voice(forKey key: String) -> String? {
-        guard let value = defaults.string(forKey: key) else { return replyVoice }
-        return value.isEmpty ? nil : value
-    }
-
-    public var englishReplyVoice: String? {
-        get { voice(forKey: Self.englishReplyVoiceKey) }
-        nonmutating set { defaults.set(newValue ?? "", forKey: Self.englishReplyVoiceKey) }
-    }
-
-    public var chineseReplyVoice: String? {
-        get { voice(forKey: Self.chineseReplyVoiceKey) }
-        nonmutating set { defaults.set(newValue ?? "", forKey: Self.chineseReplyVoiceKey) }
-    }
-
-    /// The original preference stays intact when either picker changes.
+    /// The system voice for replies in its own language; nil picks one for
+    /// each language, as it does for all the others.
     public var replyVoice: String? {
         get { defaults.string(forKey: Self.replyVoiceKey) }
         nonmutating set { defaults.set(newValue, forKey: Self.replyVoiceKey) }

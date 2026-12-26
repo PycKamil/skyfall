@@ -60,16 +60,16 @@ import SkyfallCore
     @Test("The phrase, a pause, then the request; the wait ends by itself")
     func apart() async throws {
         let harness = try makeHarness()
-        harness.driver.wakeWindowMs = 300
         say("Hey Skyfall.", to: harness)
         #expect(!harness.session.snapshot.awaitsPhrase)
         say("Click Search.", to: harness)
         try await harness.collector.waitUntil { $0.lastResponse() == .completed }
         #expect(requests(harness) == ["Click Search."])
 
+        harness.driver.wakeWindowMs = 300
         say("Hey Skyfall.", to: harness)
-        try await Task.sleep(for: .milliseconds(450))
-        #expect(harness.session.snapshot.awaitsPhrase)
+        #expect(!harness.session.snapshot.awaitsPhrase)
+        try await harness.collector.waitUntil { _ in harness.session.snapshot.awaitsPhrase }
         say("Click Add One.", to: harness)
         try await Task.sleep(for: .milliseconds(100))
         #expect(requests(harness).count == 1)

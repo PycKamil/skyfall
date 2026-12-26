@@ -15,6 +15,11 @@
 </p>
 
 <p align="center">
+  <a href="https://trendshift.io/repositories/427780"><img src="https://trendshift.io/api/badge/trendshift/repositories/427780/daily" alt="PycKamil/skyfall on Trendshift" width="250" height="55"></a>
+  <a href="https://trendshift.io/repositories/427780"><img src="https://trendshift.io/api/badge/trendshift/repositories/427780/daily?language=Swift" alt="PycKamil/skyfall on Trendshift, Swift" width="250" height="55"></a>
+</p>
+
+<p align="center">
   <img src="docs/images/ui-demo.gif" alt="A request typed into the Skyfall bar; a card opens above it, shows each step, and asks before creating the Finance folder" width="900">
 </p>
 
@@ -124,7 +129,11 @@ while ⌥Space is held), the microphone (with its level), whether to ignore soun
 for Apple SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
 history off, limits how long it is kept, and clears it.
 It also has the update check: at launch and once a day Skyfall asks GitHub for a
-newer release, and installs it only after a click on Update and Relaunch. During a request
+newer release, and installs it only after a click on Update and Relaunch. It asks Hugging
+Face for a newer language model too: a blue dot on the menu bar icon and Settings › Models
+offer it. Skyfall goes on with the old model while the new one downloads, tries the new one
+on this Mac, and only then deletes the old one. The same switch turns both checks off.
+During a request
 the card has a Stop button, and Undo when the last action can be undone.
 
 While nothing goes on, the bar is folded to a small icon; it opens when Skyfall hears
@@ -364,10 +373,17 @@ drawing is an example with the app's default timings. What happens on the way:
   running request. Your speech corrections are applied last, except to text you
   ask Skyfall to type.
 
-With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken
-out of the signal when the system's default microphone is in use. "Speak replies"
-turns this on too, and what still sounds like the reply is ignored. You can talk over
-it.
+With "Ignore sound from this Mac" on, what the Mac plays, such as a video, is taken out
+of the signal. For the microphone of the Sound settings macOS does it. For any other one
+Skyfall does: ScreenCaptureKit tells it what the Mac plays (this needs Screen Recording,
+and runs only while something plays), and WebRTC's echo canceller
+([swift-aec3](https://github.com/PycKamil/swift-aec3)) subtracts that from the
+microphone. Two sounds come out: one with the voice whole, which is transcribed, and one
+with the echo turned down further, which decides whether anyone speaks
+(`EchoCanceller.swift`; `skyfall-voice-bench echo-rooms` measures it in simulated rooms,
+with `--recorded` on recordings from a real one, which are harder). "Speak replies"
+turns this on too, and what still sounds like the reply is ignored. Through speakers,
+only "stop", "yes" and "no" count while it speaks; on headphones you can talk over it.
 
 Apple SpeechAnalyzer can replace Parakeet and Silero VAD without another model
 download. It gets the names of your apps and of what is on the screen
