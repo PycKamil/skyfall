@@ -124,6 +124,14 @@ public struct Decision: Sendable {
     public var isFirstPart: Bool = false
     /// About the control under the mouse: there is nothing left to look for.
     public var isPointed: Bool = false
+    /// Only the person can resolve this choice. A generic router miss can
+    /// still go to the planner for the first step of a longer request.
+    public private(set) var requiresAnswer = false
+
+    mutating func askForClarification(_ question: String, requiresAnswer: Bool = true) {
+        actions = [.ask(question: question)]
+        self.requiresAnswer = requiresAnswer
+    }
 
     public init(
         task: String = "", stage: Stage = .rule, element: Element? = nil,
@@ -986,28 +994,33 @@ func quitStepsIfQuitToken(_ token: String, frontApp: FrontAppInfo? = nil) -> [Pl
 }
 
 /// Safety check 1 + 2 for a decided element: the shuffled-tree consistency
-/// check, then the high-risk naming check. Returns the ask question when a
-/// check fails; `note` and `timings` carry the story.
+/// check, then the high-risk naming check. A weak second pick of the same
+/// control can still go to the planner if the high-risk check passes.
 func safetyQuestion(
     index: Int, element: Element, model: any Model, modelElements: [ModelElement],
     args: ActArgs, note: inout String?, timings: inout Timings
-) throws -> String? {
+) throws -> (question: String, requiresAnswer: Bool)? {
     guard !args.noSafetyCheck else { return nil }
     // Safety check 1: the shuffled-tree consistency check.
     let safetyStarted = DispatchTime.now()
     let shuffled = try model.decideShuffled(modelElements, task: args.task, shortlist: args.shortlist)
     timings.safetyMs = elapsedMsPublic(safetyStarted)
-    if shuffled.index != index || shuffled.p < args.threshold {
+    let question = "Did you mean \(element.label)? Reply yes or no."
+    if shuffled.index != index {
         let other = shuffled.index.flatMap { $0 < modelElements.count ? modelElements[$0].label : nil }
         let note0 = "safety: the shuffled tree disagreed (picked \(other ?? "?") p = \(rustDoubleString(shuffled.p)))"
         note = note.map { "\($0); \(note0)" } ?? note0
-        return "Did you mean \(element.label)? Reply yes or no."
+        return (question, true)
     }
     // Safety check 2: a high-risk label the request never names.
     if isHighRisk(element) && !requestNamesElement(task: args.task, element: element) {
         let note0 = "safety: \(element.label) is high-risk and the request does not name it"
         note = note.map { "\($0); \(note0)" } ?? note0
-        return "Did you mean \(element.label)? Reply yes or no."
+        return (question, true)
+    }
+    if shuffled.p < args.threshold {
+        noteAppend(&note, "safety: the shuffled tree was unsure (p = \(rustDoubleString(shuffled.p)))")
+        return (question, false)
     }
     return nil
 }
@@ -1129,7 +1142,7 @@ func elementFallback(
         click: Click(x: x, y: y), p: decision.p, timings: timings, note: note
     )
     if let askQuestion {
-        result.actions = [.ask(question: askQuestion)]
+        result.askForClarification(askQuestion.question, requiresAnswer: askQuestion.requiresAnswer)
         return result
     }
     // Verification: does clicking this element perform the request?
@@ -1147,6 +1160,8 @@ func elementFallback(
             &note,
             "element fallback: verification said no for \(element.label) (p = \(rustDoubleString(verification.pYes)))"
         )
+        // Clicking New Note can start "create a note that says hello"
+        // without performing the whole request. Let the planner try.
         result.actions = [.ask(question: "Did you mean \(element.label)? Reply yes or no.")]
     }
     return result
@@ -1650,7 +1665,7 @@ public func cascadeDecide(
             decision.needsConfirmation = false
         }
     case .ambiguous(let count):
-        decision.actions = [.ask(question: twinQuestion(picked, count: count))]
+        decision.askForClarification(twinQuestion(picked, count: count))
         decision.needsConfirmation = false
         noteAppend(&decision.note, "\(count) controls are called \(picked.label)")
     }
@@ -1780,7 +1795,7 @@ private func decideStages(
                     looked.needsConfirmation = true
                     return looked
                 }
-                if looked.visionSkipped { return looked }
+                if looked.requiresAnswer || looked.visionSkipped { return looked }
             }
             var result = baseDecision(
                 task: args.task, stage: .model, element: nil, click: nil, p: nil,
@@ -1857,7 +1872,7 @@ func routeTurn(
             )
             result.route = route.rawValue
             if let askQuestion {
-                result.actions = [.ask(question: askQuestion)]
+                result.askForClarification(askQuestion.question, requiresAnswer: askQuestion.requiresAnswer)
             } else {
                 result.actions = [.click(element: element, x: x, y: y)]
             }
@@ -2206,7 +2221,7 @@ func routeTurn(
                 return looked
             default:
                 // A speculation without vision must not pass for the answer.
-                if looked.visionSkipped { return looked }
+                if looked.requiresAnswer || looked.visionSkipped { return looked }
             }
         }
         let reason = try model.generate(routePrompt(route, task: args.task, summary: summary), maxTokens: 24)
