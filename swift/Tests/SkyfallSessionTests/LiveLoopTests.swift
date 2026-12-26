@@ -109,6 +109,33 @@ import Testing
         #expect(harness.poster.events.contains("mouseDown 140,110"))
     }
 
+    @Test("A click can start a note even when it cannot finish the request")
+    func unverifiedFirstStep() async throws {
+        let (harness, model) = try harness(payload: "hello")
+        model.routeDecision = RouteDecision(route: .click, p: 0.3)
+        model.verification = VerifyResult(text: "no", pYes: 0.1, firstTokenMs: 0, totalMs: 0)
+        #expect(try await run(harness, "Create a note that says hello") == .completed)
+        #expect(model.verifiedLabels == ["New Note"])
+        expectNote(harness)
+    }
+
+    @Test("An uncertain second pick of the same control still lets the planner start a note")
+    func weakSecondPick() async throws {
+        let (harness, model) = try harness(payload: "hello")
+        model.picker = nil
+        model.decideQueue = [ModelDecision(index: 0, p: 0.97)]
+        model.shuffledQueue = [ModelDecision(index: 0, p: 0.3)]
+        #expect(try await run(harness, "Create a note that says hello") == .completed)
+        #expect(model.shuffledQueue.isEmpty)
+        expectNote(harness)
+    }
+
+    private func expectNote(_ harness: LiveHarness) {
+        let clicks = harness.poster.events.filter { $0.hasPrefix("mouseDown ") }
+        #expect(clicks == ["mouseDown 140,110", "mouseDown 140,150"])
+        #expect(texts(harness) == ["text hello"])
+    }
+
     @Test("A planned step types the user's text into a field, then finishes")
     func typesAndFinishes() async throws {
         let (harness, _) = try harness(payload: "Fresh milk")
