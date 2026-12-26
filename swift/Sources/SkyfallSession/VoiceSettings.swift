@@ -16,12 +16,15 @@ public enum VoiceActivation: String, Sendable {
 public enum VoiceEngineKind: String, Sendable, CaseIterable {
     /// Parakeet TDT via sherpa-onnx (the default, recommended).
     case parakeet
+    /// Qwen3-ASR 0.6B int8 via sherpa-onnx (Mandarin, English and mixed speech).
+    case qwen3ASR
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
 
     public var displayName: String {
         switch self {
         case .parakeet: return "Parakeet TDT 0.6B int8"
+        case .qwen3ASR: return "Qwen3-ASR 0.6B int8"
         case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
         }
     }
@@ -29,9 +32,14 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
     public var detail: String {
         switch self {
         case .parakeet: return "Recommended · best at general commands, needs a download"
+        case .qwen3ASR: return "Mandarin, English and mixed speech · needs a download"
         case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
         }
     }
+}
+
+public enum ReplyVoiceEngine: String, CaseIterable, Sendable {
+    case system, kokoro
 }
 
 public struct VoiceSettings {
@@ -42,6 +50,8 @@ public struct VoiceSettings {
     public static let voiceInputKey = "skyfall.voiceInput"
     public static let inputDeviceKey = "skyfall.inputDevice"
     public static let speechLanguageKey = "skyfall.speechLanguage"
+    public static let replyEngineKey = "skyfall.replyEngine"
+    public static let kokoroSpeakerIdKey = "skyfall.kokoroSpeakerId"
     public static let replyVoiceKey = "skyfall.replyVoice"
     public static let replySpeedKey = "skyfall.replySpeed"
 
@@ -88,7 +98,7 @@ public struct VoiceSettings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.engineKey) }
     }
 
-    /// Speak the agent's answers out loud with the system voice (opt-in).
+    /// Speak the agent's answers out loud (opt-in).
     public var speakReplies: Bool {
         get { defaults.bool(forKey: Self.speakRepliesKey) }
         nonmutating set { defaults.set(newValue, forKey: Self.speakRepliesKey) }
@@ -123,7 +133,40 @@ public struct VoiceSettings {
         nonmutating set { defaults.set(newValue, forKey: Self.speechLanguageKey) }
     }
 
-    /// The identifier of the voice that speaks replies; nil is the system's.
+    public var replyEngine: ReplyVoiceEngine {
+        get { ReplyVoiceEngine(rawValue: defaults.string(forKey: Self.replyEngineKey) ?? "") ?? .system }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.replyEngineKey) }
+    }
+
+    /// The pinned v1.1-zh speaker table starts with three English voices.
+    public static let defaultKokoroSpeaker: Int32 = 3 // zf_001
+    /// In model.onnx speaker_names order. Chinese names are not sequential.
+    public static let kokoroSpeakers = [
+        "Maple", "Sol", "Vale",
+        "zf_001", "zf_002", "zf_003", "zf_004", "zf_005", "zf_006", "zf_007", "zf_008", "zf_017", "zf_018",
+        "zf_019", "zf_021", "zf_022", "zf_023", "zf_024", "zf_026", "zf_027", "zf_028", "zf_032", "zf_036",
+        "zf_038", "zf_039", "zf_040", "zf_042", "zf_043", "zf_044", "zf_046", "zf_047", "zf_048", "zf_049",
+        "zf_051", "zf_059", "zf_060", "zf_067", "zf_070", "zf_071", "zf_072", "zf_073", "zf_074", "zf_075",
+        "zf_076", "zf_077", "zf_078", "zf_079", "zf_083", "zf_084", "zf_085", "zf_086", "zf_087", "zf_088",
+        "zf_090", "zf_092", "zf_093", "zf_094", "zf_099", "zm_009", "zm_010", "zm_011", "zm_012", "zm_013",
+        "zm_014", "zm_015", "zm_016", "zm_020", "zm_025", "zm_029", "zm_030", "zm_031", "zm_033", "zm_034",
+        "zm_035", "zm_037", "zm_041", "zm_045", "zm_050", "zm_052", "zm_053", "zm_054", "zm_055", "zm_056",
+        "zm_057", "zm_058", "zm_061", "zm_062", "zm_063", "zm_064", "zm_065", "zm_066", "zm_068", "zm_069",
+        "zm_080", "zm_081", "zm_082", "zm_089", "zm_091", "zm_095", "zm_096", "zm_097", "zm_098", "zm_100",
+    ]
+
+    public var kokoroSpeakerId: Int32 {
+        get {
+            guard let value = defaults.object(forKey: Self.kokoroSpeakerIdKey) as? Int,
+                  Self.kokoroSpeakers.indices.contains(value)
+            else { return Self.defaultKokoroSpeaker }
+            return Int32(value)
+        }
+        nonmutating set { defaults.set(Int(newValue), forKey: Self.kokoroSpeakerIdKey) }
+    }
+
+    /// The system voice for replies in its own language; nil picks one for
+    /// each language, as it does for all the others.
     public var replyVoice: String? {
         get { defaults.string(forKey: Self.replyVoiceKey) }
         nonmutating set { defaults.set(newValue, forKey: Self.replyVoiceKey) }

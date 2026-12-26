@@ -175,18 +175,20 @@ public struct SkyfallBarView: View {
                 if typing {
                     Color.clear.frame(width: BarMorph.statusWidth)
                 } else {
-                    VStack(alignment: .leading, spacing: 5) {
-                        statusLine(l10n: l10n)
-                        let isDone = snapshot.response != nil || snapshot.isActionDone
-                        if !isDone, snapshot.progress != nil {
-                            ProgressBarView(progress: snapshot.progress)
-                                .frame(width: 240, height: 3)
+                    CappedWidth(limit: 420) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            statusLine(l10n: l10n)
+                            let isDone = snapshot.response != nil || snapshot.isActionDone
+                            if !isDone, snapshot.progress != nil {
+                                ProgressBarView(progress: snapshot.progress)
+                                    .frame(width: 240, height: 3)
+                            }
                         }
                     }
                     .frame(minWidth: BarMorph.statusWidth, alignment: .leading)
                 }
             }
-            .frame(height: 32)
+            .frame(minHeight: 32)
             .contentShape(Rectangle())
             // The field is only as high as its text; around it, and on what
             // is said while the microphone is off, a click means typing too.
@@ -258,10 +260,14 @@ public struct SkyfallBarView: View {
             Text(statusWords)
                 .font(.callout)
                 .foregroundStyle(snapshot.statusIsError ? Color.red : .primary)
-                .lineLimit(1)
+                // Errors can contain recovery instructions. Keep them readable
+                // even when the microphone disables hit testing and tooltips.
+                .lineLimit(snapshot.statusIsError ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement()
         .accessibilityLabel(statusWords)
+        .help(statusWords)
     }
 
     private func statusWords(l10n: L10n) -> String {
@@ -277,6 +283,22 @@ public struct SkyfallBarView: View {
     static func timerString(_ elapsed: TimeInterval, l10n: L10n = .english) -> String {
         let seconds = Int(elapsed)
         return l10n.format("bar.timer", table: .session, Int32(seconds / 60), Int32(seconds % 60))
+    }
+}
+
+/// One view, as wide as it wants up to a limit and as high as it is at that
+/// width. A frame with a `maxWidth` in a `fixedSize` bar takes the height of
+/// the text on one line, and wrapped lines are cut off.
+private struct CappedWidth: Layout {
+    var limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = min(proposal.width ?? limit, limit)
+        return subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 
@@ -564,9 +586,13 @@ struct TargetChipView: View {
                         .frame(width: 22, height: 22)
                         .accessibilityHidden(true)
                 }
-                Text(target?.location ?? target?.appName ?? l10n.string("target.placeholder", table: .session))
+                let title = target?.location ?? target?.appName ?? l10n.string("target.placeholder", table: .session)
+                Text(title)
                     .font(.callout.weight(.medium))
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 200, alignment: .leading)
+                    .help(title)
             }
             Button(action: onReveal) {
                 Image(systemName: "arrow.up.forward")
@@ -1386,8 +1412,8 @@ struct LocalModelBadgeView: View {
 // MARK: - Click ripples
 
 /// The ripple feedback store: each performed click drops an expanding,
-/// fading ring at its point on the click-through overlay. Points use the
-/// same screen coordinate space as the pointer preview.
+/// fading ring at its point on the click-through overlay. Points
+/// count from the corner of the screen the overlay covers.
 @MainActor
 final class RippleStore: ObservableObject {
     struct Mark: Identifiable {
@@ -1457,13 +1483,15 @@ final class PointerTrack: ObservableObject {
 /// The cursor at the pen, not at the middle of the area.
 private struct DrawingCursor: View {
     @ObservedObject var track: PointerTrack
+    let origin: CGPoint
     var look: CursorLook
     let start: CGPoint
     let canvas: CGSize
     let words: CursorWords
 
     var body: some View {
-        AgentCursorView(look: look, point: track.point ?? start, canvas: canvas, words: words)
+        let pen = track.point.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
+        AgentCursorView(look: look, point: pen ?? start, canvas: canvas, words: words)
     }
 }
 
@@ -1482,6 +1510,9 @@ public struct PointerPreviewView: View {
     /// Snapshot mode: place the cursor at this canvas point instead of the
     /// action's screen point (the live panel uses the screen point).
     public var canvasPoint: CGPoint?
+    /// The top-left corner of the screen the overlay covers, in the
+    /// coordinates of the action's point.
+    var origin = CGPoint.zero
     var look: CursorLook
     /// The cursor glides between targets of one request, not across requests.
     var requestID: String?
@@ -1522,11 +1553,11 @@ public struct PointerPreviewView: View {
                     EmptyView()
                 case .click, .type, .scroll, .drag, .point, .highlight:
                     if let target = action.point {
-                        let point = canvasPoint ?? target
+                        let point = canvasPoint ?? CGPoint(x: target.x - origin.x, y: target.y - origin.y)
                         if action.kind == .highlight { highlight(at: point) }
                         let words = CursorWords(action: action, phase: phase, l10n: l10n)
                         if action.kind == .drag, phase != .proposed, let track {
-                            DrawingCursor(track: track, look: stuckToPen, start: point, canvas: geo.size, words: words)
+                            DrawingCursor(track: track, origin: origin, look: stuckToPen, start: point, canvas: geo.size, words: words)
                         } else {
                             AgentCursorView(look: look, point: point, canvas: geo.size, words: words)
                                 .id(requestID)

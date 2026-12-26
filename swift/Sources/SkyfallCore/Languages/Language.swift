@@ -23,14 +23,19 @@ public struct Language: Sendable {
     public let answers: AnswerWords
     /// Opening and quitting apps (AppRequests.swift).
     let apps: AppRequestWords
+    /// Asking for a click (Clicks.swift).
+    let clicks: ClickWords
     /// How a name written in this language's letters sounds (Sounds.swift);
     /// nil for Latin letters, which app names have anyway.
     var sounds: (@Sendable (_ name: String) -> String?)?
     /// How a Latin letter or a digit is read out, for "티쓰리": T3.
     var spelledOut: [Character: [String]] = [:]
     let safety: SafetyWords
+    /// Commands with the verb first, in the English the rules read
+    /// (Commands.swift); empty for English itself.
+    var commands = CommandWords()
 
-    public static let all: [Language] = [.english, .korean, .chinese]
+    public static let all: [Language] = [.english, .korean, .chinese, .spanish, .polish, .french]
     /// The codes of all but English, which the names in an app itself are in.
     static let translated = all.map(\.code).filter { $0 != "en" }
 }
@@ -38,6 +43,9 @@ public struct Language: Sendable {
 public struct AnswerWords: Sendable {
     public var yes: Set<String>
     public var no: Set<String>
+    /// All that is said to make Skyfall stop, without spaces: "잠깐만". English
+    /// allows words around it, so its phrases are in RequestGate and Grammar.
+    public var stop: Set<String> = []
 }
 
 /// What cannot be taken back. Words of one act mean the same, in any language.
@@ -72,6 +80,10 @@ struct UseApp: Sendable {
 struct SafetyWords: Sendable {
     /// On a control or in a request: the action waits for a click on Confirm.
     var acts: [RiskyAct: WordList]
+    /// The same, but on a control alone: "merge" can be a word of any request.
+    /// On a link only `exact` and `words` count: "Deploy to Kubernetes" is an
+    /// article there.
+    var controls = WordList()
     /// The Trash itself.
     var trash: WordList
     /// On a button: it makes this change.
@@ -98,6 +110,13 @@ struct SafetyWords: Sendable {
 }
 
 extension Language {
+    /// True when the text is a call to stop and nothing else, in a language
+    /// other than English. The recognizer puts spaces where it likes.
+    public static func isStop(_ text: String) -> Bool {
+        let said = AppIndex.joined(text)
+        return all.contains { $0.answers.stop.contains(said) }
+    }
+
     /// True when the words of any language are in the text.
     static func any(_ list: KeyPath<SafetyWords, WordList>, in text: String) -> Bool {
         let text = NormalizedText(text)

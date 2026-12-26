@@ -1,5 +1,5 @@
 {
-  "originHash" : "580357084d855ad7df92718957147c42f6c886ee0bd85e023afa251afc4aae44",
+  "originHash" : "2a3fa2b5515af850f2eda3960a408b80fab3c1cc59e75bed7e90851214984849",
   "pins" : [
     {
       "identity" : "appupdater",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "c274ab3f9a9770e183b7eaed6e82846b85cf8dc8",
         "version" : "4.2.2"
+      }
+    },
+    {
+      "identity" : "swift-aec3",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PycKamil/swift-aec3",
+      "state" : {
+        "revision" : "5aee2b9e56090e953d53d1dee453d2b1b5668a4e",
+        "version" : "0.1.0"
       }
     },
     {

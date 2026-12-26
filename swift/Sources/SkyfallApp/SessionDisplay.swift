@@ -54,14 +54,14 @@ struct SessionDisplay {
         "status.tap", "status.mouse", "status.noAnswer", "status.timeout", "status.acting",
         "status.continue", "status.screen", "status.organize", "status.understand", "status.review",
         "proposal.press", "proposal.type", "proposal.down", "proposal.up", "proposal.draw",
-        "proposal.open", "proposal.point", "proposal.highlight", "proposal.click", "proposal.answer",
+        "proposal.open", "proposal.point", "proposal.highlight", "proposal.click",
         "live.click", "live.choose", "live.press", "live.type", "live.down", "live.up", "live.draw",
         "live.open", "live.point", "live.highlight", "live.finish",
     ])
     private static let errors = Phrases([
         "status.refused", "status.capture", "status.micFailed", "status.voiceUnavailable",
-        "status.appleFailed", "status.walkFailed", "status.cascadeFailed", "status.planFailed",
-        "status.tap",
+        "status.qwen3Unavailable", "status.appleFailed", "status.walkFailed", "status.cascadeFailed",
+        "status.planFailed", "status.tap",
     ])
     private static let explanations = Phrases([
         "status.paused", "status.retry", "status.stopReason", "proposal.decline", "question.changed", "reason.lookAgain",
@@ -182,6 +182,28 @@ struct SessionDisplay {
         return l10n.format("confirm.summary", table: .session, action, target, app)
     }
 
+    /// "Command Shift T" for "⌘⇧T": a voice leaves the signs out. Always in
+    /// English, as the confirmations are.
+    static func spokenKeys(_ keys: String) -> String {
+        let names: [Character: String] = [
+            "⌘": "Command", "⇧": "Shift", "⌥": "Option", "⌃": "Control", "↩": "Return", "⎋": "Escape",
+            "⌫": "Delete", "␣": "Space", "⇥": "Tab", "↑": "Up", "↓": "Down", "←": "Left", "→": "Right",
+            "[": "left bracket", "]": "right bracket", "+": "plus", "-": "minus", ",": "comma",
+        ]
+        var words: [String] = [], plain = ""
+        for key in keys {
+            if let name = names[key] {
+                if !plain.isEmpty { words.append(plain) }
+                plain = ""
+                words.append(name)
+            } else {
+                plain.append(key)
+            }
+        }
+        if !plain.isEmpty { words.append(plain) }
+        return words.joined(separator: " ")
+    }
+
     /// Never read typed text or URLs aloud — those can be secrets.
     func spokenConfirmation(_ action: ProposedAction) -> String {
         func word(_ key: String) -> String { l10n.string(key, table: .session) }
@@ -190,7 +212,7 @@ struct SessionDisplay {
         case .click: result = l10n.format("spoken.click", table: .session, action.label ?? word("spoken.item"))
         case .type: result = word("spoken.type")
         case .scroll: result = l10n.format("spoken.scroll", table: .session, direction(action.direction ?? .down))
-        case .key: result = l10n.format("spoken.key", table: .session, action.keys ?? word("spoken.keys"))
+        case .key: result = l10n.format("spoken.key", table: .session, action.keys.map(Self.spokenKeys) ?? word("spoken.keys"))
         case .open: result = l10n.format("spoken.open", table: .session, action.app ?? action.label ?? word("spoken.app"))
         case .openURL: result = word("spoken.link")
         case .point: result = l10n.format("spoken.point", table: .session, action.label ?? word("spoken.it"))

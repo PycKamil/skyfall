@@ -58,6 +58,8 @@ public struct Element: Sendable {
     /// The menus that lead to this command of a closed menu. It has no place
     /// on screen: it is pressed, never clicked.
     public var menu: [String]?
+    /// Its place in the walk, when a large screen was ranked for a request.
+    public var walkIndex: Int?
     /// Found under the mouse and not listed by the walk of the screen: it is
     /// looked up by itself, not in the tree.
     public var isPointed = false
@@ -99,18 +101,25 @@ public let labelMaxChars = 80
 /// `A`-`Z` then `a`-`z` without `n`.
 public let maxModelIds = 51
 
+private enum ElementIDs {
+    static let all: [String] = {
+        var ids: [String] = []
+        ids.reserveCapacity(maxModelIds)
+        for code in UInt8(ascii: "A")...UInt8(ascii: "Z") {
+            ids.append(String(Unicode.Scalar(code)))
+        }
+        for code in UInt8(ascii: "a")...UInt8(ascii: "z") {
+            let id = String(Unicode.Scalar(code))
+            if id == "n" { continue }
+            ids.append(id)
+        }
+        return ids
+    }()
+}
+
 /// The prompt id alphabet, in order, matching `ax::element_ids`.
 public func elementIds() -> [String] {
-    var ids: [String] = []
-    for code in UInt8(Array("A".unicodeScalars).first!.value)...UInt8(Array("Z".unicodeScalars).first!.value) {
-        ids.append(String(Unicode.Scalar(UInt32(code))!))
-    }
-    for code in UInt8(Array("a".unicodeScalars).first!.value)...UInt8(Array("z".unicodeScalars).first!.value) {
-        let id = String(Unicode.Scalar(UInt32(code))!)
-        if id == "n" { continue }
-        ids.append(id)
-    }
-    return ids
+    ElementIDs.all
 }
 
 /// Collapse whitespace and cap a label at `labelMaxChars` chars.
