@@ -106,9 +106,12 @@ public func workingWindowFrame(pid: pid_t) -> CGRect? {
 func focusedWindowFrame(pid: pid_t) -> CGRect? {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, axMessagingTimeout)
-    let window = axCopyAttribute(app, "AXFocusedWindow").0.flatMap(axElement(of:))
-        ?? axCopyAttribute(app, "AXMainWindow").0.flatMap(axElement(of:))
-    guard let attrs = window.map({ axCopyAttributes($0, ["AXPosition", "AXSize"]) }),
+    let appAttrs = axCopyAttributes(app, ["AXFocusedWindow", "AXMainWindow", "AXHidden"])
+    guard !(cfToBool(appAttrs["AXHidden"]) ?? false) else { return nil }
+    let window = appAttrs["AXFocusedWindow"].flatMap(axElement(of:))
+        ?? appAttrs["AXMainWindow"].flatMap(axElement(of:))
+    guard let attrs = window.map({ axCopyAttributes($0, ["AXPosition", "AXSize", "AXMinimized"]) }),
+        !(cfToBool(attrs["AXMinimized"]) ?? false),
         let position = axPoint(attrs["AXPosition"]), let size = axSize(attrs["AXSize"])
     else { return nil }
     return CGRect(x: position.0, y: position.1, width: size.0, height: size.1)
