@@ -27,6 +27,8 @@ final class FakeModel: Model, @unchecked Sendable {
     /// The consistency check's answer; the click route accepts `decide` only
     /// when this agrees.
     var shuffledResult = ModelDecision(index: nil, p: 0)
+    var verification: VerifyResult?
+    private(set) var verifiedLabels: [String] = []
     /// Ordered `decide` answers popped before `decideResult` (the differs
     /// test: the speculation's decision, then the final's own).
     var decideQueue: [ModelDecision] = []
@@ -75,6 +77,11 @@ final class FakeModel: Model, @unchecked Sendable {
     }
     func prepareRouter(appName: String?, summary: String) throws -> Double { 0 }
     func route(_ task: String) throws -> RouteDecision { routeDecision }
+    func verify(label: String, role: String, task: String) throws -> VerifyResult {
+        guard let verification else { throw SkyfallError("unexpected verification") }
+        verifiedLabels.append(label)
+        return verification
+    }
     func generate(_ prompt: String, maxTokens: Int) throws -> String {
         return generateQueue.isEmpty ? generateReply : generateQueue.removeFirst()
     }

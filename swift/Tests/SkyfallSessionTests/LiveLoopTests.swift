@@ -71,6 +71,114 @@ import Testing
         harness.poster.events.filter { $0.hasPrefix("text ") }
     }
 
+    @Test("When the two picks disagree the planner must leave the question to the user")
+    func disagreedPick() async throws {
+        let (harness, model) = try harness(elements: [
+            control("Weather", "AXButton", y: 100), control("News", "AXButton", y: 140),
+        ])
+        model.picker = nil
+        model.decideResult = ModelDecision(index: 0, p: 0.97)
+        model.shuffledResult = ModelDecision(index: 1, p: 0.97)
+        _ = try await run(harness, "Open the weather forecast")
+        #expect(isYesNoQuestion(harness.collector.all.lastProposedAction()?.question ?? ""))
+        #expect(!harness.postedAnything())
+        #expect(model.decideCalls == 1)
+    }
+
+    private func askedAboutNewNote() async throws -> LiveHarness {
+        let (harness, model) = try harness(payload: "hello")
+        model.picker = nil
+        model.decideQueue = [ModelDecision(index: 0, p: 0.97)]
+        model.shuffledQueue = [ModelDecision(index: 1, p: 0.97)]
+        _ = try await run(harness, "Create a note that says hello")
+        #expect(harness.collector.all.lastProposedAction()?.question?.hasPrefix("Did you mean New Note?") == true)
+        #expect(!harness.postedAnything())
+        return harness
+    }
+
+    private func accept(_ harness: LiveHarness) async throws {
+        try #require(harness.driver.answerQuestion(yes: true))
+        try await harness.collector.waitUntil { events in
+            events.filter { if case .responseDone = $0 { true } else { false } }.count == 2
+        }
+    }
+
+    @Test("Yes to New Note after the picks disagree continues the original request")
+    func confirmedFirstStep() async throws {
+        let harness = try await askedAboutNewNote()
+        try await accept(harness)
+        #expect(harness.collector.all.lastResponse() == .completed)
+        expectNote(harness)
+    }
+
+    @Test("Yes cannot pick a missing control or choose between two controls", arguments: [false, true])
+    func changedBeforeYes(duplicate: Bool) async throws {
+        let harness = try await askedAboutNewNote()
+        let tree = duplicate
+            ? "AXButton|New Note|100|100|80|20\nAXButton|New Note|100|140|80|20"
+            : "AXButton|Share|100|100|80|20"
+        try tree.write(to: harness.treeURL, atomically: true, encoding: .utf8)
+        try await accept(harness)
+        #expect(!harness.postedAnything())
+        let action = harness.collector.all.lastProposedAction()
+        if duplicate {
+            #expect(twinLabel(inQuestion: action?.question ?? "") == "New Note")
+        } else {
+            #expect(action?.kind == .decline)
+        }
+    }
+
+    @Test("A second pick cannot replace the question about two controls called Save")
+    func ambiguousPick() async throws {
+        let (harness, model) = try harness(elements: [
+            control("Save", "AXButton", y: 100), control("Save", "AXButton", y: 140),
+            control("News", "AXButton", y: 180),
+        ])
+        model.picker = nil
+        model.shuffledResult = ModelDecision(index: 0, p: 0.97)
+        model.decideQueue = [model.shuffledResult]
+        model.decideResult = ModelDecision(index: 2, p: 0.97)
+        _ = try await run(harness, "Click Save")
+        #expect(twinLabel(inQuestion: harness.collector.all.lastProposedAction()?.question ?? "") == "Save")
+        #expect(!harness.postedAnything())
+        #expect(model.decideCalls == 1)
+    }
+
+    @Test("An unsure router still lets the planner start a note")
+    func unsureRouter() async throws {
+        let (harness, model) = try harness(payload: "hello")
+        model.routeDecision = RouteDecision(route: .ask, p: 0.99)
+        _ = try await run(harness, "Create a note that says hello")
+        #expect(harness.poster.events.contains("mouseDown 140,110"))
+    }
+
+    @Test("A click can start a note even when it cannot finish the request")
+    func unverifiedFirstStep() async throws {
+        let (harness, model) = try harness(payload: "hello")
+        model.routeDecision = RouteDecision(route: .click, p: 0.3)
+        model.verification = VerifyResult(text: "no", pYes: 0.1, firstTokenMs: 0, totalMs: 0)
+        #expect(try await run(harness, "Create a note that says hello") == .completed)
+        #expect(model.verifiedLabels == ["New Note"])
+        expectNote(harness)
+    }
+
+    @Test("An uncertain second pick of the same control still lets the planner start a note")
+    func weakSecondPick() async throws {
+        let (harness, model) = try harness(payload: "hello")
+        model.picker = nil
+        model.decideQueue = [ModelDecision(index: 0, p: 0.97)]
+        model.shuffledQueue = [ModelDecision(index: 0, p: 0.3)]
+        #expect(try await run(harness, "Create a note that says hello") == .completed)
+        #expect(model.shuffledQueue.isEmpty)
+        expectNote(harness)
+    }
+
+    private func expectNote(_ harness: LiveHarness) {
+        let clicks = harness.poster.events.filter { $0.hasPrefix("mouseDown ") }
+        #expect(clicks == ["mouseDown 140,110", "mouseDown 140,150"])
+        #expect(texts(harness) == ["text hello"])
+    }
+
     @Test("A planned step types the user's text into a field, then finishes")
     func typesAndFinishes() async throws {
         let (harness, _) = try harness(payload: "Fresh milk")
@@ -318,6 +426,21 @@ import Testing
         harness.front.set(pid: 77, name: "Mail")
         #expect(try await run(harness, "press 7") == .cancelled)
         #expect(!harness.postedAnything())
+    }
+
+    @Test("A where-question that finds nothing is not turned into a click")
+    func whereStaysAQuestion() async throws {
+        // The planner would pick Share; the request only asked where it is.
+        let (harness, _) = try harness(first: "Share", picks: ["Share"])
+        _ = try await run(harness, "where is the sharing")
+        #expect(!harness.postedAnything())
+    }
+
+    @Test("A where-question that goes on to an action still reaches the planner")
+    func whereWithAnActionStillActs() async throws {
+        let (harness, _) = try harness(first: "Share", picks: ["Share"])
+        _ = try await run(harness, "where is the sharing and click it")
+        #expect(harness.postedAnything())
     }
 
     @Test("A target that appears a moment later is still used")

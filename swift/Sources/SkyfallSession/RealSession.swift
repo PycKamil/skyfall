@@ -16,13 +16,14 @@ import SkyfallVoice
 // steps. Nothing is injected in an app nobody allowed (see ActingPolicy).
 // ---------------------------------------------------------------------------
 
-/// One in-flight request's mutable state (request pipeline + live plan).
-/// "There are 28 controls called X": what the answer goes on with.
+/// The request to resume when the person chooses a control.
 struct PendingChoice: Sendable {
     let label: String
     let request: String
     /// The steps already done when the question came up.
     let history: [String]
+    /// A yes/no question proposes one control. For twins the answer names it.
+    var proposed: Element?
 }
 
 private final class AgentBox: @unchecked Sendable {
@@ -117,7 +118,7 @@ final class ActiveRequest: @unchecked Sendable {
     /// A preview-only request (the onboarding practice request) shows the
     /// proposed action and completes without executing it, whatever the acting policy.
     let previewOnly: Bool
-    /// The question this request answers by naming one of several controls.
+    /// The question this request answers by choosing a control.
     let choice: PendingChoice?
     /// Where the mouse was when this was asked; nil when it does not matter.
     var pointer: CGPoint?
@@ -643,9 +644,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// The question of a pending yes/no `ask`: the next yes/no final is its
     /// answer, not a new request.
     private var pendingAsk: String?
-    /// The element a pending "Did you mean <label>?" ask proposes: "yes"
-    /// clicks it. Nil for asks with nothing concrete to accept.
-    private var pendingAskLabel: String?
+    /// Only an explicit yes accepts the proposed control.
+    private var pendingProposal: PendingChoice?
     /// Set when the pending ask is about controls with the same name.
     private var pendingChoice: PendingChoice?
     /// The target chip last sent: a thumbnail capture that lands late must not
@@ -2047,8 +2047,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// clicked. Either way the user hears back.
     @discardableResult
     public func answerQuestion(yes: Bool) -> Bool {
-        let (asked, label, choosing) = withLock { () -> (Bool, String?, Bool) in
-            let state = (pendingAsk != nil && request == nil, pendingAskLabel, pendingChoice != nil)
+        let (asked, proposal, choosing) = withLock { () -> (Bool, PendingChoice?, Bool) in
+            let state = (pendingAsk != nil && request == nil, pendingProposal, pendingChoice != nil)
             // "Yes" names none of the controls: that question stays open.
             if state.0, !(yes && state.2) { clearQuestionLocked() }
             return state
@@ -2056,8 +2056,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         guard asked else { return false }
         if yes, choosing {
             send(.statusText("Say the name next to the one you mean."))
-        } else if yes, let label {
-            submitRequest("click \(label)", asWritten: true)
+        } else if yes, let proposal {
+            submit("click \(proposal.label)", previewOnly: false, asWritten: true, agent: nil, accepting: proposal)
         } else {
             let reply = yes
                 ? "Say the whole request again, for example \u{201C}open Safari\u{201D}."
@@ -2073,28 +2073,36 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     private func clearQuestionLocked() {
         pendingAsk = nil
-        pendingAskLabel = nil
+        pendingProposal = nil
         pendingChoice = nil
     }
 
     /// An ask's question stays pending: the next final may be its answer,
     /// not a new request (round 10b item 1).
-    private func noteQuestion(_ question: String, label: String?, goal: String, history: [String]) {
+    private func noteQuestion(_ question: String, element: Element?, goal: String, history: [String]) {
         withLock {
             questionAskedMs = uptimeMs()
             pendingAsk = question
-            pendingAskLabel = label.flatMap { question.hasPrefix("Did you mean \($0)?") ? $0 : nil }
+            pendingProposal = element.flatMap { control in
+                guard question.hasPrefix("Did you mean \(control.label)?") else { return nil }
+                return PendingChoice(label: control.label, request: goal, history: history, proposed: control)
+            }
             pendingChoice = twinLabel(inQuestion: question).map {
                 PendingChoice(label: $0, request: goal, history: history)
             }
         }
     }
 
-    /// The decision for an answer that names one of several controls.
+    /// Resolve the answer against the current screen before resuming the goal.
     private func decideChoice(_ choice: PendingChoice, answer: String, elements: [Element]) -> Decision {
-        switch twinNamed(answer, label: choice.label, in: elements) {
+        let result = choice.proposed.map { confirmedControl($0, in: elements) }
+            ?? twinNamed(answer, label: choice.label, in: elements)
+        switch result {
         case .chosen(let element):
-            return chosenDecision(element, request: choice.request, goesOn: !choice.history.isEmpty)
+            // "Create a note that says hello" still needs the text after
+            // "yes" accepts New Note, even though it is a single phrase.
+            let goesOn = choice.proposed != nil || !choice.history.isEmpty
+            return chosenDecision(element, request: choice.request, goesOn: goesOn)
         case .unclear(let question):
             return Decision(task: choice.request, stage: .rule, actions: [.ask(question: question)])
         case .gone:
@@ -2158,7 +2166,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     @discardableResult
-    private func submit(_ text: String, previewOnly: Bool, asWritten: Bool, agent: AgentTask?) -> Bool {
+    private func submit(
+        _ text: String, previewOnly: Bool, asWritten: Bool, agent: AgentTask?, accepting: PendingChoice? = nil
+    ) -> Bool {
         let given = agent == nil
             ? SkyfallCore.CustomWords.apply(text.trimmingCharacters(in: .whitespacesAndNewlines)) : text
         let trimmed = asWritten ? given : SkyfallCore.withoutCorrectedPart(given)
@@ -2173,7 +2183,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 info: RequestInfo(id: UUID().uuidString, text: trimmed),
                 previewOnly: previewOnly,
                 // What Skyfall asked, it asked the person.
-                choice: agent == nil && namesChoice(trimmed) ? pendingChoice : nil,
+                choice: accepting ?? (agent == nil && namesChoice(trimmed) ? pendingChoice : nil),
                 agent: agent
             )
             if pointer != nil {
@@ -2612,7 +2622,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // The router places a request in one step; "create a note that says
         // milk" is several, and it gives up on it. When it can act the planner
         // gets to look for a first step before the person is asked.
+        // "Where is Recents" that found none, or several, stays a question:
+        // the planner can only act, and would click what was to be shown.
         if canAct, !active.previewOnly, active.choice == nil, !decision.isPointed,
+            !asksOnlyWhere(active.info.text),
             let step = await firstPlannedStep(active, after: decision, target: target) {
             decision = step
         }
@@ -2646,7 +2659,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if checkCancelled() { return }
         if case .ask(let question)? = decision.actions.first {
             noteQuestion(
-                question, label: decision.element?.label, goal: active.goal,
+                question, element: decision.element, goal: active.goal,
                 history: active.choice?.history ?? []
             )
         }
@@ -4449,6 +4462,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func firstPlannedStep(
         _ active: ActiveRequest, after decision: Decision, target: TargetInfo
     ) async -> Decision? {
+        guard !decision.requiresAnswer else { return nil }
         switch decision.actions.first {
         // Which address was meant is only the user's to say.
         case .ask?, .decline?: if addressQuestion(active.info.text) != nil { return nil }
@@ -4529,7 +4543,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return .done
         case .ask(let question):
             noteQuestion(
-                question, label: decision.element?.label, goal: snapshot.goal, history: snapshot.history
+                question, element: decision.element, goal: snapshot.goal, history: snapshot.history
             )
             send(.proposedAction(ProposedAction(
                 action: first, p: decision.p, stage: decision.stage,
