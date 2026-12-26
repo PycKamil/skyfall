@@ -58,7 +58,7 @@ private let textReader = ImpatientRunner()
 /// Every line of text on the image; empty when it cannot be read in time. That
 /// takes some 50 ms, but macOS prepares its text model on the very first use,
 /// for as long as 25 s. The vision model answers meanwhile.
-public func readScreenText(_ path: URL, limitMs: Int = 400) -> [ScreenLine] {
+public func readScreenText(_ path: URL, limitMs: Int = 1000) -> [ScreenLine] {
     // Loaded here: the caller may delete the file as soon as this returns.
     guard let data = try? Data(contentsOf: path) else { return [] }
     return textReader.run(limitMs: limitMs) {
@@ -72,7 +72,7 @@ public func readScreenText(_ path: URL, limitMs: Int = 400) -> [ScreenLine] {
 /// Every line in one part of a display, `area` from 0 to 1, with frames on the
 /// whole of it. The model's picture of a large display is too small to read;
 /// this part is taken again in full size. nil when it cannot be.
-func readScreenText(on display: DisplayGeometry, area: CGRect, limitMs: Int = 600) -> [ScreenLine]? {
+func readScreenText(on display: DisplayGeometry, area: CGRect, limitMs: Int = 1500) -> [ScreenLine]? {
     let part = area.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
     guard !part.isEmpty, let image = screenImage(display, maxWidth: SCREEN_TEXT_MAX_WIDTH, area: CGRect(
         x: part.minX * display.width, y: part.minY * display.height,
@@ -113,15 +113,31 @@ private func recognizeLines(_ image: CGImage) -> [ScreenLine] {
 }
 
 /// The one line that says `phrase` and nothing else, inside `area` when given
-/// (0 to 1, like the lines). nil when there is none, or more than one.
+/// (0 to 1, like the lines). Falls back to a single leading 1-character OCR
+/// icon artifact (e.g. "品 工作台" from a sidebar icon beside the label) when
+/// no exact match exists. nil when there is none, or more than one.
 public func lineSaying(_ phrase: String, in lines: [ScreenLine], area: CGRect? = nil) -> ScreenLine? {
     let wanted = words(phrase)
     guard wanted.joined().count > 1 else { return nil }
-    let matches = lines.filter { line in
-        guard area.map({ $0.contains(CGPoint(x: line.frame.midX, y: line.frame.midY)) }) ?? true else { return false }
-        return words(line.text) == wanted
+    let inArea = lines.filter { line in
+        area.map { $0.contains(CGPoint(x: line.frame.midX, y: line.frame.midY)) } ?? true
     }
-    return matches.count == 1 ? matches[0] : nil
+    let exact = inArea.filter { words($0.text) == wanted }
+    if exact.count == 1 { return exact[0] }
+    guard exact.isEmpty else { return nil }
+    let iconPrefixed = inArea.filter { line in
+        let tokens = words(line.text)
+        if tokens.count == wanted.count + 1, tokens[0].count == 1, Array(tokens.dropFirst()) == wanted {
+            return true
+        }
+        // Vision OCR on Retina often merges a leading icon glyph directly onto
+        // a CJK label with no space (e.g. "品工作台"). Require 3+ chars to
+        // avoid 2-char verb+noun collisions like "发消息" matching "消息".
+        return tokens.count == 1 && wanted.count == 1
+            && wanted[0].count >= 3 && !wanted[0].allSatisfy(\.isASCII)
+            && tokens[0].count == wanted[0].count + 1 && tokens[0].hasSuffix(wanted[0])
+    }
+    return iconPrefixed.count == 1 ? iconPrefixed[0] : nil
 }
 
 /// The line the model picks for `task` out of the text on the screen, as it
@@ -130,7 +146,8 @@ public func lineSaying(_ phrase: String, in lines: [ScreenLine], area: CGRect? =
 func pickedLine(
     _ task: String, in lines: [ScreenLine], area: CGRect? = nil, model: any Model, threshold: Double
 ) throws -> ScreenLine? {
-    let taskWords = Set(words(task))
+    var taskWords = Set(words(task))
+    if let target = Language.clickTarget(task) { taskWords.formUnion(words(target)) }
     let inside = lines.filter { line in
         guard area.map({ $0.contains(CGPoint(x: line.frame.midX, y: line.frame.midY)) }) ?? true else { return false }
         // A sentence is no control, and one letter is mostly a misread icon.
