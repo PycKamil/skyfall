@@ -9,6 +9,9 @@
   is how it learns what the Mac plays; macOS shows its recording sign while sound plays.
 - **Fix:** with spoken replies on, the answer card stays up while the answer is being
   read out, and for two seconds after, instead of closing mid-sentence.
+- **Fix:** "Show me the Plugins button" points at the one control called "Plugins"
+  instead of clicking it, and "Where is…" that finds nothing asks instead of clicking
+  something.
 
 ## 0.4.0 — 2026-12-25
 
