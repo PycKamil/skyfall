@@ -43,8 +43,13 @@ public final class OnboardingController {
     public let manager: DownloadManager
     private let preparer = ModelPreparer()
 
-    /// The committed download manifest (bundle copy, else repo config).
-    public let lock: ModelsLock
+    /// The committed download manifest (bundle copy, else repo config), with
+    /// the installed language model in place of the one the app came with.
+    public private(set) var lock: ModelsLock
+    private let bundledLock: ModelsLock
+
+    /// A newer language model, offered in Settings.
+    public private(set) lazy var modelUpdater = ModelUpdater(controller: self, feed: ModelFeed())
 
     private var window: NSWindow?
     /// The practice request is in flight (set by the Try-it step, cleared by
@@ -87,7 +92,8 @@ public final class OnboardingController {
     ) throws {
         self.state = state
         self.l10n = l10n
-        self.lock = try lock ?? ModelsLock.bundledOrRepo()
+        bundledLock = try lock ?? ModelsLock.bundledOrRepo()
+        self.lock = bundledLock
         self.manager = manager ?? DownloadManager()
         let (onProgress, onPhase) = (self.manager.onProgress, self.manager.onPhase)
         self.manager.onProgress = { [weak self] value in
@@ -104,16 +110,42 @@ public final class OnboardingController {
                 state.downloadPhase = value
             }
         }
+        readInstalledModel()
+        deleteOldPartial()
+    }
+
+    /// A paused download of model 1.0, which nothing goes on with any more.
+    private func deleteOldPartial() {
+        let old = "gemma-4-E2B-skyfall_coreai_4k"
+        guard !bundledLock.model.isEmpty, !bundledLock.artifacts.contains(where: { $0.id == old }) else { return }
+        try? FileManager.default.removeItem(
+            at: modelsRoot.deletingLastPathComponent().appendingPathComponent("staging").appendingPathComponent(old)
+        )
     }
 
     public var modelsRoot: URL { SkyfallCore.modelRoot() }
 
+    /// The language model on disk is another one now.
+    func readInstalledModel() {
+        state.objectWillChange.send() // Settings shows the version and watches the state
+        lock = bundledLock.describing(InstalledModel.onDisk(in: modelsRoot))
+        modelUpdater.installedModelChanged()
+    }
+
     /// The artifacts the user selected: the model always, voice optionally.
-    /// Apple SpeechAnalyzer needs no downloads; Parakeet needs the voice artifacts.
+    /// Apple SpeechAnalyzer needs no downloads; Parakeet and Qwen3-ASR need
+    /// their sherpa-onnx voice stacks.
     public func artifacts(includeVoice: Bool, engine: VoiceEngineKind = .parakeet) -> [ModelArtifact] {
         var result = lock.model
-        if includeVoice && engine == .parakeet {
-            result += lock.voice
+        if includeVoice {
+            switch engine {
+            case .parakeet:
+                result += lock.voice
+            case .qwen3ASR:
+                result += lock.qwen3ASRStack
+            case .appleSpeechAnalyzer:
+                break
+            }
         }
         return result
     }
@@ -236,6 +268,13 @@ public final class OnboardingController {
                     try manager.install(artifact, modelsRoot: root)
                 }.value
                 state.setDownloadStatus(.verified, for: artifact.id)
+                if artifact.dest == LITERT_MODEL_FILENAME,
+                   InstalledModel.load(from: modelsRoot)?.sha256 != artifact.sha256 {
+                    try? InstalledModel(
+                        version: artifact.version, url: artifact.url, sha256: artifact.sha256, bytes: artifact.bytes
+                    ).save(in: modelsRoot)
+                    readInstalledModel()
+                }
                 if artifact.group == "tts" {
                     replyModelChanged?()
                 } else {
@@ -249,6 +288,13 @@ public final class OnboardingController {
             } catch {
                 state.setDownloadStatus(.failed(Self.describe(error, l10n: l10n)), for: artifact.id)
                 lastError = error
+                // Stop once a connectivity failure exhausted its retries so
+                // remaining artifacts don't each repeat the full backoff.
+                // Queued packages would too: they go back to Download.
+                if DownloadManager.isTransientNetworkError(error) {
+                    state.queued = []
+                    break
+                }
             }
         }
         let verified = !artifacts.isEmpty
@@ -281,6 +327,9 @@ public final class OnboardingController {
             case .extractionFailed(let code):
                 return l10n.format("error.extraction", table: .onboarding, String(code))
             }
+        }
+        if DownloadManager.isTransientNetworkError(error) {
+            return l10n.string("error.connection", table: .onboarding)
         }
         return String(describing: error)
     }
@@ -356,12 +405,20 @@ public final class OnboardingController {
 
     // MARK: Remove models (Settings)
 
-    /// Delete a package's files; returns the freed bytes. Refused (0) while a
-    /// download runs.
+    /// Delete a package's files; returns the freed bytes. Shared artifacts
+    /// still needed by another installed or partial package are preserved.
+    /// Refused (0) while a download runs.
     @discardableResult
     public func remove(_ package: ModelPackage) -> Int64 {
-        guard !state.isDownloading else { return 0 }
-        let freed = removeFiles(of: package.artifacts)
+        guard !state.isDownloading, modelUpdater.stage != .switching else { return 0 }
+        let keptIDs = Set(
+            packages
+                .filter { $0.kind != package.kind && hasOwnFiles($0) }
+                .flatMap(\.artifacts)
+                .map(\.id)
+        )
+        let removable = package.artifacts.filter { !keptIDs.contains($0.id) }
+        let freed = removeFiles(of: removable)
         if package.kind == .tts { replyModelChanged?() } else { modelsRemoved?() }
         return freed
     }
@@ -389,6 +446,7 @@ public final class OnboardingController {
                 // What the runtime compiled from the model, over 1 GB; it is
                 // named after the file's date, so a new download never uses it.
                 targets.append(root.appendingPathComponent("litert-cache"))
+                targets.append(InstalledModel.note(in: root))
                 state.setPrepareDone(false)
             }
             installedCache[artifact.id] = nil
@@ -418,6 +476,8 @@ public final class OnboardingController {
                 try? fileManager.removeItem(at: directory)
             }
         }
+        // A download after this gets the model of the app again.
+        readInstalledModel()
         return freed
     }
 

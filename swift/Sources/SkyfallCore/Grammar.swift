@@ -95,6 +95,7 @@ public func parseRequest(_ text: String) -> InstantParse? {
     let trimmed = withoutPoliteOpening(text)
     guard !trimmed.isEmpty else { return nil }
     let lowered = normalizeGrammarText(trimmed)
+    if let target = Language.pointTarget(lowered) { return .single(.point(target: target)) }
     if let url = parseOpenURL(trimmed) {
         return .single(.openURL(url: url.url, browser: url.browser))
     }

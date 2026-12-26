@@ -60,6 +60,9 @@
 "voice.title" = "Spracherkennung";
 "voice.parakeet.title" = "Parakeet";
 "voice.parakeet.detail" = "Empfohlen · bestes Ergebnis im Sprachtest von Skyfall · %@";
+"voice.qwen3ASR.title" = "Qwen3-ASR 0.6B";
+"voice.qwen3ASR.detail" = "Mandarin, Englisch und beides gemischt · %@";
+"voice.qwen3ASR.included" = "In Qwen3-ASR enthalten";
 "voice.apple.title" = "Apple SpeechAnalyzer";
 "voice.apple.detail" = "Spracherkennung von Apple auf dem Gerät · kein Modell zu laden";
 "voice.skip.title" = "Sprache vorerst überspringen";
@@ -77,6 +80,7 @@
 "download.overall.label" = "Gesamtfortschritt des Downloads";
 "download.progress" = "%.0f %%";
 "download.progress.separator" = " · ";
+"download.retrying" = "Verbindung unterbrochen, neuer Versuch …";
 "download.verifying" = "wird geprüft";
 "download.installing" = "wird installiert";
 "download.speed" = "%.1f MB/s";
@@ -140,9 +144,11 @@
 
 "error.license" = "Akzeptiere zuerst die Modelllizenz.";
 "error.busy" = "Ein anderer Download läuft.";
+"model.trial.failed" = "Das neue Modell hat den Test auf diesem Mac nicht bestanden.";
 "error.space" = "Nicht genug Speicherplatz: %@ frei, %@ benötigt.";
 "error.checksum" = "Die geladene Datei stimmte nicht mit ihrer Prüfsumme überein und wurde entfernt. Klicke auf „Laden“, um es erneut zu versuchen.";
 "error.checksum.detail" = "Prüfsumme stimmt nicht (erwartet %@…, erhalten %@…)";
+"error.connection" = "Die Verbindung wurde unterbrochen. Prüfe deine Internetverbindung und versuche es dann erneut.";
 "error.status" = "Der Server hat mit Status %@ geantwortet.";
 "error.extraction" = "Das Archiv konnte nicht entpackt werden (tar-Status %@).";
 "error.keychain" = "security wurde mit %@ beendet";

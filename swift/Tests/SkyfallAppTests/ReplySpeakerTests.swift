@@ -16,6 +16,14 @@ import Testing
         #expect(ReplyVoices.language(of: "这是中文。") == "zh")
         #expect(ReplyVoices.language(of: "Done — opened Safari") == "en")
         #expect(ReplyVoices.language(of: "3.14!") == "en")
+        for (text, code) in [
+            ("Masz trzy przypomnienia.", "pl"), ("Tienes dos correos.", "es"), ("Vous avez deux messages.", "fr"),
+            ("Sie haben zwei Termine.", "de"), ("알림이 두 개 있습니다.", "ko"), ("リマインダーは二つです。", "ja"),
+            ("Hai tre promemoria per oggi.", "it"), ("Você tem duas reuniões amanhã.", "pt"),
+            ("Je hebt twee afspraken.", "nl"), ("Two emails from Anna Nowak and Piotr.", "en"),
+            ("Tak", "pl"), ("Yes", "en"), ("Notes, Safari, Xcode", "en"),
+        ] { #expect(ReplyVoices.language(of: text) == code, "\(text)") }
+        #expect(["en", "zh", "pl", "ko"].map(ReplyVoices.locale) == ["en-US", "zh-CN", "pl-PL", "ko-KR"])
     }
 
     private typealias Voice = ReplyVoices.Choice
@@ -54,47 +62,111 @@ import Testing
         }
     }
 
-    @Test(arguments: ["pl-PL", "ja-JP", "zh-CN"])
-    func installedOverridesSurviveLanguageChanges(language: String) throws {
+    @Test("A chosen voice reads its own language; the others stay automatic")
+    func chosenVoice() throws {
         let settings = try settings()
-        let saved = Voice(id: "saved", title: "Real title", language: language, quality: .default)
+        let polish = Voice(id: "zosia", title: "Zosia", language: "pl-PL", quality: .default)
         let english = Voice(id: "one", title: "One", language: "en-US", quality: .enhanced)
-        let chinese = Voice(id: "two", title: "Two", language: "zh-CN", quality: .enhanced)
         let french = Voice(id: "three", title: "Three", language: "fr-FR", quality: .default)
-        settings.replyVoice = saved.id
-        var installed: Voice? = saved
-        func menu(_ languages: [String]) -> [Voice] {
-            ReplyVoices.choices(voices: [english, chinese, french],
-                saved: [settings.englishReplyVoice, settings.chineseReplyVoice], languages: languages
-            ) { $0 == saved.id ? installed : nil }
+        let greek = Voice(id: "four", title: "Four", language: "el-GR", quality: .default)
+        var installed: [Voice] = [polish, english, french, greek]
+        func resolve(_ text: String, as spoken: SpokenAs = SpokenAs()) -> String? {
+            ReplyVoices.resolve(for: text, as: spoken, settings: settings, lookup: { id in
+                installed.first { $0.id == id }
+            }, automatic: { Voice(id: "auto-\($0)", title: "", language: $0, quality: .default) })?.id
         }
-        func resolve(_ text: String) -> Voice? {
-            ReplyVoices.resolve(for: text, settings: settings, lookup: { id in
-                if id == saved.id { return installed }
-                return id == english.id ? english : nil
-            }, automatic: { $0 == "zh" ? chinese : english })
+        #expect(resolve("Masz trzy przypomnienia.") == "auto-pl")
+        settings.replyVoice = polish.id
+        #expect(resolve("Masz trzy przypomnienia.") == "zosia")
+        #expect(resolve("You have three reminders.") == "auto-en")
+        #expect(resolve("Done \u{2014} opened Żabka", as: SpokenAs(language: "en")) == "auto-en")
+        #expect(resolve("Hi", as: SpokenAs(voice: greek.id)) == "four")
+
+        func menu(_ preferred: [String]) -> [String] {
+            ReplyVoices.choices(voices: [polish, english, french, greek], saved: settings.replyVoice, preferred: preferred) { id in
+                installed.first { $0.id == id }
+            }.map { "\($0.id): " + $0.choices.map(\.id).joined(separator: " ") }
         }
-        let en = L10n.english.string("voice.preview", table: .app)
-        let zh = L10n.chinese.string("voice.preview", table: .app)
-        #expect(Set(menu(["fr"]).map(\.id)) == ["saved", "one", "two", "three"])
-        #expect(Set(menu([]).map(\.id)) == ["saved", "one", "two"])
-        #expect(menu(["en"]).filter { $0.id == saved.id } == [saved])
-        for text in [en, zh, "Opened Figma", "已打开 Figma。"] { #expect(resolve(text) == saved) }
-        installed = nil
-        #expect(!menu([language]).contains(saved))
-        #expect(resolve(zh) == chinese)
-        #expect(settings.chineseReplyVoice == saved.id)
-        installed = saved
-        #expect(menu([]).contains(saved))
-        #expect(resolve(zh) == saved)
-        settings.chineseReplyVoice = nil
-        #expect(resolve(zh) == chinese)
-        #expect(resolve(en) == saved)
-        settings.chineseReplyVoice = english.id
-        #expect(resolve(zh) == english)
-        settings.englishReplyVoice = nil
-        #expect(resolve(en) == english)
-        #expect(settings.replyVoice == saved.id)
+        #expect(menu([]) == ["en: one", "fr: three", "pl: zosia"])
+        #expect(menu(["el-GR"]).first == "el: four")
+        settings.replyVoice = greek.id
+        #expect(menu([]).first == "el: four")
+        settings.replyVoice = polish.id
+        installed.removeFirst()
+        #expect(resolve("Masz trzy przypomnienia.") == "auto-pl")
+        #expect(settings.replyVoice == polish.id)
+    }
+
+    @Test("The sample is in the language of the voice")
+    func sample() throws {
+        let settings = try settings()
+        func sample(_ interface: String) -> (text: String, spoken: SpokenAs) {
+            ReplyVoices.sample(settings: settings, interface: interface) {
+                ["zosia": Voice(id: "zosia", title: "", language: "pl-PL", quality: .default),
+                 "four": Voice(id: "four", title: "", language: "el-GR", quality: .default)][$0]
+            }
+        }
+        #expect(sample("zh-Hans") == (ReplyVoices.samples["zh"]!, SpokenAs(language: "zh")))
+        settings.replyVoice = "zosia"
+        #expect(sample("en") == (ReplyVoices.samples["pl"]!, SpokenAs(language: "pl", voice: "zosia")))
+        settings.replyVoice = "four"
+        #expect(sample("pl") == (ReplyVoices.samples["en"]!, SpokenAs(language: "el", voice: "four")))
+        settings.replyVoice = "gone"
+        #expect(sample("pl").spoken == SpokenAs(language: "pl"))
+        settings.replyEngine = .kokoro
+        #expect(sample("pl").spoken == SpokenAs(language: "zh"))
+        settings.kokoroSpeakerId = 2
+        #expect(sample("pl").spoken == SpokenAs(language: "en"))
+        for (code, text) in ReplyVoices.samples { #expect(ReplyVoices.language(of: text) == code) }
+        for code in ReplyVoices.languages { #expect(ReplyVoices.samples[code] != nil) }
+    }
+
+    @Test("The end of a sample is told once, also when the system voice takes over")
+    func sampleEnds() throws {
+        let settings = try settings()
+        settings.replyEngine = .kokoro
+        let system = Player(), neural = Player()
+        let speaker = ReplySpeaker(settings: settings, system: { _ in system }, neural: { _ in neural })
+        var ends = 0
+        func play() { speaker.speak("Hi.", as: SpokenAs(language: "en")) { ends += 1 } }
+        play()
+        neural.completion?("Hi.")
+        #expect(ends == 0 && speaker.isSpeaking)
+        system.completion?(nil)
+        #expect(ends == 1)
+        play()
+        speaker.stop()
+        #expect(ends == 2)
+        play()
+        speaker.speak("You have two reminders.")
+        #expect(ends == 3)
+        speaker.stop()
+        #expect(ends == 3)
+    }
+
+    @Test("Keys are said by name", arguments: [
+        ("⌘T", "Command T"), ("⌘⇧T", "Command Shift T"), ("↩", "Return"), ("⌘[", "Command left bracket"),
+        ("F5", "F5"), ("7", "7"),
+    ])
+    func spokenKeys(keys: String, said: String) {
+        #expect(SessionDisplay.spokenKeys(keys) == said)
+        let action = ProposedAction(kind: .key, p: nil, needsConfirmation: false, stage: .rule, keys: keys)
+        #expect(AppDelegate.spokenDisplay.spokenConfirmation(action) == "Done \u{2014} pressed \(said)")
+    }
+
+    @Test("Kokoro is left out of languages it cannot read")
+    func kokoroLanguages() throws {
+        let settings = try settings()
+        settings.replyEngine = .kokoro
+        let system = Player(), neural = Player()
+        var spoken: [SpokenAs] = []
+        let speaker = ReplySpeaker(settings: settings, system: { spoken.append($0); return system }, neural: { _ in neural })
+        speaker.speak("알림이 두 개 있습니다.")
+        #expect(system.text != nil && neural.text == nil)
+        speaker.speak("Done \u{2014} opened Żabka", language: "en")
+        #expect(neural.text == "Done \u{2014} opened Żabka")
+        neural.completion?("opened Żabka")
+        #expect(spoken == [SpokenAs(), SpokenAs(language: "en")])
     }
 
     @Test func speakerNamesKeepModelOrder() {
@@ -129,7 +201,7 @@ import Testing
         prefs.speakReplies = true
         let controller = SettingsController(l10n: .chinese, echoSettings: prefs)
         let player = Player()
-        let speaker = ReplySpeaker(settings: prefs, system: { player })
+        let speaker = ReplySpeaker(settings: prefs, system: { _ in player })
         var restarts = 0
         controller.onEchoCancellationChange = { restarts += 1 }
         controller.onRepliesDisabled = { speaker.resetVoice() }
@@ -153,7 +225,7 @@ import Testing
             needsConfirmation: false, stage: .rule, text: isDecline ? text : nil, question: isDecline ? nil : text)
         var snapshot = SessionSnapshot()
         let player = Player()
-        let speaker = ReplySpeaker(settings: try settings(), system: { player })
+        let speaker = ReplySpeaker(settings: try settings(), system: { _ in player })
         var changes: [String?] = []
         speaker.onChange = { changes.append($0) }
         let events: [SessionEvent] = [
@@ -178,7 +250,7 @@ import Testing
         ]
         for cause in causes {
             let player = Player()
-            let speaker = ReplySpeaker(settings: try settings(), system: { player })
+            let speaker = ReplySpeaker(settings: try settings(), system: { _ in player })
             var changes: [String?] = []
             speaker.onChange = { changes.append($0) }
             speaker.speak("Explanation")
@@ -195,7 +267,7 @@ import Testing
     @Test func stopAndLateCompletion() throws {
         let first = Player(), second = Player()
         var queue = [first, second]
-        let speaker: any ReplySpeaking = ReplySpeaker(settings: try settings(), system: { queue.removeFirst() })
+        let speaker: any ReplySpeaking = ReplySpeaker(settings: try settings(), system: { _ in queue.removeFirst() })
         var events: [String?] = []
         speaker.onChange = { events.append($0) }
         speaker.speak(" One ")
@@ -213,11 +285,33 @@ import Testing
         #expect(events == ["One", "Two", nil])
     }
 
+    @Test("The speaker says whether the reply it reports is an answer")
+    func answerIsMarkedWhileItIsSpoken() throws {
+        let settings = try settings()
+        settings.replyEngine = .kokoro
+        let system = Player(), neural = Player()
+        let speaker = ReplySpeaker(settings: settings, system: { _ in system }, neural: { _ in neural })
+        var seen: [Bool] = []
+        speaker.onChange = { _ in seen.append(speaker.isSpeakingAnswer) }
+        speaker.speak("The total is 42.", isAnswer: true)
+        // The system voice finishing a failed neural attempt is the same answer.
+        neural.completion?("42.")
+        #expect(speaker.isSpeakingAnswer)
+        system.completion?(nil)
+        #expect(seen == [true, false])
+
+        speaker.speak("Which one did you mean?")
+        #expect(seen == [true, false, false])
+        speaker.speak("It is 42.", isAnswer: true)
+        speaker.stop()
+        #expect(seen == [true, false, false, true, false])
+    }
+
     @Test func neuralFallbackKeepsOneEchoWindow() throws {
         let settings = try settings()
         settings.replyEngine = .kokoro
         let system = Player(), neural = Player()
-        let speaker = ReplySpeaker(settings: settings, system: { system }, neural: { _ in neural })
+        let speaker = ReplySpeaker(settings: settings, system: { _ in system }, neural: { _ in neural })
         var events: [String?] = []
         speaker.onChange = { events.append($0) }
         speaker.speak("你好。Hello.")
@@ -272,7 +366,7 @@ import Testing
         let settings = try settings()
         settings.replyEngine = .kokoro
         let output = Output(), engine = Synthesis(), system = Player()
-        let speaker = ReplySpeaker(settings: settings, system: { system }, neural: { _ in
+        let speaker = ReplySpeaker(settings: settings, system: { _ in system }, neural: { _ in
             SherpaTtsPlayback(engine: engine, output: output)
         })
         speaker.speak("Fail. Later.")
@@ -377,7 +471,7 @@ import Testing
         let center = Center(), output = Output(), system = Player(), engine = Synthesis()
         let prefs = try settings()
         prefs.replyEngine = .kokoro
-        let speaker = ReplySpeaker(settings: prefs, system: { system }, neural: { _ in
+        let speaker = ReplySpeaker(settings: prefs, system: { _ in system }, neural: { _ in
             SherpaTtsPlayback(engine: engine, output: output, center: center)
         })
         var changes: [String?] = []

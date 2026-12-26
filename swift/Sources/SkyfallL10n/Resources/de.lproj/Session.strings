@@ -192,6 +192,7 @@
 "status.capture" = "Bildschirmaufnahme fehlgeschlagen";
 "status.micFailed" = "Mikrofon konnte nicht gestartet werden (%@)";
 "status.voiceUnavailable" = "Sprache nicht verfügbar (Bibliothek sherpa-onnx, Modell Parakeet oder Silero VAD fehlt)";
+"status.qwen3Unavailable" = "Sprache nicht verfügbar (Bibliothek sherpa-onnx, Modell Qwen3-ASR oder Silero VAD fehlt)";
 "status.appleFailed" = "Spracherkennung von Apple nicht verfügbar (%@)";
 "status.walkFailed" = "Bildschirm konnte nicht gelesen werden (%@)";
 "status.cascadeFailed" = "Verarbeitung fehlgeschlagen (%@)";

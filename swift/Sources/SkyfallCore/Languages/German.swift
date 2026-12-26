@@ -38,6 +38,18 @@ extension Language {
                 "aktivitaetsanzeige": "activity monitor", "texteditor": "textedit",
             ]
         ),
+        // "Klick auf Sichern", and with the verb last "auf Sichern klicken",
+        // "den Link Hilfe anklicken".
+        clicks: ClickWords(
+            before: CommandWords.each(
+                ["klicke bitte", "klick bitte", "klicke mal", "klick mal", "klicke", "klick", "tippe auf", "tipp auf"],
+                ["auf den", "auf die", "auf das", "auf", "den", "die", "das", ""]
+            ),
+            after: ["anklicken", "klicken", "antippen"],
+            openings: ["bitte ", "kannst du ", "auf den ", "auf die ", "auf das ", "auf ", "den ", "die ", "das "],
+            endings: [" bitte"],
+            kinds: ["button", "knopf", "schaltfläche", "schaltflaeche", "taste", "link", "tab", "reiter"]
+        ),
         safety: SafetyWords(
             acts: [
                 // "Zuletzt gelöscht" is a folder: whole words.

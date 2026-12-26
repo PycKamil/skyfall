@@ -33,6 +33,13 @@ extension Language {
                 "correo": "mail", "navegador": "safari",
             ]
         ),
+        clicks: ClickWords(
+            before: CommandWords.each(
+                ["haz clic", "haz click", "hacer clic", "haga clic", "da clic", "dar clic", "clic", "click", "clica", "cliquea", "pincha"],
+                ["en el", "en la", "en", "sobre", ""]
+            ),
+            kinds: ["botón", "boton", "enlace", "pestaña"]
+        ),
         safety: SafetyWords(
             acts: [
                 // "Borradores" are drafts and "Eliminados" is a folder: whole
@@ -52,10 +59,13 @@ extension Language {
                     words: ["desinstalar", "desinstala", "desinstale", "desinstalen", "desinstalá"],
                     parts: ["desinstálal", "desinstalal", "desinstalarl"]
                 ),
-                // "Formato" is the Format menu, and "Restaurar" brings back.
+                // "Formato" is the Format menu, and "Restaurar" brings back,
+                // but in Latin America it also resets the settings.
                 .reset: WordList(words: [
                     "restablecer", "restablece", "restablezca", "reestablecer", "resetear", "resetea",
                     "formatear", "formatea", "formatee",
+                    "restaurar configuración", "restaurar configuracion",
+                    "restaurar la configuración", "restaurar la configuracion",
                 ]),
                 // "Enviados" is a mailbox and "envío" the shipping. Not
                 // "mandal": a mandala is a drawing.
@@ -88,7 +98,7 @@ extension Language {
                         "realizar transferencia", "realizar una transferencia", "realizar la transferencia",
                         "realiza una transferencia", "realiza la transferencia",
                     ],
-                    parts: ["págal", "pagal", "pagarl", "cómpral", "compral", "comprarl"]
+                    parts: ["págal", "pagal", "pagarl", "cómpral", "compral", "comprarl", "transferirl"]
                 ),
                 // Not "aceptar": it is the OK button.
                 .agree: WordList(words: ["confirmar", "confirma", "confirme"]),
@@ -103,6 +113,7 @@ extension Language {
                     "cierra sesión", "cierra sesion", "cierra la sesión", "cierra la sesion", "desconectarse",
                 ]),
             ],
+            controls: spanishControls,
             // "Papelera" in Spain, "Basurero" in Latin America.
             trash: WordList(parts: ["papelera", "basurero"]),
             changes: [
@@ -163,6 +174,47 @@ extension Language {
         ),
         commands: spanishCommands
     )
+
+    /// The buttons English has in `controls`: "Anular suscripción" in Spain,
+    /// "Cancelar suscripción" in Latin America. Not "bloquear", "desactivar"
+    /// or "desplegar" alone: they are also Lock, Turn Off and Expand. Only a
+    /// person takes an "a": "Bloquear a Ana". "Reservar libro" and "Pedido
+    /// anticipado" are Pre-Order in Books.
+    private static let spanishControls: WordList = {
+        let each = CommandWords.each
+        // "Suscripción", "la suscripción", "mi suscripción", "tu suscripción".
+        func its(_ article: String, _ nouns: [String]) -> [String] { nouns + each([article, "mi", "tu"], nouns) }
+        let subscription = its("la", ["suscripción", "suscripcion", "membresía", "membresia"])
+        let unsubscribe = each(["cancelar", "cancela", "anular", "anula"], subscription)
+            + ["darse de baja", "darme de baja", "dar de baja", "desuscribirse", "desuscribirme"]
+        let subscribe = ["suscribirse", "suscribirme", "suscríbete", "suscribete", "suscribite"]
+        let trial = each(["prueba", "la prueba", "mi prueba", "tu prueba"], ["gratis", "gratuita"])
+            + its("el", ["periodo de prueba", "período de prueba"])
+        let computer = ["equipo", "el equipo", "mac", "el mac", "la mac", "ordenador", "el ordenador", "computadora", "la computadora"]
+        return WordList(
+            exact: unsubscribe + subscribe + [
+                "fusionar", "combinar", "reiniciar", "apagar", "revocar", "donar", "implementar", "reservar", "pujar",
+                "pedido anticipado", "pedir libro",
+            ],
+            openings: unsubscribe
+                + each(["finalizar"], subscription)
+                + each(["cancelar", "cancela", "anular", "anula"],
+                       its("la", ["reserva", "reservación", "reservacion"]) + its("el", ["plan", "pedido"]))
+                + each(["cerrar", "cancelar", "desactivar"], its("la", ["cuenta"]))
+                + each(["mejorar", "mejora", "actualizar", "actualiza"], its("el", ["plan"]))
+                + each(subscribe, ["ahora", "y", "e"])
+                + each(["iniciar", "inicia", "empezar", "empieza", "comenzar", "comienza"], trial)
+                + each(["bloquear"], [
+                    "a", "al", "contacto", "este contacto", "persona", "esta persona", "remitente", "este remitente",
+                    "usuario", "este usuario", "número", "este número", "y reportar", "y denunciar", "e informar",
+                ])
+                + each(["reiniciar", "apagar"], ["ahora"] + computer)
+                + each(["limpiar"], ["historial", "el historial", "todo", "datos", "los datos"])
+                + each(["reservar", "reserva", "alquilar", "alquila", "rentar", "renta", "pujar"], ["ahora"])
+                + each(["implementar", "desplegar"], ["ahora", "en producción", "a producción"])
+                + ["revocar", "donar", "dona ahora", "hacer una donación", "haz una donación", "reservar libro", "reservar el libro"]
+        )
+    }()
 
     /// "Para", "ya para", "detente, por favor", "no, espera". A "no" before one
     /// of these is a comma away from it: the opposite is "no pares". Before

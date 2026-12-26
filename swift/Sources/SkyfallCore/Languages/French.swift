@@ -27,6 +27,20 @@ extension Language {
                 "courrier": "mail", "navigateur": "safari", "calculette": "calculator", "meteo": "weather",
             ]
         ),
+        clicks: ClickWords(
+            before: CommandWords.each(
+                ["clique", "cliquez", "cliquer", "clic", "fais un clic", "faites un clic"], ["sur le", "sur la", "sur", ""]
+            ),
+            kinds: ["bouton", "lien", "onglet"]
+        ),
+        pointing: PointWords(
+            before: CommandWords.each(
+                ["montre-moi", "montre moi", "montrez-moi", "montrez moi"],
+                ["le bouton", "mon", "ma", "mes", "le", "la", "les"]
+            ),
+            endings: ["s'il te plaît", "s'il te plait", "s'il vous plaît", "s'il vous plait", "stp", "merci"],
+            joiners: ["et", "puis", "ensuite", "then", "and"]
+        ),
         safety: SafetyWords(
             acts: [
                 // "Supprimés récemment" is a folder: whole words. Not

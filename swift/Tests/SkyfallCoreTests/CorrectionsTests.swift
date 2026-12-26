@@ -84,6 +84,70 @@ import Testing
         #expect(lineSaying("", in: lines) == nil)
     }
 
+    private func pick(_ index: Int?, p: Double = 0.99, sure: Double = 0.95, from lines: [ScreenLine]) throws -> String? {
+        let model = RouteTestModel()
+        model.decideResult = ModelDecision(index: index, p: p)
+        model.verifyAnswer = VerifyResult(text: "", pYes: sure, firstTokenMs: 0, totalMs: 0)
+        return try pickedLine("click the button to remove it", in: lines, model: model, threshold: 0.9)?.text
+    }
+
+    @Test("The model picks a line it is sure of, and never one of two that read the same")
+    func picked() throws {
+        let lines = [line("Export"), line("Delete Sheet", y: 0.3), line("Cancel", y: 0.5), line("Cancel", y: 0.7)]
+        #expect(try pick(1, from: lines) == "Delete Sheet")
+        #expect(try pick(nil, from: lines) == nil)
+        #expect(try pick(1, p: 0.8, from: lines) == nil)
+        #expect(try pick(1, sure: 0.4, from: lines) == nil)
+        #expect(try pick(2, from: lines) == nil)
+        #expect(try pick(0, from: []) == nil)
+        // A sentence and a single letter are not offered at all.
+        #expect(try pick(0, from: [line("x"), line(String(repeating: "word ", count: 20))]) == nil)
+    }
+
+    @Test("A line read from the front window is placed on the whole screen")
+    func placedOnTheScreen() {
+        let line = placed(ScreenLine(text: "Save", frame: CGRect(x: 0.5, y: 0.5, width: 0.2, height: 0.1)),
+            in: CGRect(x: 0.25, y: 0.5, width: 0.5, height: 0.25))
+        #expect(line.text == "Save")
+        #expect(abs(line.frame.midX - 0.55) < 1e-9 && abs(line.frame.midY - 0.6375) < 1e-9)
+    }
+
+    @Test("The screen is looked at for clicks, and for nothing else")
+    func whenToLook() {
+        func looks(_ task: String, _ route: Route) -> Bool {
+            looksAtScreen(ActArgs(
+                task: task, treeFile: nil, image: URL(fileURLWithPath: "/screen.png"), threshold: 0.9, noVision: false,
+                shortlist: nil, model: URL(fileURLWithPath: "/model"), litertLib: nil, dispatchDir: nil
+            ), route: route)
+        }
+        #expect(looks("click Reject all", .decline))
+        #expect(looks("kliknij Odrzuć", .decline))
+        #expect(looks("reject all", .click))
+        #expect(!looks("translate this page", .decline))
+        #expect(!looks("clickbait articles", .decline))
+    }
+
+    @Test("What is to be clicked, in every language", arguments: [
+        ("Click on the Save button", "save"), ("tap Reject all.", "reject all"),
+        ("kliknij przycisk Zapisz", "zapisz"), ("Kliknij w Ustawienia", "ustawienia"),
+        ("haz clic en el botón Guardar", "guardar"), ("pincha en Ajustes", "ajustes"),
+        ("clique sur Enregistrer", "enregistrer"), ("cliquez sur le bouton Annuler", "annuler"),
+        ("Klick auf Sichern", "sichern"), ("klicke bitte auf den Button Weiter.", "weiter"), ("tippe auf Senden", "senden"),
+        ("auf Sichern klicken", "sichern"), ("Kannst du den Link Hilfe anklicken?", "hilfe"), ("klick auf Alle ablehnen bitte", "alle ablehnen"),
+        ("저장 버튼을 눌러줘", "저장"), ("설정 클릭해 주세요", "설정"),
+        ("请点击保存按钮", "保存"), ("點一下設定", "設定"),
+    ])
+    func clickTargets(_ request: String, _ target: String) {
+        #expect(Language.clickTarget(request) == target)
+    }
+
+    @Test("Other requests ask for no click", arguments: [
+        "press 7", "open Safari", "click", "kliknij", "naciśnij spację", "abre Notas", "klicken", "tippe Hallo", "drück die Leertaste", "눌러줘", "打开备忘录", "what does click mean",
+    ])
+    func noClick(_ request: String) {
+        #expect(Language.clickTarget(request) == nil)
+    }
+
     @Test("Slow work is given up on, and nothing new starts until it ends")
     func impatient() {
         let runner = ImpatientRunner()

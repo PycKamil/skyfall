@@ -81,8 +81,12 @@ public final class AppleSpeechEngine: @unchecked Sendable {
     }
 
     private let locale: Locale
-    /// Names the user is likely to say.
-    private let hints: [String]
+    /// Names of apps the user is likely to say.
+    private let baseHints: [String]
+    /// Words on the screen, then `baseHints`.
+    private var hints: [String]
+    /// Counts changes of `hints`, for an analyzer that is just starting.
+    private var hintsGeneration = 0
     private let lock = NSLock()
     private var run: Run?
     /// Counts starts and stops: a replacement that comes too late is dropped.
@@ -106,7 +110,35 @@ public final class AppleSpeechEngine: @unchecked Sendable {
 
     public init(language: String = "en-US", hints: [String] = []) {
         locale = Locale(identifier: language)
-        self.hints = Array(hints.prefix(Self.maxHints))
+        baseHints = Array(hints.prefix(Self.maxHints))
+        self.hints = baseHints
+    }
+
+    /// Current merged hint list (visible to unit tests).
+    var currentHints: [String] { withLock { hints } }
+
+    /// Put the words on the screen ahead of the installed app names.
+    ///
+    /// An analyzer takes hints only before its first audio: later ones are
+    /// ignored, even when nobody has spoken yet (measured on macOS 27.3). So
+    /// one that has not heard a word is replaced, and what it was given last is
+    /// replayed. Once words were heard, the hints wait for the next phrase.
+    public func updateScreenHints(_ screenTerms: [String]) {
+        withLock {
+            var seen = Set<String>()
+            var merged: [String] = []
+            for term in screenTerms + baseHints {
+                let key = term.lowercased()
+                guard !key.isEmpty, seen.insert(key).inserted else { continue }
+                merged.append(term)
+                if merged.count >= Self.maxHints { break }
+            }
+            guard merged != hints else { return }
+            hints = merged
+            hintsGeneration += 1
+            guard running, let run, !run.heardWords else { return }
+            replaceLocked(run, replaying: Array(run.audio.suffix(Self.idleReplaySamples)))
+        }
     }
 
     deinit { run?.end() }
@@ -190,11 +222,6 @@ public final class AppleSpeechEngine: @unchecked Sendable {
         )
         let modules: [any SpeechModule] = [detector, transcriber]
         let analyzer = SpeechAnalyzer(modules: modules)
-        if !hints.isEmpty {
-            let context = AnalysisContext()
-            context.contextualStrings[.general] = hints
-            try await analyzer.setContext(context)
-        }
         let (sequence, input) = AsyncStream<AnalyzerInput>.makeStream()
         let new = Run(
             analyzer: analyzer,
@@ -231,15 +258,34 @@ public final class AppleSpeechEngine: @unchecked Sendable {
             },
             Task { _ = try? await analyzer.analyzeSequence(sequence) },
         ]
-        let current = withLock { () -> Bool in
-            guard running, self.epoch == epoch else { return false }
-            run = new
-            let waiting = backlog
-            backlog.removeAll()
-            feed(waiting, to: new)
-            return true
+        // Hints may change while this starts, and it takes none after audio.
+        var applied: Int?
+        while true {
+            let (latest, generation) = withLock { (hints, hintsGeneration) }
+            if generation != applied {
+                let context = AnalysisContext()
+                context.contextualStrings[.general] = latest
+                do {
+                    try await analyzer.setContext(context)
+                } catch {
+                    new.end()
+                    throw error
+                }
+                applied = generation
+            }
+            let installed = withLock { () -> Bool? in
+                guard running, self.epoch == epoch else { return false }
+                guard hintsGeneration == generation else { return nil }
+                run = new
+                let waiting = backlog
+                backlog.removeAll()
+                feed(waiting, to: new)
+                return true
+            }
+            guard let installed else { continue }
+            if !installed { new.end() }
+            return
         }
-        if !current { new.end() }
     }
 
     private func heard(_ text: String, isFinal: Bool, until end: Double, by source: Run) {

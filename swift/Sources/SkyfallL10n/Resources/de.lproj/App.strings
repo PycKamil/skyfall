@@ -6,6 +6,7 @@
 "menu.settings" = "Einstellungen …";
 "menu.checkUpdates" = "Nach Updates suchen …";
 "menu.updateTo" = "Auf %@ aktualisieren …";
+"menu.newModel" = "Modell auf %@ aktualisieren …";
 "menu.working" = "Arbeitet für %@";
 "menu.quit" = "Beenden";
 
@@ -22,9 +23,9 @@
 "policy.allButton" = "In allen Apps erlauben";
 
 // Voice
-"voice.preview" = "Hallo, ich bin Skyfall. So klinge ich.";
 "voice.runtime" = "Laufzeitumgebung für Sprache";
 "voice.parakeet" = "Sprachmodell Parakeet";
+"voice.qwen3ASR" = "Sprachmodell Qwen3-ASR";
 "voice.detector" = "Stimmerkennung";
 "voice.missing" = "Sprache aus. Nicht installiert: %@. Lade es unter „Einstellungen“ › „Modelle“";
 "voice.microphone" = "Mikrofon";
