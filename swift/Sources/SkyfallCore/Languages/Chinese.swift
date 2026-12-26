@@ -1,8 +1,8 @@
 extension Language {
     /// Traditional and Simplified, as both are "zh" and share many words. Nothing
     /// separates words, so most are `parts`. Buttons are worded as macOS words them,
-    /// Traditional first. Requests are read for safety only: the rules that open and
-    /// quit apps know no Chinese verb yet.
+    /// Traditional first. Navigation commands match the whole request so that a
+    /// negation or a second instruction cannot be dropped.
     static let chinese = Language(
         code: "zh",
         attachesEndings: true,
@@ -124,6 +124,27 @@ extension Language {
                 parts: ["郵件", "邮件", "微信", "wechat", "釘釘", "钉钉", "dingtalk", "飛書", "飞书"]
             ),
             terminalApps: WordList(parts: ["終端", "终端"])
+        ),
+        commands: CommandWords(
+            openings: [], endings: [],
+            whole: [
+                "scroll down": [
+                    "向下捲動", "往下捲動", "向下滾動", "往下滾動", "向下滚动", "往下滚动",
+                    "向下滾", "往下滾", "向下滚", "往下滚", "往下滾一點", "往下滚一点",
+                ],
+                "scroll up": [
+                    "向上捲動", "往上捲動", "向上滾動", "往上滾動", "向上滚动", "往上滚动",
+                    "向上滾", "往上滾", "向上滚", "往上滚", "往上滾一點", "往上滚一点",
+                ],
+                "new tab": ["開新分頁", "新增分頁", "開啟新分頁", "新建标签页", "打开新标签页"],
+                "next tab": [
+                    "下一個分頁", "切換到下一個分頁", "下一个标签页", "切换到下一个标签页",
+                ],
+                "previous tab": [
+                    "上一個分頁", "切換到上一個分頁", "上一个标签页", "切换到上一个标签页",
+                ],
+            ],
+            starts: [:]
         )
     )
 }
