@@ -12,6 +12,8 @@
 - **Fix:** "Show me the Plugins button" points at the one control called "Plugins"
   instead of clicking it, and "Where is…" that finds nothing asks instead of clicking
   something.
+- **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari,
+  in every language Skyfall takes requests in.
 
 ## 0.4.0 — 2026-12-25
 
