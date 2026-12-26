@@ -17,4 +17,11 @@ import Testing
         #expect(pickFrontWindowFrame(focused: tiny) { [tiny, window] } == window)
         #expect(pickFrontWindowFrame(focused: nil) { [tiny, window] } == window)
     }
+
+    @Test("Hidden apps and minimized windows are not on screen")
+    func hiddenOrMinimized() {
+        #expect(!windowIsOnScreen(hidden: true, minimized: false))
+        #expect(!windowIsOnScreen(hidden: false, minimized: true))
+        #expect(windowIsOnScreen(hidden: false, minimized: false))
+    }
 }

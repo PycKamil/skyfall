@@ -45,8 +45,7 @@ public func readWindow(pid: pid_t, elements: [Element], limit: Int = 20_000, bud
 
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, axMessagingTimeout)
-    let window = axCopyAttribute(app, "AXFocusedWindow").0.flatMap(axElement(of:))
-        ?? axCopyAttribute(app, "AXMainWindow").0.flatMap(axElement(of:))
+    let window = frontWindowElement(app)
     let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(budgetMs * 1_000_000)
     var length = 0
     /// With each element, the name of the control it is in.
@@ -102,17 +101,32 @@ public func workingWindowFrame(pid: pid_t) -> CGRect? {
     frontWindowFrame(pid: pid)
 }
 
+/// A window can only be read or used as the front window when its app is not
+/// hidden and the window is not minimized.
+func windowIsOnScreen(hidden: Bool, minimized: Bool) -> Bool {
+    !hidden && !minimized
+}
+
+/// The focused (or main) window of `app`, unless the app is hidden or the
+/// window is minimized.
+func frontWindowElement(_ app: AXUIElement) -> AXUIElement? {
+    let appAttrs = axCopyAttributes(app, ["AXFocusedWindow", "AXMainWindow", "AXHidden"])
+    guard let window = appAttrs["AXFocusedWindow"].flatMap(axElement(of:))
+        ?? appAttrs["AXMainWindow"].flatMap(axElement(of:))
+    else { return nil }
+    let minimized = cfToBool(axCopyAttributes(window, ["AXMinimized"])["AXMinimized"]) ?? false
+    guard windowIsOnScreen(hidden: cfToBool(appAttrs["AXHidden"]) ?? false, minimized: minimized)
+    else { return nil }
+    return window
+}
+
 /// The focused (or main) window of `pid` as Accessibility reports it.
 func focusedWindowFrame(pid: pid_t) -> CGRect? {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, axMessagingTimeout)
-    let appAttrs = axCopyAttributes(app, ["AXFocusedWindow", "AXMainWindow", "AXHidden"])
-    guard !(cfToBool(appAttrs["AXHidden"]) ?? false) else { return nil }
-    let window = appAttrs["AXFocusedWindow"].flatMap(axElement(of:))
-        ?? appAttrs["AXMainWindow"].flatMap(axElement(of:))
-    guard let attrs = window.map({ axCopyAttributes($0, ["AXPosition", "AXSize", "AXMinimized"]) }),
-        !(cfToBool(attrs["AXMinimized"]) ?? false),
-        let position = axPoint(attrs["AXPosition"]), let size = axSize(attrs["AXSize"])
+    guard let window = frontWindowElement(app) else { return nil }
+    let attrs = axCopyAttributes(window, ["AXPosition", "AXSize"])
+    guard let position = axPoint(attrs["AXPosition"]), let size = axSize(attrs["AXSize"])
     else { return nil }
     return CGRect(x: position.0, y: position.1, width: size.0, height: size.1)
 }
