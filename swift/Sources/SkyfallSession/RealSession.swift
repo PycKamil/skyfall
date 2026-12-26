@@ -4462,7 +4462,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func firstPlannedStep(
         _ active: ActiveRequest, after decision: Decision, target: TargetInfo
     ) async -> Decision? {
-        guard !decision.requiresAnswer else { return nil }
+        guard !decision.requiresAnswer || decision.isDisputed else { return nil }
         switch decision.actions.first {
         // Which address was meant is only the user's to say.
         case .ask?, .decline?: if addressQuestion(active.info.text) != nil { return nil }
@@ -4474,7 +4474,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         guard case .act(let planned) = await planLiveStep(
             active, goal: active.info.text, history: [], threshold: firstStepThreshold
-        ) else { return nil }
+        ), !decision.disputes(planned) else { return nil }
         return planned
     }
 

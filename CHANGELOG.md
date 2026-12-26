@@ -14,6 +14,10 @@
   something.
 - **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari,
   in every language Skyfall takes requests in.
+- **Fix:** Skyfall asks which control you mean when it is not sure or two have the same
+  name, instead of clicking one of them, and your "yes" goes on with the whole request.
+- **Fix:** searching finds the page's own search box on sites such as YouTube and GitHub.
+- **Fix:** the beginning of a sentence said right after another one is no longer lost.
 
 ## 0.4.0 — 2026-12-25
 
