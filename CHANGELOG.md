@@ -70,6 +70,11 @@
   French apps too, "oui" or "non" answers a question, "arrête" or "attends" stops a
   running request, and apps are known by their French names. A control on the screen goes
   before a translated name: "open plans" clicks a "Plans" link, and opens Maps without one.
+- **Japanese:** "Safariを開いて", "下にスクロールして", "新しいタブを開いて", "保存を押して",
+  "こんにちはと入力して" or "猫を検索して" work at once, as they do in English. Deleting,
+  sending, paying and the like ask for Confirm in Japanese apps too, "はい" or "いいえ"
+  answers a question, "止めて" stops a running request, and apps are known by their
+  Japanese names. The interface and spoken replies stay in English.
 - **Fix:** "click Threads" in Slack only highlighted the row and said it was done. Rows in
   web pages and in apps built on them now get a real mouse click.
 - **Fix:** "What reminders do I have?" could get "I do not have access to your personal

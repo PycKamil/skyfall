@@ -240,7 +240,7 @@
 "voice.language" = "Language";
 "voice.language.apple" = "Only for Apple SpeechAnalyzer.";
 "voice.language.qwen3ASR" = "Qwen3-ASR detects Mandarin, English and mixed speech automatically.";
-"voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean, Chinese, Spanish, Polish and French; its instant commands know English, Spanish, Polish and a little Korean.";
+"voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean, Chinese, Spanish, Polish, French and Japanese; its instant commands know English, Spanish, Polish, Japanese and a little Korean.";
 "voice.level" = "Input level";
 "voice.off" = "Not listening";
 "voice.ignoreMac" = "Ignore sound from this Mac";
