@@ -21,6 +21,12 @@ struct CommandWords: Sendable {
     /// What a request starts with, to the English for it, the longest first.
     /// Each ends in a space.
     private(set) var starts: [(said: String, english: String)] = []
+    /// What a request ends with where the verb comes last, to the English its
+    /// object goes after: "猫を検索して" is "search for 猫". Not when the object
+    /// has one of `unless` in it: that asks for more than one thing.
+    private(set) var ends: [(said: String, english: String, unless: [String])] = []
+    /// Nothing separates `endings` from what is before them: "閉じてください".
+    private var attachesEndings = false
     /// What a request starts and ends with, around something else: "busca …
     /// en esta página" is "find … on this page".
     private(set) var around: [(start: String, end: String, english: (start: String, end: String))] = []
@@ -58,7 +64,8 @@ struct CommandWords: Sendable {
         openings: [String], endings: [String], whole: [String: [String]], starts: [String: [String]],
         around: [(english: (start: String, end: String), starts: [String], ends: [String])] = [],
         unchanged: [String] = [], fields: [String] = [], joiners: [String] = [],
-        opensThenGoesOn: Bool = false
+        opensThenGoesOn: Bool = false,
+        ends: [(english: String, said: [String], unless: [String])] = [], attachesEndings: Bool = false
     ) {
         self.openings = openings
         self.endings = endings
@@ -85,6 +92,9 @@ struct CommandWords: Sendable {
         self.fields = Set(fields)
         self.joiners = Set(joiners)
         self.opensThenGoesOn = opensThenGoesOn
+        self.ends = ends.flatMap { entry in entry.said.map { (said: $0, english: entry.english + " ", unless: entry.unless) } }
+            .sorted { $0.said.count > $1.said.count }
+        self.attachesEndings = attachesEndings
         let said = Array(self.whole.keys) + startPairs.map { $0.said } + aroundPairs.map { $0.start }
         firstWords = Set(said.compactMap { $0.split(separator: " ").first.map(String.init) })
         verbs = Set(self.whole.keys.filter { !$0.contains(" ") })
@@ -100,13 +110,19 @@ struct CommandWords: Sendable {
     /// The request in the English the rules read, or nil when it starts with
     /// no command of this language.
     func english(for request: String) -> String? {
-        guard !whole.isEmpty || !starts.isEmpty else { return nil }
+        guard !whole.isEmpty || !starts.isEmpty || !ends.isEmpty else { return nil }
         let text = request.precomposedStringWithCanonicalMapping
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "¿¡")))
         let lowered = text.lowercased()
         // What follows a command is cut out of `text` by its place in `lowered`.
         guard lowered.count == text.count else { return nil }
         let plain = withoutEndings(lowered)
+        if let end = ends.first(where: { plain.hasSuffix($0.said) }) {
+            let object = text.prefix(plain.count - end.said.count).trimmingCharacters(in: .whitespaces)
+            let quoted = object.hasPrefix("「") && object.hasSuffix("」") && object.count > 2
+            guard !object.isEmpty, quoted || !end.unless.contains(where: object.contains) else { return nil }
+            return end.english + (quoted ? String(object.dropFirst().dropLast()) : object)
+        }
         guard let first = plain.split(separator: " ", maxSplits: 1).first, firstWords.contains(String(first)) else { return nil }
         if let english = whole[plain] { return english }
         if unchanged.contains(where: (plain + " ").hasPrefix) { return nil }
@@ -158,11 +174,12 @@ struct CommandWords: Sendable {
     private func withoutEndings(_ lowered: String) -> String {
         func trimmed(_ text: Substring) -> Substring {
             var text = text
-            while let last = text.last, last.isWhitespace || ".,!?".contains(last) { text = text.dropLast() }
+            while let last = text.last, last.isWhitespace || ".,!?。、！？".contains(last) { text = text.dropLast() }
             return text
         }
         var rest = trimmed(lowered[...])
-        while let ending = endings.first(where: { rest.hasSuffix(" " + $0) }) {
+        let gap = attachesEndings ? "" : " "
+        while let ending = endings.first(where: { rest.hasSuffix(gap + $0) && rest.count > $0.count }) {
             rest = trimmed(rest.dropLast(ending.count))
         }
         return String(rest)

@@ -20,9 +20,16 @@ struct WordList: Sendable {
     var parts: [String] = []
     /// Taken out of the text before `parts` are looked for.
     var except: [String] = []
+    /// Anywhere, whatever `except` says: "削除したい" is a wish, "削除した" is
+    /// what somebody did.
+    var always: [String] = []
+    /// What the text ends with, also inside a longer word.
+    var endings: [String] = []
 
-    var entries: [String] { exact + first + openings + words + parts + except }
-    var isEmpty: Bool { exact.isEmpty && first.isEmpty && openings.isEmpty && words.isEmpty && parts.isEmpty }
+    var entries: [String] { exact + first + openings + words + parts + except + always + endings }
+    var isEmpty: Bool {
+        exact.isEmpty && first.isEmpty && openings.isEmpty && words.isEmpty && parts.isEmpty && always.isEmpty && endings.isEmpty
+    }
 
     /// Every entry is lowercase, with a space for anything but letters and
     /// digits: "don t save".
@@ -35,6 +42,7 @@ struct WordList: Sendable {
             let padded = " \(text) "
             if words.contains(where: { padded.contains(" \($0) ") }) { return true }
         }
+        if always.contains(where: text.contains) || endings.contains(where: text.hasSuffix) { return true }
         guard parts.contains(where: text.contains) else { return false }
         let rest = except.reduce(text) { $0.replacingOccurrences(of: $1, with: " ") }
         return parts.contains(where: rest.contains)

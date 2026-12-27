@@ -35,10 +35,10 @@ private func withoutOpening(_ text: String) -> String {
             let opening = politeOpenings.first(where: { opening in
                 guard lowered.hasPrefix(opening) else { return false }
                 guard let next = lowered.dropFirst(opening.count).first else { return false }
-                return next == " " || next == ","
+                return next == " " || next == "," || next == "、"
             })
         else { return rest }
-        let after = rest.dropFirst(opening.count).drop { $0 == " " || $0 == "," }
+        let after = rest.dropFirst(opening.count).drop { $0 == " " || $0 == "," || $0 == "、" }
         // "Hey" alone is not a request with something taken off.
         guard !after.isEmpty else { return rest }
         rest = String(after)

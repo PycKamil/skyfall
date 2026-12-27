@@ -46,7 +46,7 @@ extension Language {
     }
 
     private func appRequest(in task: String) -> AppRequest? {
-        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?~"))
+        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?~。、！？"))
         var rest = task.precomposedStringWithCanonicalMapping.trimmingCharacters(in: edges)
         if let verb = apps.turnOnFirst.first(where: { rest.lowercased().hasPrefix($0 + " ") }) {
             let name = withoutPoliteEnding(String(rest.dropFirst(verb.count)))
