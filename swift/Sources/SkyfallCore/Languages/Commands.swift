@@ -158,7 +158,7 @@ struct CommandWords: Sendable {
     private func withoutEndings(_ lowered: String) -> String {
         func trimmed(_ text: Substring) -> Substring {
             var text = text
-            while let last = text.last, last.isWhitespace || ".,!?".contains(last) { text = text.dropLast() }
+            while let last = text.last, last.isWhitespace || ".,!?。！？".contains(last) { text = text.dropLast() }
             return text
         }
         var rest = trimmed(lowered[...])
