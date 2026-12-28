@@ -53,6 +53,7 @@ private final class AgentBox: @unchecked Sendable {
 final class ActiveRequest: @unchecked Sendable {
     let info: RequestInfo
     let cancelled = CancelFlag()
+    let visionCancellation = VisionCancellationToken()
     private let lock = NSLock()
 
     // Confirmation.
@@ -85,6 +86,8 @@ final class ActiveRequest: @unchecked Sendable {
     var planIndex = 0
     var target: TargetInfo?
     var decision: Decision?
+    /// The configured answerer captured for the latest decision, if any.
+    var visionAnswererForDecision: (any VisionAnswerer)?
     var expectedAppName: String?
     var expectedPid: Int32 = 0
     var actionCount = 0
@@ -169,6 +172,20 @@ final class CancelFlag: @unchecked Sendable {
         defer { lock.unlock() }
         return value
     }
+}
+
+/// How a session picks its visual-question-answering adapter.
+public enum VisionAdapterMode {
+    case configured
+    case disabled
+    case custom(any VisionAnswerer)
+}
+
+/// The configured adapter snapshot a `.configured` session was built from.
+private enum VisionConfiguredSnapshot: Equatable {
+    case disabled
+    case configured(VisionAdapterConfig)
+    case invalid
 }
 
 /// A decision prepared from a stable partial. It is only consumed after the
@@ -405,7 +422,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Round 10 phase 3: the AXObserver-backed tree freshness cache.
     private let treeFreshness = TreeFreshness()
     /// Reuses the grounding of an unchanged screenshot.
-    private let visionCache = VisionCache()
+    private var visionCache = VisionCache()
+    /// Optional visual-question-answering adapter, separate from grounding.
+    private var visionAnswerer: (any VisionAnswerer)?
+    /// Why the configured vision adapter could not be built; non-nil means off.
+    private var visionConfigError: String?
+    /// How this session picks its vision adapter; `.configured` can reload.
+    private let visionAdapterMode: VisionAdapterMode
+    /// UserDefaults backing `VisionAnswerSettings` for `.configured` sessions.
+    private let visionDefaults: UserDefaults
+    /// Immutable snapshot of the config the installed configured answerer was built from.
+    private var visionSnapshot: VisionConfiguredSnapshot = .disabled
     /// One user of the model at a time: a cascade is several calls that share
     /// the engine's prepared sessions, so a background prefill or a
     /// speculative decide must not run in between.
@@ -688,7 +715,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         micEnabled: Bool = true, modelsRoot: URL? = nil,
         liveSettings: LiveSettings = LiveSettings(),
         actionLog: ActionLog = .shared,
-        voiceEngine: VoiceEngineKind? = nil
+        voiceEngine: VoiceEngineKind? = nil,
+        visionAdapter: VisionAdapterMode = .disabled,
+        visionDefaults: UserDefaults = .standard
     ) {
         self.micEnabled = micEnabled
         self.modelsRoot = modelsRoot ?? SkyfallCore.modelRoot()
@@ -696,8 +725,143 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         self.actionLog = actionLog
         self.policyValue = liveSettings.policy
         self.voiceEngineKind = voiceEngine ?? VoiceSettings().engine
+        self.visionAdapterMode = visionAdapter
+        self.visionDefaults = visionDefaults
+        switch visionAdapter {
+        case .disabled:
+            self.visionAnswerer = nil
+            self.visionConfigError = nil
+        case .custom(let answerer):
+            self.visionAnswerer = answerer
+            self.visionConfigError = nil
+        case .configured:
+            do {
+                if let config = try VisionAdapterConfig.configuredForApp(defaults: visionDefaults) {
+                    self.visionAnswerer = try config.makeAnswerer()
+                    self.visionSnapshot = .configured(config)
+                } else {
+                    self.visionAnswerer = nil
+                    self.visionSnapshot = .disabled
+                }
+                self.visionConfigError = nil
+            } catch {
+                self.visionAnswerer = nil
+                self.visionSnapshot = .invalid
+                self.visionConfigError = "\(error)"
+            }
+        }
         // Made here: it is used from several threads, and lazy is not safe there.
         _ = screenWords
+    }
+
+    /// A non-sensitive diagnostic for a vision adapter configuration error.
+    public var visionAdapterConfigurationError: String? { withLock { visionConfigError } }
+
+    private func currentVisionConfiguredSnapshot() -> VisionConfiguredSnapshot {
+        do {
+            if let config = try VisionAdapterConfig.configuredForApp(defaults: visionDefaults) {
+                return .configured(config)
+            }
+            return .disabled
+        } catch {
+            return .invalid
+        }
+    }
+
+    /// Invalidate the old adapter before a new request when defaults changed
+    /// outside Settings. The request then falls back to the built-in path
+    /// instead of capturing or posting to the old recipient.
+    private func refreshConfiguredVisionAuthorization() {
+        guard case .configured = visionAdapterMode else { return }
+        let current = currentVisionConfiguredSnapshot()
+        withLock {
+            guard visionAnswerer != nil, visionSnapshot != current else { return }
+            visionAnswerer = nil
+            visionCache = VisionCache()
+        }
+    }
+
+    /// Live check for the immutable adapter snapshot: a changed endpoint,
+    /// model, or consent invalidates the old adapter and cancels its transport.
+    /// A request bound to an answerer replaced by reload is refused without
+    /// disturbing the newly installed adapter.
+    private func configuredVisionAuthorized(
+        active: ActiveRequest?, expected: (any VisionAnswerer)? = nil
+    ) -> Bool {
+        guard case .configured = visionAdapterMode else { return true }
+        let current = currentVisionConfiguredSnapshot()
+        let authorized = withLock { () -> Bool in
+            let snapshotMatches = visionSnapshot == current
+            let installed = visionAnswerer
+            let expectedMatches: Bool
+            if let expected {
+                expectedMatches = installed != nil
+                    && (installed as AnyObject) === (expected as AnyObject)
+            } else {
+                expectedMatches = installed != nil
+            }
+            if snapshotMatches, expectedMatches { return true }
+            if !snapshotMatches, installed != nil {
+                visionAnswerer = nil
+                visionCache = VisionCache()
+            }
+            return false
+        }
+        if !authorized {
+            active?.visionCancellation.cancel()
+        }
+        return authorized
+    }
+
+    private func visionAuthorizationCheck(
+        active: ActiveRequest?, expected: (any VisionAnswerer)?
+    ) -> (() -> Bool)? {
+        guard case .configured = visionAdapterMode else { return nil }
+        return { [weak self] in
+            self?.configuredVisionAuthorized(active: active, expected: expected) ?? false
+        }
+    }
+
+    /// Re-read the vision adapter settings after Settings changed them.
+    /// Only a `.configured` session follows the settings; `.disabled` and
+    /// `.custom` sessions keep what they were given. The old authorization is
+    /// invalidated and its transport cancelled before the replacement is built.
+    public func reloadVisionAdapter() {
+        guard case .configured = visionAdapterMode else { return }
+        withLock {
+            request?.visionCancellation.cancel()
+            visionAnswerer = nil
+            visionSnapshot = .disabled
+            visionConfigError = nil
+            visionCache = VisionCache()
+        }
+        let answerer: (any VisionAnswerer)?
+        let errorText: String?
+        let snapshot: VisionConfiguredSnapshot
+        do {
+            if let config = try VisionAdapterConfig.configuredForApp(defaults: visionDefaults) {
+                let built = try config.makeAnswerer()
+                snapshot = .configured(config)
+                answerer = built
+            } else {
+                snapshot = .disabled
+                answerer = nil
+            }
+            errorText = nil
+        } catch {
+            snapshot = .invalid
+            answerer = nil
+            errorText = "\(error)"
+        }
+        withLock {
+            visionAnswerer = answerer
+            visionSnapshot = snapshot
+            visionConfigError = errorText
+        }
+        if let errorText {
+            vadDebugLog("vision adapter configuration error: \(errorText)")
+            send(.statusText("Vision adapter configuration error: \(errorText)"))
+        }
     }
 
     /// What this session does with an action it found.
@@ -740,12 +904,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         } else {
             send(.state(.micMuted))
         }
+        if let visionConfigError = visionAdapterConfigurationError {
+            vadDebugLog("vision adapter configuration error: \(visionConfigError)")
+            send(.statusText("Vision adapter configuration error: \(visionConfigError)"))
+        }
     }
 
     /// Stop and mark the owner together, even if only its audio is left.
     private func requestStopLocked() -> ActiveRequest? {
         send(.replyStopRequested)
         request?.cancelled.set()
+        request?.visionCancellation.cancel()
         return request
     }
 
@@ -1605,13 +1774,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         _ task: String, noVision: Bool = false, overflow: [Element] = [],
         followUp: FollowUpContext? = nil
     ) -> ActArgs {
+        let (cache, answerer) = withLock { (visionCache, visionAnswerer) }
         var args = ActArgs(
             task: task, treeFile: treeFileOverride, image: visionImageOverride,
             threshold: threshold, noVision: noVision, shortlist: nil,
             model: modelsRoot.appendingPathComponent(SkyfallCore.LITERT_MODEL_FILENAME),
             litertLib: nil, dispatchDir: nil, front: nil, noSafetyCheck: false,
-            visionCache: visionCache, followUp: followUp,
-            lastScroll: withLock { lastScrollMemory }
+            visionCache: cache, followUp: followUp,
+            lastScroll: withLock { lastScrollMemory },
+            visionAnswerer: answerer
         )
         args.overflow = overflow
         return args
@@ -1630,6 +1801,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// for a prefill.
     private func decide(
         _ task: String, elements: [Element], frontApp: FrontAppInfo?, pid: pid_t? = nil, noVision: Bool = false,
+        suppressVisualAnswers: Bool = false,
+        active: ActiveRequest? = nil,
+        visionTarget: VisionWindowTarget? = nil,
         followUp: FollowUpContext? = nil, timings: inout Timings,
         publish: ((Decision) -> Void)? = nil, answerProgress: ReplyProgress? = nil
     ) async throws -> Decision {
@@ -1637,6 +1811,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         let screen = screenCandidates(elements, task: task)
         var args = actArgs(task, noVision: noVision, overflow: screen.overflow, followUp: followUp)
         args.answerProgress = answerProgress
+        args.visionCancellation = active?.visionCancellation
+        let decisionAnswerer = args.visionAnswerer
+        active?.withLock { $0.visionAnswererForDecision = decisionAnswerer }
+        args.visionAuthorization = visionAuthorizationCheck(active: active, expected: decisionAnswerer)
+        args.suppressVisualAnswers = suppressVisualAnswers
+        args.expectedTargetPid = (treeFileOverride == nil && screenProbeOverride == nil) ? pid : nil
+        args.visionWindowTarget = visionTarget
         if let decision = cascadeRules(
             args, elements: screen.top, frontApp: frontApp, timings: &timings, totalStarted: started
         ) {
@@ -1656,21 +1837,47 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if let part = leadingPart(task) {
             var first = try await decide(
                 part, elements: elements, frontApp: frontApp, pid: pid, noVision: noVision,
-                followUp: followUp, timings: &timings, answerProgress: answerProgress
+                suppressVisualAnswers: suppressVisualAnswers,
+                active: active, visionTarget: visionTarget, followUp: followUp, timings: &timings,
+                answerProgress: answerProgress
             )
             first.isFirstPart = true
             publish?(first)
             return first
         }
         var model = await readyModel()
-        return try modelWork.withLock {
-            let decision = try cascadeDecide(
-                args, elements: screen.top, frontApp: frontApp, model: &model,
-                timings: &timings, totalStarted: started
-            )
-            publish?(decision)
-            return decision
+        return try runModelWork(
+            args, elements: screen.top, frontApp: frontApp, model: &model,
+            timings: &timings, totalStarted: started, publish: publish
+        )
+    }
+
+    /// Runs the cascade under `modelWork`, releasing it for an external vision
+    /// HTTP leg and taking it back before the cascade resumes.
+    private func runModelWork(
+        _ args: ActArgs, elements: [Element], frontApp: FrontAppInfo?,
+        model: inout (any Model)?, timings: inout Timings, totalStarted: DispatchTime,
+        publish: ((Decision) -> Void)?
+    ) throws -> Decision {
+        var args = args
+        modelWork.lock()
+        var locked = true
+        defer { if locked { modelWork.unlock() } }
+        args.runExternalVision = { work in
+            self.modelWork.unlock()
+            locked = false
+            defer {
+                self.modelWork.lock()
+                locked = true
+            }
+            return try work()
         }
+        let decision = try cascadeDecide(
+            args, elements: elements, frontApp: frontApp, model: &model,
+            timings: &timings, totalStarted: totalStarted
+        )
+        publish?(decision)
+        return decision
     }
 
     /// Shows an answer while the model writes it. A token takes about 20 ms;
@@ -1682,8 +1889,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             guard let self, !active.cancelled.isSet else { return }
             let now = uptimeMs()
             guard let isFirst = pacer.pass(at: now, every: answerUpdateMs) else { return }
-            if isFirst { send(.statusText("Answering…")) }
-            send(.answerProgress(requestId: active.info.id, text: text))
+            withLock {
+                guard request === active, !active.cancelled.isSet, !active.visionCancellation.isCancelled else { return }
+                if isFirst { send(.statusText("Answering…")) }
+                send(.answerProgress(requestId: active.info.id, text: text))
+            }
         }
     }
 
@@ -2400,6 +2610,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func send(_ event: SessionEvent, for active: ActiveRequest) {
         withLock {
             guard request === active, !active.cancelled.isSet else { return }
+            if case .proposedAction(let proposal) = event, proposal.kind == .answer,
+               active.visionCancellation.isCancelled { return }
             send(event)
         }
     }
@@ -2487,6 +2699,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     private func runRequest(_ active: ActiveRequest, speculative: SpeculativeJob? = nil) async {
+        refreshConfiguredVisionAuthorization()
         let requestStartedAt = DispatchTime.now().uptimeNanoseconds
         // Every exit seals the timeline: a proposal waits for the renderer's
         // handoff (with a grace period), anything else seals at once.
@@ -2553,6 +2766,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             } else {
                 target = await TargetReader.read(excludePid: ownPid)
             }
+            let pinWindow = treeFileOverride == nil && screenProbeOverride == nil
+                && visionImageOverride == nil
+                && withLock { visionAnswerer?.allowsLiveCapture == true }
+            let visionTarget = pinWindow ? VisionWindowTarget.current(pid: target.pid, title: target.location) : nil
             emitTarget(target)
             send(.statusText("Finding target…"))
             send(.progress(0.2))
@@ -2585,6 +2802,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 do {
                     decision = try await decide(
                         active.info.text, elements: elements, frontApp: frontApp, pid: target.pid,
+                        active: active, visionTarget: visionTarget,
                         followUp: currentFollowUpContext(), timings: &timings,
                         answerProgress: answerProgress(for: active)
                     )
@@ -2596,6 +2814,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             frontAppNameForContext = frontApp?.name
         }
         if precomputed == nil { discardedDecision = speculative?.decided.value }
+        if case .answer? = decision.actions.first,
+            decision.note?.contains("vision adapter:") == true {
+            let used = active.withLock { $0.visionAnswererForDecision }
+            if used == nil || !configuredVisionAuthorized(active: active, expected: used) {
+                finish(active, .cancelled, events: [.statusText("Vision settings changed; the answer was not shown.")])
+                return
+            }
+        }
         // finish() records the wall time on the decision's own copy of the
         // timings; carry it onto the inout copy the timeline logs.
         timings.totalMs = decision.timings.totalMs
@@ -4428,7 +4654,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         var timings = Timings()
         return try? await decide(
             text, elements: screen.elements, frontApp: frontAppInfo(for: screen.target), pid: screen.target.pid,
-            timings: &timings
+            suppressVisualAnswers: withLock { visionAnswerer != nil }, active: active, timings: &timings
         )
     }
 
@@ -4504,6 +4730,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func firstPlannedStep(
         _ active: ActiveRequest, after decision: Decision, target: TargetInfo
     ) async -> Decision? {
+        guard decision.route != Route.answer.rawValue else { return nil }
         guard !decision.requiresAnswer || decision.isDisputed else { return nil }
         switch decision.actions.first {
         // The planner can click a control, but it cannot point to one.

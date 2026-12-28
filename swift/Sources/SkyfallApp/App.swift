@@ -1225,6 +1225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings.store = store
         settings.onFasterAnswersChange = { [weak self] in (self?.driver as? RealSession)?.reloadModel() }
+        settings.onVisionAdapterChange = { [weak self] in (self?.driver as? RealSession)?.reloadVisionAdapter() }
         settings.onInputDeviceChange = { [weak self] in (self?.driver as? RealSession)?.inputDeviceChanged() }
         settings.onSpeechLanguageChange = { [weak self] in
             guard let self, self.driver is RealSession, self.settings.voiceEngine == .appleSpeechAnalyzer
@@ -1364,7 +1365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let real = RealSession(
                 micEnabled: settings.micEnabled,
                 modelsRoot: SkyfallCore.modelRoot(),
-                voiceEngine: settings.voiceEngine
+                voiceEngine: settings.voiceEngine, visionAdapter: .configured
             )
             real.threshold = settings.threshold
             // Decide while the user is still finishing the sentence.

@@ -466,6 +466,24 @@
 "cursor.up" = "w górę";
 "cursor.working" = "Gdy Skyfall pracuje";
 
+/* Vision */
+"vision.clear" = "Wyłącz i wyczyść";
+"vision.detailMode" = "Użyj wyższej rozdzielczości";
+"vision.detailMode.detail" = "Do drobnego tekstu i szczegółowych wykresów. Obraz ma do 1440 pikseli szerokości zamiast maksymalnie 800 × 512. Odpowiedzi mogą zająć więcej czasu.";
+"vision.disclosure" = "Skyfall wysyła obraz i pytanie tylko do wybranego serwera lokalnego. Używaj zaufanego serwera: Skyfall nie może sprawdzić, co zapisuje, przechowuje lub przekazuje dalej.";
+"vision.enable" = "Włącz lokalne odpowiadanie wizyjne";
+"vision.enable.detail" = "Domyślnie wyłączone. Wysyła pytania o obraz do lokalnego serwera wizyjnego zgodnego z OpenAI.";
+"vision.live" = "Udostępniaj aktywne okno na żywo";
+"vision.live.detail" = "Wymaga osobnej zgody. Przechwytuje tylko aktywne okno, gdy można je jednoznacznie dopasować; w przeciwnym razie odmawia.";
+"vision.model" = "Nazwa modelu";
+"vision.server" = "Adres serwera";
+"vision.status.environment" = "Kontrolowane przez zmienne środowiskowe SKYFALL_VISION_*.";
+"vision.status.invalid" = "Nie gotowe: %@";
+"vision.status.off" = "Odpowiadanie wizyjne jest wyłączone.";
+"vision.status.readyExplicit" = "Gotowe z modelem %@ tylko dla plików z obrazami.";
+"vision.status.readyLive" = "Gotowe z modelem %@, także dla aktywnego okna na żywo.";
+"vision.title" = "Odpowiadanie wizyjne";
+
 /* Updates */
 "update.available" = "Dostępny jest Skyfall %@";
 "update.checking" = "Sprawdzanie uaktualnień…";

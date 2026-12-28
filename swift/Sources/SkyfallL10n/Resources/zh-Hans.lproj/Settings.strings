@@ -466,6 +466,24 @@
 "cursor.up" = "向上";
 "cursor.working" = "Skyfall 执行操作时";
 
+/* Vision */
+"vision.clear" = "关闭并清除";
+"vision.detailMode" = "使用更高分辨率";
+"vision.detailMode.detail" = "适合小字和复杂图表。发送的图像宽度上限为 1440 像素，不再限制为 800 × 512 以内。回答可能需要更长时间。";
+"vision.disclosure" = "Skyfall 仅将图片和问题发送到你选择的本地服务器。请使用可信的服务器：Skyfall 无法核实它会记录、保留或转发什么。";
+"vision.enable" = "启用本地视觉问答";
+"vision.enable.detail" = "默认关闭。将关于图片的问题发送到本机兼容 OpenAI 的视觉服务器。";
+"vision.live" = "共享当前聚焦窗口的实时画面";
+"vision.live.detail" = "需要单独开启。仅当能唯一匹配时捕获聚焦窗口；否则拒绝捕获。";
+"vision.model" = "模型名称";
+"vision.server" = "服务器地址";
+"vision.status.environment" = "由 SKYFALL_VISION_* 环境变量控制。";
+"vision.status.invalid" = "未就绪：%@";
+"vision.status.off" = "视觉问答已关闭。";
+"vision.status.readyExplicit" = "已就绪（%@），仅限图片文件。";
+"vision.status.readyLive" = "已就绪（%@），包括实时聚焦窗口。";
+"vision.title" = "视觉问答";
+
 /* Updates */
 "update.available" = "Skyfall %@ 现已推出";
 "update.checking" = "正在检查更新…";

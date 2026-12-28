@@ -58,7 +58,7 @@ uses Parakeet TDT with Silero VAD, or Apple's SpeechAnalyzer.
 
 | Private by default | Review before action | Voice or text |
 | --- | --- | --- |
-| Screen frames, prompts, transcripts, and logs stay on this Mac. | Asks before it acts in an app; irreversible actions always ask first. | Use the menu bar, with optional on-device speech input. |
+| By default, screen frames, prompts, transcripts, and logs stay on this Mac. | Asks before it acts in an app; irreversible actions always ask first. | Use the menu bar, with optional on-device speech input. |
 
 ## Design goals
 
@@ -163,6 +163,52 @@ can return to it from the privacy prompts and System Settings.
 
 ## Local models
 
+**Optional visual answers.** If you already run an OpenAI-compatible local
+vision server on your Mac, Skyfall can ask it visual questions about the
+focused window. Qwen3-VL-2B-Instruct-4bit is one tested example, not required
+or bundled. Skyfall does not start or install the server.
+
+To try it, open Settings › Models › Language model › Vision Answering. Turn on
+**Enable local vision answering** first; the server and model fields then
+appear. Enter the loopback server root (for example `http://127.0.0.1:8080`)
+and the model name your server expects. To ask about the live focused window,
+also turn on **Share the live focused window**; without that separate switch,
+screenshot-dependent questions decline. Try a concrete question such as “What
+is the total on this receipt?” while the receipt is focused.
+
+When live sharing is on, Skyfall copies only the focused window, not the whole
+screen, and sends a resized copy that fits within 800 × 512 pixels; **Use higher
+resolution** allows up to 1440 pixels wide. Resizing does not change what is
+shown on your display. Skyfall tries accessible text first; only if that is not
+enough does the optional server answer instead of the built-in model. Pointing
+and clicking are unchanged. Explicit image files (such as `--image` on the CLI)
+work without live sharing.
+
+Only a validated, normalized loopback server root (no credentials, query, or
+fragment) and model are saved; a rejected draft stays only in the Settings
+window and shows as not ready. The live grant is bound to the exact displayed,
+validated server and model. Changing either in Settings, turning answering off,
+or **Turn Off & Clear** revokes it immediately; changes made outside Settings
+revoke it when Skyfall next observes them (for example before a request or
+upload). **Turn Off & Clear** restores built-in answers. The app never reads
+`SKYFALL_VISION_*` environment variables; those and the CLI flags configure only
+the `skyfall` command-line tool.
+
+For a visual answer, the question and image go to the loopback server; a click
+request is not sent. Use a server you trust: it can log, keep, or forward what
+it receives, including images and questions it received earlier, and Skyfall
+cannot verify or delete those copies. Live and display captures are written to
+a temporary folder and removed when the request completes; a crash or forced
+termination can leave a temporary file behind. Explicit image files are not
+deleted. See [Security](SECURITY.md).
+
+For a file instead of a live window, use `skyfall act "What is the invoice
+total?" --image receipt.png --vision-server http://127.0.0.1:8080 --vision-model
+MODEL`. Explicit files are not resized. `--image` replaces only the screenshot
+used for vision grounding and visual answers; Skyfall still walks the
+Accessibility tree first and prefers tree text answers. On the CLI, live
+capture with these flags also requires `--vision-allow-live-screen`.
+
 - **Planning and vision:** [Gemma 4 E2B Skyfall](https://huggingface.co/KamilPyc/gemma-4-E2B-skyfall-coreai),
   a Gemma 4 E2B fine-tuned on Skyfall's prompts, Core AI 4k context
   (`gemma-4-E2B-skyfall_coreai_4k.litertlm`), downloaded by onboarding into
@@ -263,8 +309,8 @@ layer, a router, and the route's turn:
    carry their arguments from the grammar or the route; answer asks the model
    for the text; decline and ask end the cascade.
 
-Vision is grounding for the click route, not a fallback for "the tree has no
-element": a miss on the tree routes to ask/decline like any other route
+For clicks, vision is used for grounding, not as a fallback for "the tree has
+no element": a miss on the tree routes to ask/decline like any other route
 answer. The exception is an explicit "click …", in any language, that the router
 declines or is unsure of: it still gets the click route's turn, and a point found
 on the screenshot that way always needs a confirmation.
@@ -326,7 +372,7 @@ tasks while warm, and shuts its engine down when the run ends.
 
 ## Model backend (in-process LiteRT-LM)
 
-No Python, no HTTP, no subprocess on the hot path:
+With the built-in model: no Python, no HTTP, no subprocess on the hot path:
 
 - **`SkyfallLiteRT`** dlopens `liblitert-lm.dylib` at runtime
   (`--litert-lib` / `SKYFALL_LITERT_LIB` override) and declares the

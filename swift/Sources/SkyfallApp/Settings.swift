@@ -54,7 +54,7 @@ enum SettingsTab: String, CaseIterable {
         case .voice: return 750
         case .agents: return 640
         case .privacy: return 270
-        case .models: return 430
+        case .models: return 720
         case .about: return 410
         }
     }
@@ -231,6 +231,7 @@ final class SettingsController {
     var onTypeShortcutChange: ((TypeShortcut) -> Void)?
     var onVoiceEngineChange: ((VoiceEngineKind) -> Void)?
     var onFasterAnswersChange: (() -> Void)?
+    var onVisionAdapterChange: (() -> Void)?
     var onInputDeviceChange: (() -> Void)?
     var onSpeechLanguageChange: (() -> Void)?
     let replySample = ReplySample()
@@ -438,7 +439,8 @@ final class SettingsController {
             onReplyEngineChange: { [weak self] in self?.onReplyEngineChange?() },
             showModels: { [weak self] in self?.showModels($0) },
             onMicrophoneAllowed: { [weak self] in self?.onMicrophoneAllowed?() },
-            onOpenHistory: { [weak self] in self?.onOpenHistory?() }
+            onOpenHistory: { [weak self] in self?.onOpenHistory?() },
+            onVisionAdapterChange: { [weak self] in self?.onVisionAdapterChange?() }
         )
         .skyfallLocalization(l10n)
     }
@@ -501,6 +503,7 @@ private struct SettingsPane: View {
     let showModels: (ModelGroup) -> Void
     let onMicrophoneAllowed: () -> Void
     let onOpenHistory: () -> Void
+    let onVisionAdapterChange: () -> Void
 
     @State private var advancedThreshold = false
     @State private var languagePreference = UILanguagePreference.load()
@@ -763,7 +766,10 @@ private struct SettingsPane: View {
                 Text(l10n.string("models.demo", table: .settings)).foregroundStyle(.secondary)
             }
         }
-        if library == nil || modelGroup == .language { performance }
+        if library == nil || modelGroup == .language {
+            performance
+            VisionAnswerSection(onChange: onVisionAdapterChange)
+        }
     }
 
     private var performance: some View {
@@ -856,6 +862,245 @@ private struct SettingsPane: View {
         milliseconds >= 1_000
             ? l10n.format("duration.seconds", table: .settings, milliseconds / 1_000)
             : l10n.format("duration.milliseconds", table: .settings, milliseconds)
+    }
+}
+
+/// The draft in the Settings fields, which may differ from what is stored.
+struct VisionAnswerDraft: Equatable {
+    var enabled: Bool
+    var server: String
+    var model: String
+    var allowLiveScreen: Bool
+
+    var status: VisionAnswerSettings.Status {
+        guard enabled else { return .disabled }
+        do {
+            let config = try LocalVisionServerConfig(
+                address: server, model: model, allowLiveScreen: allowLiveScreen
+            )
+            return allowLiveScreen
+                ? .readyLiveWindow(model: config.model)
+                : .readyExplicitOnly(model: config.model)
+        } catch {
+            return .invalid("\(error)")
+        }
+    }
+
+    var configIsValid: Bool {
+        switch status {
+        case .readyExplicitOnly, .readyLiveWindow: return true
+        case .disabled, .overriddenByEnvironment, .invalid: return false
+        }
+    }
+
+    /// The normalized server root and trimmed model, only when both validate.
+    func validated() -> (server: String, model: String)? {
+        guard let config = try? LocalVisionServerConfig(address: server, model: model) else {
+            return nil
+        }
+        return (config.url.absoluteString, config.model)
+    }
+}
+
+/// The optional local vision-answering server, off unless turned on here.
+struct VisionAnswerSection: View {
+    @Environment(\.l10n) private var l10n
+    let onChange: () -> Void
+    private let settings: VisionAnswerSettings
+
+    @State private var enabled = false
+    @State private var server = ""
+    @State private var model = ""
+    @State private var allowLiveScreen = false
+    @State private var highResolutionWindow = false
+
+    init(
+        settings: VisionAnswerSettings = VisionAnswerSettings(),
+        onChange: @escaping () -> Void
+    ) {
+        self.settings = settings
+        self.onChange = onChange
+        _enabled = State(initialValue: settings.appEnabled)
+        _server = State(initialValue: settings.server)
+        _model = State(initialValue: settings.model)
+        _allowLiveScreen = State(initialValue: settings.appAllowLiveScreen)
+        _highResolutionWindow = State(initialValue: settings.highResolutionWindow)
+    }
+
+    private var showsFields: Bool {
+        enabled || !server.isEmpty || !model.isEmpty || allowLiveScreen
+    }
+
+    private var draft: VisionAnswerDraft {
+        VisionAnswerDraft(enabled: enabled, server: server, model: model, allowLiveScreen: allowLiveScreen)
+    }
+
+    private var status: VisionAnswerSettings.Status { draft.status }
+
+    private var configIsValid: Bool { draft.configIsValid }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { enabled }, set: { setEnabled($0) })) {
+                Text(l10n.string("vision.enable", table: .settings))
+                Text(l10n.string("vision.enable.detail", table: .settings))
+            }
+            if showsFields {
+                TextField(
+                    l10n.string("vision.server", table: .settings),
+                    text: Binding(get: { server }, set: { changeServer($0) }),
+                    prompt: Text("http://127.0.0.1:8080")
+                )
+                .textFieldStyle(.roundedBorder)
+                TextField(
+                    l10n.string("vision.model", table: .settings),
+                    text: Binding(get: { model }, set: { changeModel($0) }),
+                    prompt: Text("Qwen3-VL-2B-Instruct-4bit")
+                )
+                .textFieldStyle(.roundedBorder)
+                Toggle(isOn: Binding(get: { allowLiveScreen }, set: { setAllowLiveScreen($0) })) {
+                    Text(l10n.string("vision.live", table: .settings))
+                    Text(l10n.string("vision.live.detail", table: .settings))
+                }
+                .disabled(!(enabled && configIsValid))
+                if allowLiveScreen {
+                    Toggle(isOn: Binding(get: { highResolutionWindow }, set: { setHighResolutionWindow($0) })) {
+                        Text(l10n.string("vision.detailMode", table: .settings))
+                        Text(l10n.string("vision.detailMode.detail", table: .settings))
+                    }
+                    .disabled(!configIsValid)
+                }
+                statusRow
+                HStack {
+                    Spacer()
+                    Button(l10n.string("vision.clear", table: .settings)) { clear() }
+                        .controlSize(.small)
+                }
+            }
+        } header: {
+            Text(l10n.string("vision.title", table: .settings))
+        } footer: {
+            SettingsFootnote(l10n.string("vision.disclosure", table: .settings), symbol: "lock.shield")
+        }
+        .onAppear { load() }
+    }
+
+    @ViewBuilder
+    private var statusRow: some View {
+        switch status {
+        case .disabled:
+            statusLabel(l10n.string("vision.status.off", table: .settings), symbol: "info.circle", tint: .secondary)
+        case .overriddenByEnvironment:
+            statusLabel(
+                l10n.string("vision.status.environment", table: .settings), symbol: "info.circle", tint: .secondary
+            )
+        case .invalid(let reason):
+            statusLabel(
+                l10n.format("vision.status.invalid", table: .settings, reason),
+                symbol: "exclamationmark.triangle.fill", tint: .red
+            )
+        case .readyExplicitOnly(let model):
+            statusLabel(
+                l10n.format("vision.status.readyExplicit", table: .settings, model),
+                symbol: "checkmark.circle.fill", tint: .green
+            )
+        case .readyLiveWindow(let model):
+            statusLabel(
+                l10n.format("vision.status.readyLive", table: .settings, model),
+                symbol: "checkmark.circle.fill", tint: .green
+            )
+        }
+    }
+
+    private func statusLabel(_ text: String, symbol: String, tint: Color) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.caption)
+            .foregroundStyle(tint)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func changeServer(_ value: String) {
+        server = value
+        draftsChanged()
+    }
+
+    private func changeModel(_ value: String) {
+        model = value
+        draftsChanged()
+    }
+
+    private func draftsChanged() {
+        revokeLiveConsent()
+        _ = saveValidatedDrafts()
+        onChange()
+    }
+
+    @discardableResult
+    private func saveValidatedDrafts() -> (server: String, model: String)? {
+        guard let normalized = draft.validated() else { return nil }
+        if settings.server != normalized.server { settings.server = normalized.server }
+        if settings.model != normalized.model { settings.model = normalized.model }
+        return normalized
+    }
+
+    private func revokeLiveConsent() {
+        settings.allowLiveScreen = false
+        allowLiveScreen = false
+    }
+
+    private func setAllowLiveScreen(_ value: Bool) {
+        if value {
+            revokeLiveConsent()
+            guard enabled, let normalized = saveValidatedDrafts() else {
+                allowLiveScreen = false
+                onChange()
+                return
+            }
+            let effective = settings.grantLiveScreen(
+                server: normalized.server, model: normalized.model
+            ) && settings.appAllowLiveScreen
+            allowLiveScreen = effective
+            if !effective { settings.allowLiveScreen = false }
+            onChange()
+            return
+        }
+        allowLiveScreen = false
+        settings.allowLiveScreen = false
+        onChange()
+    }
+
+    private func setHighResolutionWindow(_ value: Bool) {
+        highResolutionWindow = value
+        settings.highResolutionWindow = value
+        onChange()
+    }
+
+    private func setEnabled(_ value: Bool) {
+        revokeLiveConsent()
+        settings.enabled = value
+        enabled = value
+        if value { _ = saveValidatedDrafts() }
+        onChange()
+    }
+
+    private func clear() {
+        revokeLiveConsent()
+        settings.disableAndClear()
+        enabled = false
+        server = ""
+        model = ""
+        allowLiveScreen = false
+        highResolutionWindow = false
+        onChange()
+    }
+
+    private func load() {
+        enabled = settings.appEnabled
+        server = settings.server
+        model = settings.model
+        allowLiveScreen = settings.appAllowLiveScreen
+        highResolutionWindow = settings.highResolutionWindow
     }
 }
 

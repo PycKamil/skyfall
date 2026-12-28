@@ -1,3 +1,3 @@
 "NSMicrophoneUsageDescription" = "Skyfall słucha Twoich poleceń za pomocą lokalnego rozpoznawania mowy. Dźwięk jest przetwarzany na tym Macu i nigdy go nie opuszcza.";
-"NSScreenCaptureUsageDescription" = "Skyfall wykonuje małą miniaturę okna, którego dotyczy polecenie. Obrazy pozostają na tym Macu.";
+"NSScreenCaptureUsageDescription" = "Skyfall wykonuje miniaturę okna dla etykiety celu oraz — gdy wyrazisz zgodę — obraz aktywnego okna do odpowiedzi wizyjnych. Obrazy pozostają na tym Macu, chyba że włączysz udostępnianie lokalnemu serwerowi wizyjnemu.";
 "NSSpeechRecognitionUsageDescription" = "Skyfall zamienia Twoje polecenia głosowe na tekst za pomocą lokalnego rozpoznawania mowy. Mowa nigdy nie opuszcza tego Maca.";

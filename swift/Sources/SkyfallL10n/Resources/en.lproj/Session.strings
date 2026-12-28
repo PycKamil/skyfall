@@ -115,8 +115,8 @@
 // Model badge, pointer and banner
 "model.title" = "Local model";
 "model.backend" = "NPU decode / GPU vision";
-"model.network" = "No network requests";
-"model.hint" = "Model file, backend, and network guarantee";
+"model.network" = "Built-in engine: no network requests";
+"model.hint" = "Built-in model file, backend, and network behavior";
 "pointer.label" = "Pointer preview";
 "pointer.click" = "Proposed click on %@, nothing is clicked";
 "pointer.key" = "Proposed press %@, nothing is pressed";

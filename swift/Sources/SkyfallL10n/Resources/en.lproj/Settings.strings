@@ -466,6 +466,24 @@
 "cursor.up" = "up";
 "cursor.working" = "While Skyfall works";
 
+/* Vision */
+"vision.clear" = "Turn Off & Clear";
+"vision.detailMode" = "Use higher resolution";
+"vision.detailMode.detail" = "For small text and detailed charts. Sends up to 1440 pixels wide instead of fitting within 800 × 512. Answers may take longer.";
+"vision.disclosure" = "Skyfall sends the image and question only to the local server you choose. Use a server you trust: Skyfall can’t verify what it logs, keeps, or forwards.";
+"vision.enable" = "Enable local vision answering";
+"vision.enable.detail" = "Off by default. Sends questions about an image to a local OpenAI-compatible vision server.";
+"vision.live" = "Share the live focused window";
+"vision.live.detail" = "Requires a separate opt-in. Captures only the focused window when it can be uniquely matched; declines otherwise.";
+"vision.model" = "Model name";
+"vision.server" = "Server address";
+"vision.status.environment" = "Controlled by SKYFALL_VISION_* environment variables.";
+"vision.status.invalid" = "Not ready: %@";
+"vision.status.off" = "Vision answering is off.";
+"vision.status.readyExplicit" = "Ready with %@ for image files only.";
+"vision.status.readyLive" = "Ready with %@, including the live focused window.";
+"vision.title" = "Vision Answering";
+
 /* Updates */
 "update.available" = "Skyfall %@ is available";
 "update.checking" = "Checking for updates…";

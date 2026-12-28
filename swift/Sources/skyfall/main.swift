@@ -139,13 +139,13 @@ struct Act: ParsableCommand {
     @Option(name: .long, help: "Tree file instead of a live AX walk.")
     var treeFile: String?
 
-    @Option(name: .long, help: "Image to ground against instead of a fresh capture.")
+    @Option(name: .long, help: "Image to ground or answer visual questions against instead of a fresh capture (does not affect AX tree-text answers).")
     var image: String?
 
     @Option(name: .long, help: "Minimum model self-score (P) to accept a pick.")
     var threshold: Double = 0.9
 
-    @Flag(name: .long, help: "Skip the vision grounding fallback.")
+    @Flag(name: .long, help: "Skip screenshot capture and vision fallback for both grounding and visual answers (does not affect AX tree-text answers).")
     var noVision = false
 
     @Flag(name: .long, help: "Print the decision JSON to stdout.")
@@ -172,6 +172,15 @@ struct Act: ParsableCommand {
     @Option(name: .long, help: "Minimum router score (P) to accept a route.")
     var routeThreshold: Double = ROUTE_THRESHOLD
 
+    @Option(name: .long, help: "Local loopback vision server URL for answering visual questions (e.g. http://127.0.0.1:8080).")
+    var visionServer: String?
+
+    @Option(name: .long, help: "Vision model name (for --vision-server).")
+    var visionModel: String?
+
+    @Flag(name: .long, help: "Allow sending live front-window screenshots to the configured loopback vision server (explicit --image works without this).")
+    var visionAllowLiveScreen = false
+
     func run() throws {
         try act(
             task: task,
@@ -187,7 +196,10 @@ struct Act: ParsableCommand {
             model: model.map { resolveRelative($0) ?? URL(fileURLWithPath: $0) },
             front: front,
             noSafetyCheck: noSafetyCheck,
-            routeThreshold: routeThreshold
+            routeThreshold: routeThreshold,
+            visionServer: visionServer,
+            visionModel: visionModel,
+            visionAllowLiveScreen: visionAllowLiveScreen
         )
     }
 }

@@ -137,6 +137,11 @@ public struct Decision: Sendable {
         self.isDisputed = isDisputed
     }
 
+    /// Marks a terminal answer-route refusal so the planner never takes over.
+    mutating func markRequiresAnswer() {
+        requiresAnswer = true
+    }
+
     /// Whether `step` clicks the control the picks disagreed about, or one
     /// that looks just like it.
     public func disputes(_ step: Decision) -> Bool {
@@ -212,6 +217,21 @@ public struct ActArgs {
     public var overflow: [Element] = []
     /// Gets an answer while it is written: the whole text so far each time.
     public var answerProgress: ReplyProgress?
+    /// Optional adapter for visual question answering (never visual grounding).
+    public var visionAnswerer: (any VisionAnswerer)?
+    /// Cancels an in-flight adapter answer, including its HTTP transport.
+    public var visionCancellation: VisionCancellationToken? = nil
+    /// The app the request was decided for; live capture refuses another app.
+    public var expectedTargetPid: Int32? = nil
+    public var visionWindowTarget: VisionWindowTarget?
+    /// Runs the external adapter call without holding the session's model lock.
+    public var runExternalVision: ((() throws -> AnswerResult) throws -> AnswerResult)? = nil
+    /// Live check that the session's configured adapter snapshot is still current.
+    public var visionAuthorization: (() -> Bool)? = nil
+    /// Suppresses only visual answers on continuations; click grounding stays.
+    public var suppressVisualAnswers: Bool = false
+    /// Test seam for deterministic live-capture routing.
+    var liveVisionCapture: LiveVisionCapture? = nil
     /// Last live scroll, so "more" / "again" can repeat it.
     public var lastScroll: (direction: Direction, amount: Int)?
 
@@ -222,7 +242,8 @@ public struct ActArgs {
         routeThreshold: Double = ROUTE_THRESHOLD, visionCache: VisionCache? = nil,
         skipInstant: Bool = false,
         followUp: FollowUpContext? = nil,
-        lastScroll: (direction: Direction, amount: Int)? = nil
+        lastScroll: (direction: Direction, amount: Int)? = nil,
+        visionAnswerer: (any VisionAnswerer)? = nil
     ) {
         self.visionCache = visionCache
         self.followUp = followUp
@@ -240,6 +261,7 @@ public struct ActArgs {
         self.routeThreshold = routeThreshold
         self.skipInstant = skipInstant
         self.lastScroll = lastScroll
+        self.visionAnswerer = visionAnswerer
     }
 }
 
@@ -885,10 +907,11 @@ func visionSource(args: ActArgs, timings: inout Timings) throws -> VisionSource 
     let screen = targetDisplay(
         pid: NSWorkspace.shared.frontmostApplication?.processIdentifier
     )
+    let display = try displayPoints(screen)
     let (path, dir) = try captureJPEG(maxWidth: VISION_MAX_WIDTH, display: screen)
     timings.captureMs = elapsedMsPublic(captureStarted)
     return VisionSource(
-        path: path, display: try displayPoints(screen),
+        path: path, display: display,
         origin: (screen.x, screen.y), captureDir: dir, screen: screen
     )
 }
@@ -1519,12 +1542,19 @@ public func cascadeRun(_ args: ActArgs, model: inout (any Model)?) throws -> Dec
     var liveFront: (name: String, pid: Int32)?
     let treeStarted = DispatchTime.now()
     if let treeFile = args.treeFile {
+        args.expectedTargetPid = nil
+        args.visionWindowTarget = nil
         elements = try parseTreeFile(treeFile)
         timings.axWalkMs = elapsedMsPublic(treeStarted)
     } else {
+        if args.image == nil, !args.noVision, args.visionAnswerer?.allowsLiveCapture == true,
+           let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            args.visionWindowTarget = VisionWindowTarget.current(pid: pid)
+        }
         let tree = try liveTree()
         elements = tree.elements
         liveFront = tree.app
+        args.expectedTargetPid = liveFront?.pid
         timings.axWalkMs = tree.walkMs
     }
     let walked = elements
@@ -1904,6 +1934,11 @@ private func decideStages(
     }
 }
 
+private struct VisionPreUploadRefusal: Error {
+    let reason: String
+    let note: String
+}
+
 /// The route's turn: the click route decides against the tree (with the two
 /// safety checks and the vision fallback); every other route produces its
 /// step from one short model call.
@@ -2279,31 +2314,224 @@ func routeTurn(
             result.actions = [.answer(text: answer.text)]
             return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
-        guard !args.noVision else {
+        guard !args.noVision, !args.suppressVisualAnswers else {
             var blind = ask("What is on this page?")
             blind.visionSkipped = true
             return blind
         }
-        let source = try visionSource(args: args, timings: &timings)
-        let answerKey = try VisionCache.key(imagePath: source.path, target: args.task)
-        let answer: AnswerResult
-        if let cached = args.visionCache?.answer(answerKey) {
-            // The screen region is unchanged: reuse the answer.
-            answer = cached
-        } else {
-            answer = try model.answer(image: source.path, question: args.task, progress: args.answerProgress)
-            timings.answerMs = answer.totalMs
-            timings.firstTextMs = elapsedMsPublic(totalStarted) - answer.totalMs + answer.firstTokenMs
-            args.visionCache?.storeAnswer(answerKey, answer)
+        func refuseAnswer(_ reason: String) -> Decision {
+            var result = baseDecision(
+                task: args.task, stage: .model, element: nil, click: nil, p: nil,
+                timings: timings, note: note
+            )
+            result.route = Route.answer.rawValue
+            result.markRequiresAnswer()
+            result.actions = [.decline(reason: reason)]
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
         }
-        if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
-        var result = baseDecision(
-            task: args.task, stage: .model, element: nil, click: nil, p: nil,
-            timings: timings, note: note
-        )
-        result.route = route.rawValue
-        result.actions = [.answer(text: answer.text)]
-        return finish(result, totalStarted: totalStarted, frontApp: frontApp)
+        func visionAuthorized() -> Bool {
+            args.visionAuthorization?() ?? true
+        }
+        func refuseChangedConfiguration() -> Decision {
+            noteAppend(&note, "vision adapter: configuration changed")
+            return refuseAnswer("The vision server settings changed, so I didn't use the vision adapter.")
+        }
+        func answerWithSource(
+            _ source: VisionSource, answerer: (any VisionAnswerer)?,
+            preUploadCheck: (() -> LiveVisionTargetStatus)? = nil
+        ) throws -> Decision {
+            if answerer != nil, !visionAuthorized() {
+                return refuseChangedConfiguration()
+            }
+            var answerKey: String?
+            if args.visionCache != nil {
+                let cacheTarget: String
+                if let answerer {
+                    cacheTarget = "adapter|\(answerer.cacheIdentity)|\(args.task)"
+                } else {
+                    cacheTarget = "builtin|\(args.task)"
+                }
+                answerKey = try VisionCache.key(imagePath: source.path, target: cacheTarget)
+            }
+            if let answerer {
+                noteAppend(&note, "vision adapter: \(answerer.name)")
+            }
+            let answer: AnswerResult
+            if let key = answerKey, let cached = args.visionCache?.answer(key) {
+                // The screen region is unchanged: reuse the answer.
+                answer = cached
+            } else {
+                if let answerer {
+                    let preResumeCheck: () throws -> Bool = {
+                        if let preUploadCheck,
+                            case .denied(let reason, let denyNote) = preUploadCheck() {
+                            throw VisionPreUploadRefusal(reason: reason, note: denyNote)
+                        }
+                        return visionAuthorized()
+                    }
+                    do {
+                        let gatedProgress: ReplyProgress?
+                        if let report = args.answerProgress {
+                            let cancellation = args.visionCancellation
+                            gatedProgress = { text in
+                                guard cancellation?.isCancelled != true else { return }
+                                report(text)
+                            }
+                        } else {
+                            gatedProgress = nil
+                        }
+                        let work: () throws -> AnswerResult = {
+                            if args.visionCancellation?.isCancelled == true {
+                                throw VisionAdapterError.cancelled
+                            }
+                            if let authorization = args.visionAuthorization, !authorization() {
+                                throw VisionPreUploadRefusal(
+                                    reason: "The vision server settings changed, so I didn't use the vision adapter.",
+                                    note: "vision adapter: configuration changed"
+                                )
+                            }
+                            if let preUploadCheck,
+                                case .denied(let reason, let denyNote) = preUploadCheck() {
+                                throw VisionPreUploadRefusal(reason: reason, note: denyNote)
+                            }
+                            return try answerer.answer(
+                                image: source.path, question: args.task,
+                                progress: gatedProgress,
+                                cancellation: args.visionCancellation,
+                                beforeResume: preResumeCheck
+                            )
+                        }
+                        if let runExternalVision = args.runExternalVision {
+                            answer = try runExternalVision(work)
+                        } else {
+                            answer = try work()
+                        }
+                    } catch let error as VisionAdapterError where error == .configurationChanged {
+                        return refuseChangedConfiguration()
+                    } catch let refusal as VisionPreUploadRefusal {
+                        noteAppend(&note, refusal.note)
+                        return refuseAnswer(refusal.reason)
+                    } catch {
+                        let wasCancelled = (error as? VisionAdapterError) == .cancelled
+                            || args.visionCancellation?.isCancelled == true
+                        if wasCancelled {
+                            noteAppend(&note, "vision adapter: cancelled")
+                            return refuseAnswer("I didn't get an answer because the request was cancelled.")
+                        }
+                        noteAppend(&note, "vision adapter failed: \(error)")
+                        return refuseAnswer("I couldn't reach the local vision server to answer that.")
+                    }
+                } else {
+                    answer = try model.answer(
+                        image: source.path, question: args.task, progress: args.answerProgress
+                    )
+                }
+                if answerer != nil, !visionAuthorized() {
+                    return refuseChangedConfiguration()
+                }
+                timings.answerMs = answer.totalMs
+                timings.firstTextMs = elapsedMsPublic(totalStarted) - answer.totalMs + answer.firstTokenMs
+                if let key = answerKey {
+                    if answerer != nil, let cancellation = args.visionCancellation {
+                        cancellation.ifActive { args.visionCache?.storeAnswer(key, answer) }
+                    } else {
+                        args.visionCache?.storeAnswer(key, answer)
+                    }
+                }
+            }
+            if answerer != nil, !visionAuthorized() {
+                return refuseChangedConfiguration()
+            }
+            if answerer != nil, args.visionCancellation?.isCancelled == true {
+                return refuseAnswer("The vision request was cancelled.")
+            }
+            var result = baseDecision(
+                task: args.task, stage: .model, element: nil, click: nil, p: nil,
+                timings: timings, note: note
+            )
+            result.route = route.rawValue
+            result.actions = [.answer(text: answer.text)]
+            return finish(result, totalStarted: totalStarted, frontApp: frontApp)
+        }
+        if args.visionAnswerer != nil, args.visionCancellation?.isCancelled == true {
+            noteAppend(&note, "vision adapter: cancelled before capture")
+            return refuseAnswer("I didn't take a screenshot because the request was cancelled.")
+        }
+        if args.visionAnswerer != nil, !visionAuthorized() {
+            return refuseChangedConfiguration()
+        }
+        if let answerer = args.visionAnswerer, args.image == nil {
+            let probe = args.liveVisionCapture ?? .live(
+                target: args.visionWindowTarget, highResolution: answerer.highResolutionWindow,
+                cancellation: args.visionCancellation
+            )
+            let status: LiveVisionTargetStatus
+            if !answerer.allowsLiveCapture {
+                status = evaluateLiveVisionTarget(
+                    allowLiveCapture: false, expectedPid: args.expectedTargetPid,
+                    currentFrontPid: nil, focused: nil
+                )
+            } else {
+                guard let expected = args.expectedTargetPid, expected > 0 else {
+                    noteAppend(&note, "vision adapter: missing tree target")
+                    return refuseAnswer("I couldn't verify a live target for this question. Use an image file instead.")
+                }
+                let currentPid = probe.frontmostPid()
+                let pidMatches = expected == currentPid
+                let focused = pidMatches ? currentPid.flatMap(probe.focusedField) : nil
+                status = evaluateLiveVisionTarget(
+                    allowLiveCapture: true, expectedPid: expected,
+                    currentFrontPid: currentPid, focused: focused
+                )
+            }
+            guard case .ready(let pid) = status else {
+                if case .denied(let reason, let denyNote) = status {
+                    noteAppend(&note, denyNote)
+                    return refuseAnswer(reason)
+                }
+                noteAppend(&note, "vision adapter: live capture denied")
+                return refuseAnswer("I couldn't verify the front window, so I won't send a live screenshot.")
+            }
+            let source: VisionSource
+            do {
+                if args.visionCancellation?.isCancelled == true { throw VisionAdapterError.cancelled }
+                source = try probe.captureWindow(pid)
+            } catch {
+                noteAppend(&note, "vision adapter: live capture failed")
+                return refuseAnswer("I couldn't capture the front window to answer that.")
+            }
+            defer { if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) } }
+            if args.visionCancellation?.isCancelled == true {
+                noteAppend(&note, "vision adapter: cancelled during capture")
+                return refuseAnswer("The request was cancelled before I could look at the screen.")
+            }
+            if probe.frontmostPid() != pid {
+                noteAppend(&note, "vision adapter: frontmost app changed during capture")
+                return refuseAnswer("The frontmost app changed during capture, so I won't send a live screenshot.")
+            }
+            if case .denied(let reason, let denyNote) = evaluateLiveVisionTarget(
+                allowLiveCapture: true, expectedPid: pid, currentFrontPid: pid, focused: probe.focusedField(pid)
+            ) {
+                noteAppend(&note, denyNote)
+                return refuseAnswer(reason)
+            }
+            let recheck: () -> LiveVisionTargetStatus = {
+                let currentPid = probe.frontmostPid()
+                if currentPid != pid {
+                    return evaluateLiveVisionTarget(
+                        allowLiveCapture: true, expectedPid: pid, currentFrontPid: currentPid, focused: nil
+                    )
+                }
+                return evaluateLiveVisionTarget(
+                    allowLiveCapture: true, expectedPid: pid, currentFrontPid: pid,
+                    focused: probe.focusedField(pid)
+                )
+            }
+            return try answerWithSource(source, answerer: answerer, preUploadCheck: recheck)
+        }
+        let source = try visionSource(args: args, timings: &timings)
+        defer { if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) } }
+        return try answerWithSource(source, answerer: args.visionAnswerer)
     case .decline:
         // The router reads the tree only and declines what the tree lacks.
         // An explicit "click the …" still deserves a look at the elements

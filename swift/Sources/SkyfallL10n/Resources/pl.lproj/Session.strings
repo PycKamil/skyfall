@@ -115,8 +115,8 @@
 // Model badge, pointer and banner
 "model.title" = "Model lokalny";
 "model.backend" = "Dekodowanie NPU / obraz GPU";
-"model.network" = "Bez zapytań sieciowych";
-"model.hint" = "Plik modelu, zaplecze i gwarancja pracy bez sieci";
+"model.network" = "Wbudowany silnik: bez zapytań sieciowych";
+"model.hint" = "Plik wbudowanego modelu, zaplecze i działanie sieciowe";
 "pointer.label" = "Podgląd wskaźnika";
 "pointer.click" = "Proponowane kliknięcie: %@, nic nie jest klikane";
 "pointer.key" = "Proponowane naciśnięcie: %@, nic nie jest naciskane";

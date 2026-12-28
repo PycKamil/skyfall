@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Optional visual answers from a local server:** if you already run an
+  OpenAI-compatible vision server, Settings › Models › Language model › Vision
+  Answering can ask it questions about the focused window. Turn on sharing
+  separately for the live window; the built-in model stays the default and
+  pointing and clicking are unchanged.
 - **Peel Listen speech engine (optional, English only):** a 71 MB model that uses less memory
   than Parakeet, is faster, and did better on short commands in noise in our tests. Choose it
   in Settings › Voice or during setup. Parakeet stays the default.

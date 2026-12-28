@@ -63,7 +63,9 @@ public func act(
     task: String?, tasksFile: URL?, treeFile: URL?, image: URL?, threshold: Double,
     noVision: Bool, json: Bool, shortlist: Int?, litertLib: URL?,
     dispatchDir: URL?, model: URL?,
-    front: String? = nil, noSafetyCheck: Bool = false, routeThreshold: Double = ROUTE_THRESHOLD
+    front: String? = nil, noSafetyCheck: Bool = false, routeThreshold: Double = ROUTE_THRESHOLD,
+    visionServer: String? = nil, visionModel: String? = nil,
+    visionAllowLiveScreen: Bool = false
 ) throws {
     // The open route resolves app names; warm the index while the model
     // loads so the first request doesn't pay for the directory walk.
@@ -74,6 +76,10 @@ public func act(
     }
 
     let tasks = try loadTasks(task: task, tasksFile: tasksFile)
+    let visionAnswerer = try resolveActVisionAnswerer(
+        noVision: noVision, visionServer: visionServer, visionModel: visionModel,
+        visionAllowLiveScreen: visionAllowLiveScreen
+    )
 
     // One model serves the whole batch, so later tasks stay warm.
     var model: (any Model)? = try spawnModel(
@@ -89,7 +95,8 @@ public func act(
                     noVision: noVision, shortlist: shortlist,
                     model: modelPath,
                     litertLib: litertLib, dispatchDir: dispatchDir,
-                    front: front, noSafetyCheck: noSafetyCheck, routeThreshold: routeThreshold
+                    front: front, noSafetyCheck: noSafetyCheck, routeThreshold: routeThreshold,
+                    visionAnswerer: visionAnswerer
                 ),
                 model: &model
             )
@@ -110,6 +117,23 @@ public func act(
         }
         FileHandle.standardError.write(Data(batchStats(decisions).utf8))
     }
+}
+
+/// Resolves the vision answerer for `act`, skipping configuration entirely
+/// when `noVision` is set so stale or invalid vision settings never break a
+/// command that does not look at the screen.
+func resolveActVisionAnswerer(
+    noVision: Bool, visionServer: String?, visionModel: String?,
+    visionAllowLiveScreen: Bool,
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    defaults: UserDefaults = .standard
+) throws -> (any VisionAnswerer)? {
+    guard !noVision else { return nil }
+    let config = try VisionAdapterConfig.resolve(
+        server: visionServer, model: visionModel, allowLiveScreen: visionAllowLiveScreen,
+        environment: environment, defaults: defaults
+    )
+    return try config?.makeAnswerer()
 }
 
 /// Nearest-rank median and p90, matching `scripts/eval_cascade.sh`.

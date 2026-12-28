@@ -190,9 +190,9 @@ $bundle_localizations
 	<!-- Microphone: local sherpa-onnx transcription of spoken requests. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Skyfall listens for your spoken requests through the local voice stack. Audio is processed on this Mac and never leaves it.</string>
-	<!-- Screen capture: window thumbnails and the vision fallback. -->
+	<!-- Screen capture: window thumbnails and the vision fallback, including opt-in live vision sharing. -->
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Skyfall captures a small thumbnail of the target window for the target chip. Captures stay on this Mac.</string>
+	<string>Skyfall captures window thumbnails for the target chip and, when you opt in, the focused window for visual answers. Captures stay on this Mac unless you turn on live sharing to your local vision server.</string>
 	<!-- Speech: SkyfallVoice links the Speech framework (the Apple SpeechAnalyzer
 	     voice benchmark candidate compiles into the binary). -->
 	<key>NSSpeechRecognitionUsageDescription</key>

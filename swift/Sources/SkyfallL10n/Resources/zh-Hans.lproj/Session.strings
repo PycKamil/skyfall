@@ -115,8 +115,8 @@
 // Model badge, pointer and banner
 "model.title" = "本地模型";
 "model.backend" = "NPU 解码 / GPU 视觉处理";
-"model.network" = "不发送网络请求";
-"model.hint" = "模型文件、运行后端和网络使用说明";
+"model.network" = "内置引擎：不发送网络请求";
+"model.hint" = "内置模型文件、运行后端和网络行为";
 "pointer.label" = "指针预览";
 "pointer.click" = "建议点按“%@”，尚未点按";
 "pointer.key" = "建议按下 %@，尚未按下";
