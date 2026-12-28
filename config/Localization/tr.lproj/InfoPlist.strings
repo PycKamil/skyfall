@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Skyfall sesli isteklerinizi yerel ses yığını üzerinden dinler. Ses bu Mac'te işlenir ve asla dışarı çıkmaz.";
+"NSScreenCaptureUsageDescription" = "Skyfall hedef çipi için hedef pencerenin küçük bir önizlemesini yakalar. Yakalamalar bu Mac'te kalır.";
+"NSSpeechRecognitionUsageDescription" = "Skyfall sesli isteklerinizi yerel ses yığınıyla yazıya döker. Konuşma asla bu Mac'ten dışarı çıkmaz.";
