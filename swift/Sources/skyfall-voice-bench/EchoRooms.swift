@@ -191,8 +191,10 @@ struct EchoRooms: AsyncParsableCommand {
             for (n, entry) in entries.enumerated() {
                 let at = all.firstIndex { $0.id == entry.id }!
                 // Three other requests by other voices make the video.
-                let others = (1...20).map { clips[(at + $0 * 7) % clips.count] }.enumerated()
-                    .filter { all[(at + ($0.offset + 1) * 7) % clips.count].voice != entry.voice }.prefix(5).flatMap(\.element)
+                let otherIndices = (1...20).map { (at + $0 * 7) % clips.count }
+                    .filter { all[$0].voice != entry.voice }
+                    .prefix(5)
+                let others: [Float] = otherIndices.flatMap { clips[$0] }
                 let mix = roomMix(room, request: clips[at], other: others, seed: UInt64(r * 1000 + n))
                 func score(_ way: String, _ judged: [Float], _ voice: [Float]) throws {
                     let heard = try hear(judged, voice, library: library, recognizer: recognizer, paths: paths)
