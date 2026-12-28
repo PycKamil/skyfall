@@ -121,6 +121,7 @@ public struct AppIndex: Sendable {
     static let browserWords: Set<String> = [
         "browser", "web browser", "default browser", "브라우저", "navigateur", "navegador",
         "przeglądarka", "przeglądarkę", "przeglądarki", "przegladarka", "przegladarke", "przegladarki",
+        "tarayıcı", "tarayıcıyı", "web tarayıcısı", "varsayılan tarayıcı",
     ]
 
     /// The bundle id of the app macOS opens web links with.
