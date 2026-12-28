@@ -128,6 +128,13 @@ final class ModelsLockTests: XCTestCase {
             lock.qwen3ASRStack.map(\.id),
             ["sherpa-onnx-runtime", "silero-vad-v5", "qwen3-asr-0.6b-int8"]
         )
+        XCTAssertEqual(lock.peelListen.map(\.id), ["peel-listen-1-71mb"])
+        // Unpacks to the folder VoiceEngine loads.
+        XCTAssertEqual(lock.peelListen.map(\.archive), ["peel-listen-1-71mb.tar.bz2"])
+        XCTAssertEqual(
+            lock.peelListenStack.map(\.id),
+            ["sherpa-onnx-runtime", "silero-vad-v5", "peel-listen-1-71mb"]
+        )
         for artifact in lock.artifacts {
             XCTAssertFalse(artifact.id.isEmpty)
             XCTAssertFalse(artifact.url.isEmpty)

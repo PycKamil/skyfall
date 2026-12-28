@@ -90,6 +90,24 @@ struct GrammarTests {
         #expect(parseRequest("scroll down and do the dishes") == nil)
     }
 
+    @Test("Chinese compound requests open an app and a site")
+    func chineseCompound() {
+        #expect(parseRequest("打开 Google 官网")
+            == .single(.openURL(url: "https://www.google.com", browser: nil)))
+        #expect(parseRequest("打开 google.com")
+            == .single(.openURL(url: "https://google.com", browser: nil)))
+        #expect(parseRequest("打开 ego lite 并打开 Google 官网")
+            == .compound([
+                .open(names: ["ego lite"]),
+                .openURL(url: "https://www.google.com", browser: nil),
+            ]))
+        #expect(parseRequest("打开 ego lite，打开 Google 官网")
+            == .compound([
+                .open(names: ["ego lite"]),
+                .openURL(url: "https://www.google.com", browser: nil),
+            ]))
+    }
+
     @Test func openListKeepsTheRemainder() {
         // Name tokens split on " and " / ",": the remainder keeps its words.
         #expect(parseRequest("open calculator and add 2 and 2") == .openList(names: ["calculator", "add 2", "2"]))
@@ -194,6 +212,102 @@ struct GrammarTests {
         #expect(parseRequest("highlight the invoice total") == .single(.highlight(text: "the invoice total")))
     }
 
+    @Test(arguments: [
+        ("Montre-moi mon panier", "panier"), ("Montrez-moi ma liste", "liste"),
+        ("Montre moi mes favoris", "favoris"), ("Montrez moi les commandes", "commandes"),
+        ("Montre-moi le bouton Recherche", "recherche"), ("Montre-moi la facture.", "facture"),
+        ("Montre-moi mon panier, s’il te plaît.", "panier"), ("Montre-moi le panier ?", "panier"),
+    ])
+    func frenchPointRequest(said: String, target: String) {
+        #expect(parseRequest(said) == .single(.point(target: target)))
+    }
+
+    @Test(arguments: [
+        "Ne me montre pas mon panier", "Montre-moi comment payer", "Montre-moi mon panier puis valide",
+        "Montre-moi le panier et clique sur Acheter", "Montre-moi le panier. Clique sur Acheter.",
+        "Montre-moi le panier, clique sur Acheter", "Montre-moi le panier and click Buy",
+        // An app may be meant.
+        "Montre-moi le calendrier", "Montre-moi mes notes",
+    ])
+    func notJustAFrenchPointRequest(_ said: String) {
+        #expect(parseRequest(said) == nil)
+    }
+
+    @Test("A control named with its kind is found by its label")
+    func kindWordIsNotPartOfTheName() {
+        func control(_ label: String, y: Double) -> Element {
+            Element(id: "?", role: "AXButton", label: label, x: 100, y: y, width: 80, height: 20, enabled: true)
+        }
+        let elements = [control("Plugins", y: 100), control("Recents", y: 140), control("Share", y: 180)]
+
+        #expect(displayElementMatch(elements, task: "show me the Plugins button") == 0)
+        #expect(displayElementMatch(elements, task: "show me the Recents tab") == 1)
+        // A label that has the word keeps the exact match.
+        let withWord = elements + [control("Share button", y: 220)]
+        #expect(displayElementMatch(withWord, task: "show me the Share button") == 3)
+        // Nothing is called "button".
+        #expect(displayElementMatch(elements, task: "show me the button") == nil)
+
+        guard case .point(let element, _, _, _)? = guidancePlan(
+            target: "the plugins button", elements: elements, highlight: false
+        )?.steps.first else {
+            Issue.record("expected a point at Plugins")
+            return
+        }
+        #expect(element?.label == "Plugins")
+    }
+
+    @Test("Only requests to be shown where something is count as such")
+    func whereRequests() {
+        #expect(asksOnlyWhere("where is Recents"))
+        #expect(asksOnlyWhere("point at Save"))
+        #expect(!asksOnlyWhere("how do I make a note"))
+        #expect(!asksOnlyWhere("click Recents"))
+        #expect(!asksOnlyWhere("make me a note"))
+    }
+
+    @Test("A where-request that goes on to an action is not only a where-request")
+    func whereWithAFurtherAction() {
+        #expect(!asksOnlyWhere("where is Share and click it"))
+        #expect(!asksOnlyWhere("point at Save and click it"))
+        #expect(!asksOnlyWhere("where is the sidebar, then close it"))
+        // A name with "and" in it is one thing to find.
+        #expect(asksOnlyWhere("where is Find and Replace"))
+        #expect(asksOnlyWhere("where is Privacy and Security"))
+    }
+
+    @Test("Highlight and underline requests may format, so they are not where-requests")
+    func formattingIsNotAWhereRequest() {
+        #expect(!asksOnlyWhere("highlight the invoice total"))
+        #expect(!asksOnlyWhere("underline the selected text"))
+        #expect(!asksOnlyWhere("highlight the first row in yellow"))
+        #expect(!asksOnlyWhere("highlight the title and make it bold"))
+    }
+
+    @Test("Without its kind word a name must match a label exactly")
+    func kindWordRetryIsExact() {
+        func control(_ label: String) -> Element {
+            Element(id: "?", role: "AXButton", label: label, x: 100, y: 100, width: 80, height: 20, enabled: true)
+        }
+        func note(_ target: String, _ labels: [String]) -> String? {
+            guidancePlan(target: target, elements: labels.map(control), highlight: false)?.note
+        }
+        // "x" is inside "Next" and "save" inside "Autosave": neither is the control asked for.
+        #expect(note("x button", ["Next"]) == "point miss")
+        #expect(note("save icon", ["Autosave"]) == "point miss")
+        #expect(note("save icon", ["Save", "Autosave"]) == "point")
+        // "The next tab" is a position, not a control called "Next".
+        for position in ["next", "previous", "last", "new"] {
+            #expect(displayElementMatch([control(position.capitalized)], task: "show me the \(position) tab") == nil)
+        }
+        // A button has no position: "the Next button" is the one called "Next".
+        #expect(displayElementMatch([control("Next")], task: "show me the Next button") == 0)
+        #expect(note("the next button", ["Next", "Next page"]) == "point")
+        // The kind word still comes off an ordinary name.
+        #expect(displayElementMatch([control("Downloads")], task: "show me the Downloads tab") == 0)
+        #expect(note("the downloads icon", ["Downloads"]) == "point")
+    }
+
     @Test func spokenSitesBecomeURLs() {
         #expect(parseRequest("open github.com") == .single(.openURL(url: "https://github.com", browser: nil)))
         #expect(parseRequest("search for cats on youtube")?.singleURL?.contains("youtube.com") == true)
@@ -287,6 +401,19 @@ struct AppIndexTests {
         #expect(index.resolve("unarchiver").singleApp?.name == "The Unarchiver")
     }
 
+    @Test("A plural finds the app, a longer word that only begins like it does not")
+    func pluralsNameTheApp() {
+        let index = AppIndex(scanDirs: [], running: [
+            AppRef(bundleId: "com.fake.backup", name: "Time Machine", url: nil),
+            AppRef(bundleId: "com.fake.map", name: "Map Viewer", url: nil),
+            AppRef(bundleId: "com.fake.box", name: "Box Drive", url: nil),
+        ])
+        for word in ["timer", "the timer", "timers", "timed"] { #expect(index.resolve(word) == .none, "\(word)") }
+        #expect(index.resolve("time").singleApp?.name == "Time Machine")
+        #expect(index.resolve("maps").singleApp?.name == "Map Viewer")
+        #expect(index.resolve("boxes").singleApp?.name == "Box Drive")
+    }
+
     @Test("Helpers that run inside other apps are not apps to open")
     func helpersAreNotApps() {
         #expect(AppIndex.isHelper(URL(fileURLWithPath: "/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/ThemeWidgetControlViewService.xpc")))
@@ -304,6 +431,34 @@ struct AppIndexTests {
 }
 
 struct InstantStepTests {
+    @Test func frenchPointFindsTheCartWithoutClicking() {
+        let args = actArgs("Montre-moi mon panier")
+        let ids = elementIds()
+        var buttons = (0..<40).map { i in
+            element(ids[i], role: "AXButton", label: "Produit \(i + 1)", y: Double(i * 24))
+        }
+        func action() -> PlannedAction? {
+            instantPlan(args, elements: buttons, keymap: nil, frontApp: nil)?.steps.first
+        }
+        for i in buttons.indices {
+            let old = buttons[i].label
+            buttons[i].label = "Panier"
+            guard case .point(let item?, _, _, _)? = action() else {
+                Issue.record("Expected a pointer at position \(i + 1)")
+                return
+            }
+            #expect(item.id == ids[i])
+            buttons[i].label = old
+        }
+        guard case .ask? = action() else { Issue.record("Missing cart"); return }
+        buttons[38].label = "Panier"
+        buttons[38].enabled = false
+        guard case .ask? = action() else { Issue.record("Disabled cart"); return }
+        buttons[38].enabled = true
+        buttons[12].label = "Panier"
+        guard case .ask? = action() else { Issue.record("Ambiguous cart"); return }
+    }
+
     @Test func scrollAndPressAreGrammarNative() {
         if case .scroll(let direction, let amount, nil)? = (instantStep(.scroll(.up, amount: 2), elements: [], keymap: nil, frontApp: nil)?.first) {
             #expect(direction == .up && amount == 2)

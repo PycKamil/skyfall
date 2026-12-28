@@ -92,16 +92,22 @@ func placed(_ line: ScreenLine, in part: CGRect) -> ScreenLine {
 /// Enough for a window that fills a Retina display.
 let SCREEN_TEXT_MAX_WIDTH: UInt32 = 2880
 
+private let cachedRecognitionLanguages: [String] = {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    let supported = (try? request.supportedRecognitionLanguages()) ?? []
+    let preferred = Locale.preferredLanguages.compactMap { language in
+        supported.first { $0 == language } ?? supported.first { $0.prefix(2) == language.prefix(2) }
+    }
+    return preferred.contains("en-US") ? preferred : preferred + ["en-US"]
+}()
+
 private func recognizeLines(_ image: CGImage) -> [ScreenLine] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     // Names of controls are not sentences: a "corrected" one is another one.
     request.usesLanguageCorrection = false
-    let supported = (try? request.supportedRecognitionLanguages()) ?? []
-    let preferred = Locale.preferredLanguages.compactMap { language in
-        supported.first { $0 == language } ?? supported.first { $0.prefix(2) == language.prefix(2) }
-    }
-    request.recognitionLanguages = preferred.contains("en-US") ? preferred : preferred + ["en-US"]
+    request.recognitionLanguages = cachedRecognitionLanguages
     try? VNImageRequestHandler(cgImage: image).perform([request])
     return (request.results ?? []).compactMap { line in
         guard let text = line.topCandidates(1).first?.string else { return nil }
@@ -112,16 +118,41 @@ private func recognizeLines(_ image: CGImage) -> [ScreenLine] {
     }
 }
 
+/// What an icon beside a label is misread as. Any other character may be a
+/// word of its own: "不保存更改" is "don't save", "已发送邮件" is "sent mail".
+private let iconMisreadings = Set("品口日田回目囗凸凹吕呂器")
+
+private func looksLikeIcon(_ text: Substring) -> Bool {
+    guard text.count == 1, let character = text.first else { return false }
+    return iconMisreadings.contains(character) || (character.isASCII && character.isLetter)
+}
+
 /// The one line that says `phrase` and nothing else, inside `area` when given
-/// (0 to 1, like the lines). nil when there is none, or more than one.
+/// (0 to 1, like the lines). Falls back to a single leading 1-character OCR
+/// icon artifact (e.g. "品 工作台" from a sidebar icon beside the label) when
+/// no exact match exists. nil when there is none, or more than one.
 public func lineSaying(_ phrase: String, in lines: [ScreenLine], area: CGRect? = nil) -> ScreenLine? {
     let wanted = words(phrase)
     guard wanted.joined().count > 1 else { return nil }
-    let matches = lines.filter { line in
-        guard area.map({ $0.contains(CGPoint(x: line.frame.midX, y: line.frame.midY)) }) ?? true else { return false }
-        return words(line.text) == wanted
+    let inArea = lines.filter { line in
+        area.map { $0.contains(CGPoint(x: line.frame.midX, y: line.frame.midY)) } ?? true
     }
-    return matches.count == 1 ? matches[0] : nil
+    let exact = inArea.filter { words($0.text) == wanted }
+    if exact.count == 1 { return exact[0] }
+    guard exact.isEmpty else { return nil }
+    let iconPrefixed = inArea.filter { line in
+        let tokens = words(line.text)
+        if tokens.count == wanted.count + 1, looksLikeIcon(tokens[0][...]), Array(tokens.dropFirst()) == wanted {
+            return true
+        }
+        // Vision OCR on Retina often merges a leading icon glyph directly onto
+        // a CJK label with no space (e.g. "品工作台"). Require 3+ chars to
+        // avoid 2-char verb+noun collisions like "发消息" matching "消息".
+        return tokens.count == 1 && wanted.count == 1
+            && wanted[0].count >= 3 && !wanted[0].allSatisfy(\.isASCII)
+            && tokens[0].hasSuffix(wanted[0]) && looksLikeIcon(tokens[0].dropLast(wanted[0].count))
+    }
+    return iconPrefixed.count == 1 ? iconPrefixed[0] : nil
 }
 
 /// The line the model picks for `task` out of the text on the screen, as it
@@ -130,7 +161,8 @@ public func lineSaying(_ phrase: String, in lines: [ScreenLine], area: CGRect? =
 func pickedLine(
     _ task: String, in lines: [ScreenLine], area: CGRect? = nil, model: any Model, threshold: Double
 ) throws -> ScreenLine? {
-    let taskWords = Set(words(task))
+    var taskWords = Set(words(task))
+    if let target = Language.clickTarget(task) { taskWords.formUnion(words(target)) }
     let inside = lines.filter { line in
         guard area.map({ $0.contains(CGPoint(x: line.frame.midX, y: line.frame.midY)) }) ?? true else { return false }
         // A sentence is no control, and one letter is mostly a misread icon.

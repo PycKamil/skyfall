@@ -16,13 +16,14 @@ import SkyfallVoice
 // steps. Nothing is injected in an app nobody allowed (see ActingPolicy).
 // ---------------------------------------------------------------------------
 
-/// One in-flight request's mutable state (request pipeline + live plan).
-/// "There are 28 controls called X": what the answer goes on with.
+/// The request to resume when the person chooses a control.
 struct PendingChoice: Sendable {
     let label: String
     let request: String
     /// The steps already done when the question came up.
     let history: [String]
+    /// A yes/no question proposes one control. For twins the answer names it.
+    var proposed: Element?
 }
 
 private final class AgentBox: @unchecked Sendable {
@@ -64,6 +65,8 @@ final class ActiveRequest: @unchecked Sendable {
     /// the same click separately, before or after.
     var reportedClickMs: Double?
     var approvedIndex: Int?
+    /// What was on screen when the confirmation was asked for.
+    var screenAtConfirm: [Element] = []
     /// The step under way moves the person's own mouse.
     var usesMouse = false
     /// Where the person left the pointer, to put it back there after the
@@ -90,6 +93,7 @@ final class ActiveRequest: @unchecked Sendable {
     /// The live loop re-reads the screen after a non-instant plan and decides
     /// the next step from the original request.
     var screenFollowUp = false
+    let payloadCache = PlannerPayloadCache()
     var performedSummaries: [String] = []
     /// What the user clicked while the plan was paused, and in which process.
     var userClicks: [(name: String, pid: Int32)] = []
@@ -117,7 +121,7 @@ final class ActiveRequest: @unchecked Sendable {
     /// A preview-only request (the onboarding practice request) shows the
     /// proposed action and completes without executing it, whatever the acting policy.
     let previewOnly: Bool
-    /// The question this request answers by naming one of several controls.
+    /// The question this request answers by choosing a control.
     let choice: PendingChoice?
     /// Where the mouse was when this was asked; nil when it does not matter.
     var pointer: CGPoint?
@@ -658,9 +662,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// The question of a pending yes/no `ask`: the next yes/no final is its
     /// answer, not a new request.
     private var pendingAsk: String?
-    /// The element a pending "Did you mean <label>?" ask proposes: "yes"
-    /// clicks it. Nil for asks with nothing concrete to accept.
-    private var pendingAskLabel: String?
+    /// Only an explicit yes accepts the proposed control.
+    private var pendingProposal: PendingChoice?
     /// Set when the pending ask is about controls with the same name.
     private var pendingChoice: PendingChoice?
     /// The target chip last sent: a thumbnail capture that lands late must not
@@ -1410,6 +1413,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return "voice stack unavailable (sherpa-onnx dylib, Parakeet model or Silero VAD missing)"
         case .qwen3ASR:
             return "voice stack unavailable (sherpa-onnx dylib, Qwen3-ASR model or Silero VAD missing)"
+        case .peelListen:
+            return "voice stack unavailable (sherpa-onnx dylib, Peel Listen model or Silero VAD missing)"
         case .appleSpeechAnalyzer:
             return "Apple speech unavailable (\(error))"
         }
@@ -2137,8 +2142,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// clicked. Either way the user hears back.
     @discardableResult
     public func answerQuestion(yes: Bool) -> Bool {
-        let (asked, label, choosing) = withLock { () -> (Bool, String?, Bool) in
-            let state = (pendingAsk != nil && request == nil, pendingAskLabel, pendingChoice != nil)
+        let (asked, proposal, choosing) = withLock { () -> (Bool, PendingChoice?, Bool) in
+            let state = (pendingAsk != nil && request == nil, pendingProposal, pendingChoice != nil)
             // "Yes" names none of the controls: that question stays open.
             if state.0, !(yes && state.2) { clearQuestionLocked() }
             return state
@@ -2146,8 +2151,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         guard asked else { return false }
         if yes, choosing {
             send(.statusText("Say the name next to the one you mean."))
-        } else if yes, let label {
-            submitRequest("click \(label)", asWritten: true)
+        } else if yes, let proposal {
+            submit("click \(proposal.label)", previewOnly: false, asWritten: true, agent: nil, accepting: proposal)
         } else {
             let reply = yes
                 ? "Say the whole request again, for example \u{201C}open Safari\u{201D}."
@@ -2163,28 +2168,36 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     private func clearQuestionLocked() {
         pendingAsk = nil
-        pendingAskLabel = nil
+        pendingProposal = nil
         pendingChoice = nil
     }
 
     /// An ask's question stays pending: the next final may be its answer,
     /// not a new request (round 10b item 1).
-    private func noteQuestion(_ question: String, label: String?, goal: String, history: [String]) {
+    private func noteQuestion(_ question: String, element: Element?, goal: String, history: [String]) {
         withLock {
             questionAskedMs = uptimeMs()
             pendingAsk = question
-            pendingAskLabel = label.flatMap { question.hasPrefix("Did you mean \($0)?") ? $0 : nil }
+            pendingProposal = element.flatMap { control in
+                guard question.hasPrefix("Did you mean \(control.label)?") else { return nil }
+                return PendingChoice(label: control.label, request: goal, history: history, proposed: control)
+            }
             pendingChoice = twinLabel(inQuestion: question).map {
                 PendingChoice(label: $0, request: goal, history: history)
             }
         }
     }
 
-    /// The decision for an answer that names one of several controls.
+    /// Resolve the answer against the current screen before resuming the goal.
     private func decideChoice(_ choice: PendingChoice, answer: String, elements: [Element]) -> Decision {
-        switch twinNamed(answer, label: choice.label, in: elements) {
+        let result = choice.proposed.map { confirmedControl($0, in: elements) }
+            ?? twinNamed(answer, label: choice.label, in: elements)
+        switch result {
         case .chosen(let element):
-            return chosenDecision(element, request: choice.request, goesOn: !choice.history.isEmpty)
+            // "Create a note that says hello" still needs the text after
+            // "yes" accepts New Note, even though it is a single phrase.
+            let goesOn = choice.proposed != nil || !choice.history.isEmpty
+            return chosenDecision(element, request: choice.request, goesOn: goesOn)
         case .unclear(let question):
             return Decision(task: choice.request, stage: .rule, actions: [.ask(question: question)])
         case .gone:
@@ -2248,7 +2261,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     @discardableResult
-    private func submit(_ text: String, previewOnly: Bool, asWritten: Bool, agent: AgentTask?) -> Bool {
+    private func submit(
+        _ text: String, previewOnly: Bool, asWritten: Bool, agent: AgentTask?, accepting: PendingChoice? = nil
+    ) -> Bool {
         let given = agent == nil
             ? SkyfallCore.CustomWords.apply(text.trimmingCharacters(in: .whitespacesAndNewlines)) : text
         let trimmed = asWritten ? given : SkyfallCore.withoutCorrectedPart(given)
@@ -2263,7 +2278,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 info: RequestInfo(id: UUID().uuidString, text: trimmed),
                 previewOnly: previewOnly,
                 // What Skyfall asked, it asked the person.
-                choice: agent == nil && namesChoice(trimmed) ? pendingChoice : nil,
+                choice: accepting ?? (agent == nil && namesChoice(trimmed) ? pendingChoice : nil),
                 agent: agent
             )
             if pointer != nil {
@@ -2702,7 +2717,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // The router places a request in one step; "create a note that says
         // milk" is several, and it gives up on it. When it can act the planner
         // gets to look for a first step before the person is asked.
+        // "Where is Recents" that found none, or several, stays a question:
+        // the planner can only act, and would click what was to be shown.
         if canAct, !active.previewOnly, active.choice == nil, !decision.isPointed,
+            !asksOnlyWhere(active.info.text),
             let step = await firstPlannedStep(active, after: decision, target: target) {
             decision = step
         }
@@ -2736,7 +2754,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if checkCancelled() { return }
         if case .ask(let question)? = decision.actions.first {
             noteQuestion(
-                question, label: decision.element?.label, goal: active.goal,
+                question, element: decision.element, goal: active.goal,
                 history: active.choice?.history ?? []
             )
         }
@@ -2822,8 +2840,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 return
             }
             if confirms(active), decision.needsConfirmation || cascadeIrreversible {
+                let screen = screenToConfirm(first, expectedPid: target.pid)
+                if checkCancelled() { return }
                 active.withLock {
                     $0.pendingConfirm = true
+                    $0.screenAtConfirm = screen
                     $0.confirmationIrreversible = cascadeIrreversible
                     $0.hardwareProof = nil
                     $0.confirmationGeneration += 1
@@ -3580,8 +3601,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     showsText: showsTypedText(active, app: expectedName, pid: expectedPid)
                 )
                 details.doubt = doubt
+                let screen = screenToConfirm(action, expectedPid: expectedPid)
+                // The walk takes time too.
+                let after = active.withLock {
+                    (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
+                }
+                if after.generation != generation { return .superseded }
+                if after.cancelled { return .stopped }
+                if after.paused { return .paused }
                 active.withLock {
                     $0.pendingConfirm = true
+                    $0.screenAtConfirm = screen
                     $0.confirmationIrreversible = irreversible || doubt != nil
                     $0.hardwareProof = nil
                     $0.confirmationGeneration += 1
@@ -3618,7 +3648,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             var treeBefore: [Element]?
             do {
                 (action, treeBefore) = try await verifyLiveAction(
-                    action, active: active, expectedName: expectedName,
+                    action, control: approved ? RequiredControl.confirmed(action) : nil,
+                    active: active, expectedName: expectedName,
                     expectedPid: expectedPid, generation: generation
                 )
             } catch let error as LiveVerifyError {
@@ -3879,6 +3910,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return try defaultScreenProbe.freshTree(frontPid: frontPid, excludePid: ownPid)
     }
 
+    /// The screen a question about `action` is asked on. Empty when the check
+    /// after the yes does not need it, or it cannot be read: any other match
+    /// then counts as new.
+    private func screenToConfirm(_ action: PlannedAction, expectedPid: Int32) -> [Element] {
+        guard RequiredControl.confirmed(action) != nil else { return [] }
+        return (try? freshLiveTree(frontPid: pid_t(expectedPid), expectedPid: expectedPid)) ?? []
+    }
+
     private static func center(_ element: Element) -> (x: Double, y: Double) {
         (element.x + element.width / 2, element.y + element.height / 2)
     }
@@ -3888,7 +3927,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// was checked on. A target (or its app) that is not there yet gets
     /// `targetWaitMs` to appear; a target that merely moved is followed.
     private func verifyLiveAction(
-        _ action: PlannedAction, active: ActiveRequest,
+        _ action: PlannedAction, control: RequiredControl?, active: ActiveRequest,
         expectedName: String, expectedPid: Int32, generation: Int
     ) async throws -> (action: PlannedAction, tree: [Element]?) {
         func checkInterrupted() throws {
@@ -3924,6 +3963,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 // The walk takes time: the app must still be in front.
                 if !liveFrontAppMatches(expectedName: expectedName, expectedPid: expectedPid) {
                     failure = "the front app changed"
+                } else if let control {
+                    let before = active.withLock { $0.screenAtConfirm }
+                    guard let current = control.recheck(target, in: elements, before: before) else {
+                        throw LiveVerifyError.failed("the requested control changed")
+                    }
+                    return (action.retargeted(to: current), elements)
                 } else if target.menu != nil {
                     // Not in the tree: the menus say whether it is still there.
                     let same = menuCommands(pid: pid_t(expectedPid)).filter { $0.enabled && $0.isSameCommand(as: target) }
@@ -4020,15 +4065,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return result
     }
 
-    /// True for a row of a web page: Slack's "Threads" accepts the press, but
-    /// only highlights the row, and nothing tells that from a press that
-    /// worked. It gets the mouse click a person would make, and only that:
-    /// pressing first and clicking after could do the same thing twice. One
-    /// that is scrolled away cannot be clicked, so it is still pressed.
+    /// True for a visible list or table row: Slack's web rows and native/Swing
+    /// list rows (such as IntelliJ IDEA's project list) accept AXPress and report
+    /// success while only highlighting the row instead of opening it. Sending a
+    /// real mouse click matches what a person does; a row scrolled out of view
+    /// cannot be clicked, so it still falls back to AXPress.
     private func ignoresPress(_ element: Element, pid: pid_t) -> Bool {
-        element.role == "AXRow"
-            && (webAreaProvider?(element) ?? isInWebArea(element))
-            && AXActions.isInView(element, pid: pid)
+        element.role == "AXRow" && AXActions.isInView(element, pid: pid)
     }
 
     private func performStep(
@@ -4289,7 +4332,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             // invoked from a detached task, and activating off the main
             // thread is flaky and can silently fail to switch apps.
             let activate: @Sendable () async -> Bool = {
-                await MainActor.run { running.activate(options: [.activateAllWindows]) }
+                await MainActor.run {
+                    if running.isHidden { running.unhide() }
+                    return running.activate(options: [.activateAllWindows])
+                }
             }
             if !reopen, await activate() {
                 return LiveOpenedApp(ok: true, pid: running.processIdentifier, message: "activated")
@@ -4303,22 +4349,27 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = true
-                do {
-                    let launched = try await NSWorkspace.shared.openApplication(
-                        at: url, configuration: configuration
-                    )
-                    return LiveOpenedApp(
-                        ok: true, pid: launched.processIdentifier, message: "activated"
-                    )
-                } catch {
-                    // Fall through to AppKit activation below.
+                // It returns the running app without throwing even when the
+                // activation never lands, so only the front app decides.
+                try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            }
+            if !(await activate()) {
+                // The reopen may have made it front already.
+                if Self.isFront(running) {
+                    return LiveOpenedApp(ok: true, pid: running.processIdentifier, message: "activated")
                 }
             }
-            let ok = await activate()
+            // Activation is asynchronous; give it a moment to land.
+            for _ in 0..<20 {
+                if Self.isFront(running) {
+                    return LiveOpenedApp(ok: true, pid: running.processIdentifier, message: "activated")
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
             return LiveOpenedApp(
-                ok: ok,
+                ok: false,
                 pid: running.processIdentifier,
-                message: ok ? "activated" : "could not activate"
+                message: "could not activate"
             )
         }
         let configuration = NSWorkspace.OpenConfiguration()
@@ -4338,6 +4389,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return LiveOpenedApp(ok: ok, message: ok ? "opened" : "could not open \(app.name)")
         }
         return LiveOpenedApp(ok: false, message: "could not find \(app.name)")
+    }
+
+    private static func isFront(_ app: NSRunningApplication) -> Bool {
+        NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
     }
 
     private func logLiveAction(
@@ -4481,7 +4536,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             try planNextStep(
                 goal: goal, done: history, elements: screen.elements,
                 appName: frontAppInfo(for: screen.target)?.name, model: model, threshold: threshold,
-                menus: { menuCommands(pid: screen.target.pid) }
+                payloadCache: active.payloadCache, menus: { menuCommands(pid: screen.target.pid) }
             )
         }) else { return .blocked("I could not plan the next step.") }
 
@@ -4539,7 +4594,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func firstPlannedStep(
         _ active: ActiveRequest, after decision: Decision, target: TargetInfo
     ) async -> Decision? {
+        guard !decision.requiresAnswer || decision.isDisputed else { return nil }
         switch decision.actions.first {
+        // The planner can click a control, but it cannot point to one.
+        case .ask? where Language.pointTarget(withoutPoliteOpening(active.info.text)) != nil: return nil
         // Which address was meant is only the user's to say.
         case .ask?, .decline?: if addressQuestion(active.info.text) != nil { return nil }
         default: return nil
@@ -4550,7 +4608,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         guard case .act(let planned) = await planLiveStep(
             active, goal: active.info.text, history: [], threshold: firstStepThreshold
-        ) else { return nil }
+        ), !decision.disputes(planned) else { return nil }
         return planned
     }
 
@@ -4619,7 +4677,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return .done
         case .ask(let question):
             noteQuestion(
-                question, label: decision.element?.label, goal: snapshot.goal, history: snapshot.history
+                question, element: decision.element, goal: snapshot.goal, history: snapshot.history
             )
             send(.proposedAction(ProposedAction(
                 action: first, p: decision.p, stage: decision.stage,
@@ -4952,6 +5010,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Feed one 16 kHz mono WAV through the voice stack without the mic and
     /// return the joined transcripts of its segments.
     public func voiceCheck(wav: URL) async throws -> String {
+        try await voiceCheckRequests(wav: wav).joined(separator: " ")
+    }
+
+    /// The same, one transcript for each request that was heard.
+    func voiceCheckRequests(wav: URL) async throws -> [String] {
         try await startVoiceSession()
         let samples = try WavFile.readMono16k(wav).samples
         withLock { voiceCheckFinals = [] }
@@ -4963,12 +5026,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             offset = end
         }
         await endOfAudio()
-        let joined = withLock { () -> String in
-            let text = (voiceCheckFinals ?? []).joined(separator: " ")
+        let heard = withLock { () -> [String] in
+            let finals = voiceCheckFinals ?? []
             voiceCheckFinals = nil
-            return text
+            return finals
         }
         await resetVoiceState()
-        return joined
+        return heard
     }
 }

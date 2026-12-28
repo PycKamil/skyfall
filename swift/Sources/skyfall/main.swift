@@ -200,7 +200,7 @@ struct Bench: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "bench",
         abstract: "Everyday and speed benchmarks against the decision cascade",
-        subcommands: [BenchEveryday.self, BenchSpeed.self, BenchTasks.self, BenchSecondOpinion.self]
+        subcommands: [BenchEveryday.self, BenchSpeed.self, BenchTasks.self, BenchSecondOpinion.self, BenchPointing.self]
     )
 }
 
@@ -292,6 +292,43 @@ struct BenchSecondOpinion: ParsableCommand {
             cases: resolveRelative(cases) ?? URL(fileURLWithPath: cases), split: split, threshold: threshold,
             verbose: verbose
         )
+    }
+}
+
+struct BenchPointing: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "pointing",
+        abstract: "Point at controls on screenshots and count the points that land on them"
+    )
+
+    @Option(name: .long, help: "Cases file (JSON), relative to the repo root or absolute.")
+    var cases = "bench/pointing/cases.json"
+
+    @Option(name: .long, help: "Folder with the screenshots of scripts/fetch_pointing.py.")
+    var images = "build/pointing"
+
+    @Option(name: .long, help: "Another model file (default: the one in models/).")
+    var model: String?
+
+    @Option(name: .long, help: "Only this set, such as uipad.")
+    var set: String?
+
+    @Option(name: .long, help: "Name of the model in the results, such as 1.1.")
+    var label = "model"
+
+    @Option(name: .long, help: "Write the JSON results here.")
+    var out: String?
+
+    @Flag(name: .long, help: "Print every case.")
+    var verbose = false
+
+    func run() throws {
+        try benchPointing(PointingArgs(
+            cases: resolveRelative(cases) ?? URL(fileURLWithPath: cases),
+            images: resolveRelative(images) ?? URL(fileURLWithPath: images),
+            model: model.map { URL(fileURLWithPath: $0) }, set: set, label: label,
+            out: out.map { URL(fileURLWithPath: $0) }, verbose: verbose
+        ))
     }
 }
 

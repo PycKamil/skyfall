@@ -67,7 +67,9 @@ import Testing
     func macApps() {
         #expect(steps("abre Notas") == ["open Notes"])
         #expect(steps("Por favor, abre la calculadora.") == ["open Calculator"])
-        #expect(steps("abre el navegador") == ["open Safari"])
+        // Whichever browser this Mac opens links with.
+        let browser = AppIndex.shared.resolve("browser").singleApp?.name ?? "Safari"
+        #expect(steps("abre el navegador") == ["open \(browser)"])
         #expect(steps("cierra Notas") == ["open Notes", "cmd+q"])
         #expect(steps("sal de Notas", front: "notes") == ["cmd+q"])
         #expect(requestsQuit(of: "Notes", task: "cierra Notas"))

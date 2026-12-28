@@ -11,6 +11,7 @@ private func item(
 /// Answers "none" to every pick and `reply` to every question.
 final class SilentModel: Model, @unchecked Sendable {
     var reply = "none"
+    private(set) var generations = 0
     var pick: String?
     var name: String { "silent" }
     var loadMs: Double { 0 }
@@ -20,7 +21,10 @@ final class SilentModel: Model, @unchecked Sendable {
         ModelDecision(index: elements.firstIndex { $0.label == pick }, p: 0.8)
     }
     func ground(image: URL, target: String) throws -> GroundPoint { GroundPoint(y: 0, x: 0) }
-    func generate(_ prompt: String, maxTokens: Int) throws -> String { reply }
+    func generate(_ prompt: String, maxTokens: Int) throws -> String {
+        generations += 1
+        return reply
+    }
 }
 
 @Suite struct FieldTextTests {
@@ -63,6 +67,43 @@ final class SilentModel: Model, @unchecked Sendable {
         #expect(fieldTarget([bar, city], task: "focus the smart search field")?.label == "smart search field")
     }
 
+    @Test("ARIA combobox search inputs beat the browser address bar without hijacking plain typing")
+    func comboboxSearchField() {
+        #expect(isTextField("AXComboBox"))
+        #expect(!isTextField("AXPopUpButton"))
+        let addressBar = item("Address and search bar", "AXTextField")
+        let ytSearch = item("Search", "AXComboBox")
+        let comment = item("Add a comment", "AXTextArea")
+        #expect(searchFieldTarget([addressBar, ytSearch, comment])?.label == "Search")
+        #expect(searchFieldTarget([addressBar, ytSearch, comment])?.role == "AXComboBox")
+        #expect(fieldNamed("search", in: [addressBar, ytSearch, comment])?.label == "Search")
+        // Plain typing prefers the ordinary text area over the header search combobox.
+        #expect(fieldTarget([addressBar, ytSearch, comment], task: "type hello")?.label == "Add a comment")
+        // Without an ordinary field, a page combobox still beats the address bar.
+        #expect(fieldTarget([addressBar, ytSearch], task: "type hello")?.label == "Search")
+        #expect(fieldTarget([addressBar, ytSearch, comment], task: "focus the address bar")?.label == "Address and search bar")
+
+        // A toolbar combobox before a document editor loses plain typing to the document.
+        let fontSize = item("Font size", "AXComboBox")
+        let document = item("Document", "AXTextArea")
+        #expect(fieldTarget([fontSize, document], task: "type hello")?.label == "Document")
+        #expect(fieldNamed("font size", in: [fontSize, document])?.label == "Font size")
+
+        // Ties in fieldNamed break in favour of the ordinary text field over a combobox.
+        let countryCode = item("Phone country code", "AXComboBox")
+        let phoneNumber = item("Phone number", "AXTextField")
+        #expect(fieldNamed("phone", in: [countryCode, phoneNumber])?.label == "Phone number")
+        #expect(fieldNamed("phone country code", in: [countryCode, phoneNumber])?.label == "Phone country code")
+        #expect(fieldNamed("phone", in: [countryCode, item("Phone extension", "AXComboBox")]) == nil)
+
+        // Firefox-style engine address bars are not treated as the page's search box.
+        let ffBar = item("Search with DuckDuckGo or enter address", "AXComboBox")
+        #expect(searchFieldTarget([ffBar, ytSearch])?.label == "Search")
+        #expect(searchFieldTarget([ffBar]) == nil)
+        #expect(fieldTarget([ffBar, ytSearch], task: "type hello")?.label == "Search")
+        #expect(fieldTarget([ffBar, ytSearch], task: "focus the address bar")?.label == ffBar.label)
+    }
+
     @Test("Two fields are filled in turn, and an unknown one is asked about")
     func twoFields() throws {
         let goal = "Type Oak Road in the street field and Berlin in the city field"
@@ -78,13 +119,46 @@ final class SilentModel: Model, @unchecked Sendable {
         guard case .ask = try step([first], [fields[0]]) else { Issue.record("typed without the field"); return }
     }
 
+    @Test("A click can change the part that asks for text")
+    func changedPayload() throws {
+        let model = SilentModel()
+        let cache = PlannerPayloadCache()
+        let goal = "Add one and then type hello"
+        #expect(try goalPayload(goal, model: model, cache: cache) == nil)
+        #expect(try goalPayload(goal, done: ["click File"], model: model, cache: cache) == nil)
+        #expect(model.generations == 1)
+        model.reply = "hello"
+        #expect(try goalPayload(goal, done: ["click Add One"], model: model, cache: cache) == "hello")
+        #expect(model.generations == 2)
+    }
+
+    @Test("An invalid answer is retried and a different model or request starts fresh")
+    func payloadScope() throws {
+        let model = SilentModel()
+        let cache = PlannerPayloadCache()
+        let goal = "Write Fresh Milk"
+        model.reply = "not in the request"
+        #expect(try goalPayload(goal, model: model, cache: cache) == nil)
+        model.reply = "fresh milk"
+        #expect(try goalPayload(goal, model: model, cache: cache) == "Fresh Milk")
+        #expect(try goalPayload(goal, model: model, cache: PlannerPayloadCache()) == "Fresh Milk")
+        #expect(model.generations == 3)
+        let other = SilentModel()
+        #expect(try goalPayload(goal, model: other, cache: cache) == nil)
+        other.reply = "tea"
+        #expect(try goalPayload("Write Tea", model: other, cache: cache) == "Tea")
+        #expect(other.generations == 2)
+    }
+
     @Test("A new folder comes from the File menu, and a menu without it is closed")
     func fileMenu() throws {
         let model = SilentModel()
-        model.reply = "Taxes"
+        let cache = PlannerPayloadCache()
+        model.reply = "taxes"
         func step(_ done: [String], _ elements: [Element]) throws -> NextStep {
             try planNextStep(
-                goal: "Create a new folder called Taxes", done: done, elements: elements, appName: "Finder", model: model
+                goal: "Create a new folder called Taxes", done: done, elements: elements,
+                appName: "Finder", model: model, payloadCache: cache
             ).step
         }
         let file = item("File", "AXMenuBarItem")
@@ -93,6 +167,10 @@ final class SilentModel: Model, @unchecked Sendable {
         guard case .click(let new) = try step(["click File"], [file, item("New Folder", "AXMenuItem"), item("New Window", "AXMenuItem")])
         else { Issue.record("no command"); return }
         #expect(new.label == "New Folder")
+        guard case .type(let name, _) = try step(["click File", "click New Folder"], [])
+        else { Issue.record("the folder was not named"); return }
+        #expect(name == "Taxes")
+        #expect(model.generations == 1)
         guard case .press(let key) = try step(["click File"], [file, item("New Window", "AXMenuItem")])
         else { Issue.record("menu left open"); return }
         #expect(key.key == "escape")

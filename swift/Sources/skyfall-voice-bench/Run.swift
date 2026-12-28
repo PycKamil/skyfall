@@ -39,7 +39,7 @@ struct FileReport {
 struct Run: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "run", abstract: "Streamed bench pass.")
 
-    @Option(help: "Comma separated: all, sherpa-moonshine, sherpa-parakeet, sherpa-whisper, apple, apple-vad.")
+    @Option(help: "Comma separated: all, sherpa-moonshine, sherpa-parakeet, sherpa-peelListen, sherpa-whisper, apple, apple-vad.")
     var candidates: String = "all"
 
     @Option(help: "Measurement set: latency (paced, first voice at default rate, clean+pink), accuracy (unpaced, every fixture), or both.")
@@ -121,7 +121,7 @@ struct Run: AsyncParsableCommand {
             var loadMs = 0.0
             var setDocuments = [(String, JSONValue)]()
             switch name {
-            case "sherpa-moonshine", "sherpa-parakeet", "sherpa-whisper":
+            case "sherpa-moonshine", "sherpa-parakeet", "sherpa-peelListen", "sherpa-whisper":
                 guard let library else {
                     throw SkyfallVoiceError("\(name): sherpa dylib not found (models/voice/sherpa-onnx)")
                 }

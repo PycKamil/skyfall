@@ -135,6 +135,39 @@ private final class LabelModel: Model, @unchecked Sendable {
         guard case .ask? = decision.actions.first else { Issue.record("expected an ask"); return }
     }
 
+    private func laterStep(
+        _ part: String, _ target: Element, done: [String] = ["click Budget"], agrees: Bool = true
+    ) throws -> (clicked: String?, model: LabelModel) {
+        let model = LabelModel(target.label)
+        model.agrees = agrees
+        let step = try planNextStep(
+            goal: "open the budget and then " + part, done: done, elements: filler + [target], appName: "Test",
+            model: model
+        ).step
+        guard case .click(let element) = step else { return (nil, model) }
+        return (element.label, model)
+    }
+
+    @Test("A later step finds a target outside the first 51 elements too")
+    func laterStepOverflow() throws {
+        #expect(try laterStep("give the plan a thumbs up", item("Like")).clicked == "Like")
+    }
+
+    @Test("A later step's overflow pick passes the same checks")
+    func laterStepOverflowKeepsSafety() throws {
+        #expect(try laterStep("give the plan a thumbs up", item("Like"), agrees: false).clicked == nil)
+        // Nobody asked to delete, or for something new.
+        #expect(try laterStep("give the plan a thumbs up", item("Delete")).clicked == nil)
+        #expect(try laterStep("give the plan a thumbs up", item("New Folder")).clicked == nil)
+    }
+
+    @Test("Before any step the rest of the screen is not scored again")
+    func firstPlannedStepSkipsOverflow() throws {
+        let first = try laterStep("give the plan a thumbs up", item("Like"), done: [])
+        #expect(first.clicked == nil)
+        #expect(first.model.calls.count { $0 == "decide" } <= 2)
+    }
+
     @Test("Relocation follows a unique control and refuses look-alikes")
     func relocation() {
         let target = item("Send", x: 100)

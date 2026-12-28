@@ -1235,26 +1235,25 @@ struct StepTrackerView: View {
         if steps.isEmpty {
             EmptyView()
         } else {
-            GeometryReader { geo in
-                let count = max(steps.count, 1)
-                let current = steps.firstIndex { $0.status == .current } ?? steps.count
-                ZStack(alignment: .topLeading) {
-                    // The connector: track + filled portion.
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    StepColumnView(step: step, index: index, total: steps.count)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .background(alignment: .topLeading) {
+                GeometryReader { geo in
+                    let count = max(steps.count, 1)
+                    let current = steps.firstIndex { $0.status == .current } ?? steps.count
                     ConnectorLine(
                         width: geo.size.width,
                         count: count,
                         filledUpTo: current,
                         differentiate: differentiate
                     )
-                    HStack(spacing: 0) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                            StepColumnView(step: step, index: index, total: steps.count)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
                 }
             }
-            .frame(height: 42)
+            .frame(minHeight: 42, alignment: .top)
             .accessibilityElement(children: .contain)
         }
     }

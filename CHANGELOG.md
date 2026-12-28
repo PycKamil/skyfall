@@ -2,11 +2,54 @@
 
 ## Unreleased
 
+- **Peel Listen speech engine (optional, English only):** a 71 MB model that uses less memory
+  than Parakeet, is faster, and did better on short commands in noise in our tests. Choose it
+  in Settings › Voice or during setup. Parakeet stays the default.
+- **Settings › Models has a view for each kind of model:** the language model, speech
+  recognition and spoken replies. Speech engines are one list, where you download one and
+  change to it. Setup and Settings now say which languages Parakeet understands.
+- **Fix:** Settings › Voice no longer lets you choose a speech engine whose model is not
+  downloaded, which ended in an error.
+- **Korean:** Settings › General › Interface Language has Korean. Skyfall follows macOS
+  there, so on a Mac in Korean it is on from the start.
+- **Fix:** Hold-to-talk captures Option-Space and releases the microphone when you let go,
+  without typing a space into the app you are using.
 - **"Ignore sound from this Mac" works with any microphone:** until now it did nothing with a
   USB or Bluetooth microphone chosen in Settings. Skyfall now takes most of a video or of
   its own replies out of that microphone's sound itself, on this Mac. Speak louder than the
   video; loud music still gets in the way. It needs Screen Recording, which
   is how it learns what the Mac plays; macOS shows its recording sign while sound plays.
+- **Fix:** with spoken replies on, the answer card stays up while the answer is being
+  read out, and for two seconds after, instead of closing mid-sentence.
+- **Fix:** "Show me the Plugins button" points at the one control called "Plugins"
+  instead of clicking it, and "Where is…" that finds nothing asks instead of clicking
+  something.
+- **Fix:** "Open my browser" opens the browser set as default in macOS, not always Safari,
+  in every language Skyfall takes requests in.
+- **Fix:** a question such as "Is there a login button?" is answered instead of getting
+  "Which app did you mean?" when it was first taken for a request to open something.
+- **Fix:** Skyfall asks which control you mean when it is not sure or two have the same
+  name, instead of clicking one of them, and your "yes" goes on with the whole request.
+- **Fix:** searching finds the page's own search box on sites such as YouTube and GitHub.
+- **Fix:** the beginning of a sentence said right after another one is no longer lost.
+- **Fix:** a short loss of the connection no longer stops a model download: Skyfall tries
+  again and goes on where it was. When the connection stays away it says so, once.
+- **Later steps see all of a large screen:** when nothing among the 51 best matches
+  fits, the rest is looked through as well, as the first step already did.
+- **More risky buttons ask first in Spanish:** "Cancelar suscripción", "Bloquear al
+  remitente", "Reiniciar", "Cerrar cuenta", "Reservar", "Suscribirse" and others.
+- **Fix:** "Montre-moi mon panier" points at the cart, as "Show me…" does, instead of
+  clicking it.
+- **Fix:** dragging the bar to the top of the screen while the card closes no longer cuts
+  the card off; the bar moves up once the card is gone.
+- **Fix:** a scroll goes to the window you work in, not to a small helper window of the same app.
+- **Fix:** clicks open projects in IntelliJ IDEA and work in other apps that ignored them,
+  and a visible row of a list gets a real mouse click.
+- **More commands Skyfall won't type:** a download that is saved and then run, text decoded
+  with `base64` and run, shell commands inside `osascript`, `find … -delete`, and `diskutil`
+  commands that erase a disk.
+- **Open and quit apps in Chinese:** "打开微信", "切换到 Safari", "退出微信".
+- **Fix:** Chinese labels with an icon beside them are found in apps that draw their own controls.
 
 ## 0.4.0 — 2026-12-25
 

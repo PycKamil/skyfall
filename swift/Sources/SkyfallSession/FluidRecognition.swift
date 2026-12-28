@@ -12,6 +12,15 @@ extension VoiceSettings {
 }
 
 extension VoiceEngineKind {
+    var sherpaModel: SherpaModel? {
+        switch self {
+        case .parakeet: .parakeet
+        case .qwen3ASR: .qwen3ASR
+        case .peelListen: .peelListen
+        case .appleSpeechAnalyzer, .ultra, .redux, .phonon2: nil
+        }
+    }
+
     public var isFluid: Bool { fluidModel != nil }
 
     var fluidModel: FluidModel? {
@@ -234,9 +243,10 @@ final class SegmentedEngine: @unchecked Sendable {
             let decoder = try await model.load()
             transcribe = { try await decoder.transcribe($0) }
         } else {
-            let engine = try VoiceEngine(
-                modelsRoot: root, silenceMs: silenceMs, model: kind == .qwen3ASR ? .qwen3ASR : .parakeet
-            )
+            guard let model = kind.sherpaModel else {
+                throw SkyfallVoiceError("Expected a segmented speech engine")
+            }
+            let engine = try VoiceEngine(modelsRoot: root, silenceMs: silenceMs, model: model)
             segmenter = engine.segmenter
             let decoder = SherpaDecoder(engine)
             transcribe = { try await decoder.decode($0) }

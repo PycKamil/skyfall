@@ -8,13 +8,18 @@ import SkyfallVoice
 protocol ReplySpeaking: AnyObject {
     var onChange: ((String?) -> Void)? { get set }
     var isSpeaking: Bool { get }
+    /// Whether the reply being spoken is an answer. Set before `onChange`
+    /// reports the reply, false again before it reports the end.
+    var isSpeakingAnswer: Bool { get }
     /// `language` for a text whose names could be taken for another one.
-    func speak(_ text: String, language: String?)
+    func speak(_ text: String, language: String?, isAnswer: Bool)
     func stop()
 }
 
 extension ReplySpeaking {
     func speak(_ text: String) { speak(text, language: nil) }
+    func speak(_ text: String, language: String?) { speak(text, language: language, isAnswer: false) }
+    func speak(_ text: String, isAnswer: Bool) { speak(text, language: nil, isAnswer: isAnswer) }
 }
 
 /// What the system voice is told besides the text; nil leaves it to the text.
@@ -44,6 +49,7 @@ final class ReplySpeaker: ReplySpeaking {
     /// Called once when what was asked for ends, is stopped or gives way.
     private var ended: (() -> Void)?
     var isSpeaking: Bool { currentID != nil }
+    private(set) var isSpeakingAnswer = false
 
     init(
         settings: VoiceSettings = VoiceSettings(),
@@ -55,14 +61,18 @@ final class ReplySpeaker: ReplySpeaking {
         self.neural = neural
     }
 
-    func speak(_ text: String, language: String?) { speak(text, as: SpokenAs(language: language)) }
+    func speak(_ text: String, language: String?, isAnswer: Bool) {
+        speak(text, as: SpokenAs(language: language), isAnswer: isAnswer)
+    }
 
     /// Kokoro reads English and Chinese; the system voices read the rest.
-    func speak(_ text: String, as spoken: SpokenAs, ended: (() -> Void)? = nil) {
+    func speak(_ text: String, as spoken: SpokenAs, isAnswer: Bool = false, ended: (() -> Void)? = nil) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         interrupt()
         self.ended = ended
+        // Kept through a fallback to the system voice: it is the same reply.
+        isSpeakingAnswer = isAnswer
         if settings.replyEngine != .kokoro { engine = nil }
         if settings.replyEngine == .kokoro,
             ReplyVoices.kokoroLanguages.contains(spoken.language ?? ReplyVoices.language(of: trimmed)) {
@@ -90,6 +100,7 @@ final class ReplySpeaker: ReplySpeaking {
             if let remaining, !fallback {
                 start(system(spoken), text: remaining, as: spoken, fallback: true)
             } else {
+                isSpeakingAnswer = false
                 onChange?(nil)
             }
         }
@@ -107,6 +118,7 @@ final class ReplySpeaker: ReplySpeaking {
     func stop() {
         guard isSpeaking else { return }
         interrupt()
+        isSpeakingAnswer = false
         onChange?(nil)
     }
 

@@ -16,6 +16,15 @@ struct FluidRecognitionTests {
         #expect(settings.speechLanguage == "fr-FR")
     }
 
+    @Test func segmentedEngineRouting() {
+        #expect(VoiceEngineKind.peelListen.sherpaModel == .peelListen)
+        #expect(VoiceEngineKind.qwen3ASR.sherpaModel == .qwen3ASR)
+        #expect(VoiceEngineKind.parakeet.sherpaModel == .parakeet)
+        for kind in VoiceEngineKind.allCases where kind.isFluid || kind == .appleSpeechAnalyzer {
+            #expect(kind.sherpaModel == nil)
+        }
+    }
+
     @Test func selections() throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let settings = VoiceSettings(defaults: defaults)
@@ -30,12 +39,12 @@ struct FluidRecognitionTests {
     }
 
     @Test func pickerOffersOnlyUsableOptionalEngines() {
-        #expect(VoiceEngineKind.offered(usable: [], selected: .parakeet) == [.parakeet, .qwen3ASR, .appleSpeechAnalyzer])
+        #expect(VoiceEngineKind.offered(usable: [], selected: .parakeet) == [.parakeet, .qwen3ASR, .peelListen, .appleSpeechAnalyzer])
         #expect(VoiceEngineKind.offered(usable: [.redux], selected: .parakeet)
-            == [.parakeet, .qwen3ASR, .redux, .appleSpeechAnalyzer])
+            == [.parakeet, .qwen3ASR, .peelListen, .redux, .appleSpeechAnalyzer])
         // The picker has to show what is selected, also when it is gone.
         #expect(VoiceEngineKind.offered(usable: [], selected: .ultra)
-            == [.parakeet, .qwen3ASR, .ultra, .appleSpeechAnalyzer])
+            == [.parakeet, .qwen3ASR, .peelListen, .ultra, .appleSpeechAnalyzer])
         // No runtime or voice detector: no FluidAudio engine works, whatever the cache holds.
         let empty = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         #expect(VoiceEngineKind.usableFluidEngines(modelsRoot: empty).isEmpty)

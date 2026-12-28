@@ -137,7 +137,7 @@ public final class OnboardingController {
     }
 
     /// The artifacts the user selected: the model always, voice optionally.
-    /// Apple SpeechAnalyzer needs no downloads; Parakeet and Qwen3-ASR need
+    /// Apple SpeechAnalyzer needs no downloads; the others need
     /// their sherpa-onnx voice stacks.
     public func artifacts(includeVoice: Bool, engine: VoiceEngineKind = .parakeet) -> [ModelArtifact] {
         var result = lock.model
@@ -149,6 +149,8 @@ public final class OnboardingController {
                 result += lock.qwen3ASRStack
             case .ultra, .redux, .phonon2:
                 result += lock.voiceRuntime // skyfall-setup-voice brings the model
+            case .peelListen:
+                result += lock.peelListenStack
             case .appleSpeechAnalyzer:
                 break
             }
@@ -294,6 +296,13 @@ public final class OnboardingController {
             } catch {
                 state.setDownloadStatus(.failed(Self.describe(error, l10n: l10n)), for: artifact.id)
                 lastError = error
+                // Stop once a connectivity failure exhausted its retries so
+                // remaining artifacts don't each repeat the full backoff.
+                // Queued packages would too: they go back to Download.
+                if DownloadManager.isTransientNetworkError(error) {
+                    state.queued = []
+                    break
+                }
             }
         }
         let verified = !artifacts.isEmpty
@@ -326,6 +335,9 @@ public final class OnboardingController {
             case .extractionFailed(let code):
                 return l10n.format("error.extraction", table: .onboarding, String(code))
             }
+        }
+        if DownloadManager.isTransientNetworkError(error) {
+            return l10n.string("error.connection", table: .onboarding)
         }
         return String(describing: error)
     }

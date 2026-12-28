@@ -72,6 +72,14 @@ def chosen_text(action: dict | None) -> str:
     return kind or "—"
 
 
+def scenario_runs(results: dict) -> str:
+    counts = {len(results.get(scenario) or []) for scenario in SCENARIOS}
+    if len(counts) != 1:
+        return "run counts vary by scenario"
+    count = counts.pop()
+    return f"{count} {'run' if count == 1 else 'runs'} per scenario"
+
+
 def speed_table(ours: dict, zero: dict, measured: dict) -> str:
     rows = ["| scenario | Baseline zero-model | Baseline measured model | Skyfall | Skyfall stage | ok |",
             "|---|---:|---:|---:|---|---|"]
@@ -166,6 +174,11 @@ def main() -> int:
     measured = load(measured_path)
     planner = load(planner_path)
 
+    runs = scenario_runs(ours["results"])
+    seed = (ours.get("args") or {}).get("seed")
+    seed_text = f", seed {seed}" if seed is not None else ""
+    machine = (ours.get("machine") or "unknown machine").split(",", 1)[0]
+
     out: list[str] = []
     out.append("# RESULTS — Skyfall benchmarks")
     out.append("")
@@ -185,8 +198,8 @@ def main() -> int:
         "acknowledges, through the whole pipeline (STT endpoint, planner, "
         "safety gate, simulated app), 20 runs per scenario. Skyfall measures "
         "from tree parse to the first proposed action of the decision cascade "
-        "— real local model, preview only, no speech and no injection — 30 "
-        "runs per scenario, seed 1. The two zero-model baseline columns bound "
+        "— real local model, preview only, no speech and no injection — "
+        f"{runs}{seed_text}. The two zero-model baseline columns bound "
         "its pipeline overhead; the measured-model column adds its recorded "
         "model and decider medians."
     )
@@ -226,7 +239,7 @@ def main() -> int:
     out.append("- **Answer.** The baseline's time is to the first written text; Skyfall's is to the complete answer.")
     out.append("- **Click.** The baseline's click scenario waits for the safety decision; Skyfall's click scenario is a model miss on a tree without the target, so it falls through to vision grounding.")
     out.append("- **Everyday.** The baseline checks whole tasks on a scripted fake machine; Skyfall classifies the first proposed action against fixture trees, so multi-turn tasks compare only their first action.")
-    out.append("- **Machines and runs.** Baseline: Apple M1 Pro, 20 runs per scenario. Skyfall: Apple M4 Pro, 30 runs per scenario.")
+    out.append(f"- **Machines and runs.** Baseline: Apple M1 Pro, 20 runs per scenario. Skyfall: {machine}, {runs}.")
     out.append("")
 
     path = Path(args.out)

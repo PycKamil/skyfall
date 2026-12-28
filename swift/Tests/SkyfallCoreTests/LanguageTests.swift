@@ -238,6 +238,29 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(isSecretField("输入密码"))
         #expect(!isSecretField("名稱"))
     }
+
+    @Test func appRequests() {
+        #expect(Language.appRequest(in: "打开微信") == AppRequest(verb: .open, name: "微信"))
+        #expect(Language.appRequest(in: "打开 ego lite") == AppRequest(verb: .open, name: "ego lite"))
+        #expect(Language.appRequest(in: "帮我打开 IntelliJ IDEA。") == AppRequest(verb: .open, name: "intellij idea"))
+        #expect(Language.appRequest(in: "切換到 Safari") == AppRequest(verb: .open, name: "safari"))
+        #expect(Language.appRequest(in: "退出微信") == AppRequest(verb: .quit, name: "微信"))
+        #expect(Language.appRequest(in: "请关闭 ego lite") == AppRequest(verb: .quit, name: "ego lite"))
+        #expect(Language.appRequest(in: "打开") == nil)
+    }
+
+    @Test("Closing something that is no app quits nothing", arguments: ["关闭窗口", "关闭这个窗口", "關閉視窗", "关闭"])
+    func closesNoApp(task: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: false, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let quits = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps.contains { step in
+            if case .press(let combo) = step { return combo.keys == "cmd+q" }
+            return false
+        } ?? false
+        #expect(!quits)
+    }
 }
 
 @Suite struct SpanishSafetyTests {
@@ -249,7 +272,10 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Vaciar papelera", "Vaciar basurero", "Trasladar a la papelera", "Trasladar al basurero", "Quitar", "Descartar",
         "Enviar", "Enviar mensaje", "Enviar de todos modos", "Publicar…", "Pagar", "Pagar ahora", "Comprar", "Comprar ahora",
         "Realizar pedido", "Finalizar compra", "Transferir", "Transferencia", "Hacer transferencia", "Realizar una transferencia",
-        "Confirmar", "Restablecer", "Restablecer contraseña", "Desinstalar",
+        "Transferir ahora", "Transferir dinero a Ana", "Transferir $200 a Ana",
+        // Also Move To in the macOS of Latin America; it may be money, so it asks.
+        "Transferir a Ana", "Transferir a…",
+        "Confirmar", "Restablecer", "Restablecer contraseña", "Restaurar configuración de Casa…", "Desinstalar",
         "Cerrar sesión", "Cerrar sesión de Ana…", "Salir", "Salir de Safari", "Forzar salida",
     ])
     func risky(label: String) {
@@ -280,7 +306,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     @Test("Requests in the forms people use, with and without the accent", arguments: [
         "elimina este correo", "borra esta nota", "bórralo", "elimínalo", "eliminalo", "vacía la papelera", "envía el mensaje",
         "envia el mensaje", "envíalo", "mándaselo a Ana", "paga el pedido", "cómpralo", "publica la entrada", "cierra sesión",
-        "cerrar sesion", "salir de Safari", "desinstala esta app",
+        "cerrar sesion", "salir de Safari", "desinstala esta app", "transfiere 200 pesos a Ana", "quiero transferirle 200 pesos",
     ])
     func requests(task: String) {
         #expect(needsConfirmation(task: task, label: ""))

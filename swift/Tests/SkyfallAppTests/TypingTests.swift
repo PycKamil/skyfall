@@ -252,6 +252,44 @@ import Testing
         #expect(count == 1)
     }
 
+    @Test func holdToTalkReceivesBothEdgesAndIgnoresOtherHotKeys() throws {
+        _ = NSApplication.shared
+        var presses = 0
+        var releases = 0
+        let key = try #require(GlobalHotKey.holdToTalk(
+            released: { releases += 1 }, pressed: { presses += 1 }
+        ))
+
+        func send(_ kind: UInt32, id: EventHotKeyID) {
+            var event: EventRef?
+            CreateEvent(
+                nil, OSType(kEventClassKeyboard), kind, 0,
+                EventAttributes(kEventAttributeNone), &event
+            )
+            guard let event else { return }
+            var id = id
+            SetEventParameter(
+                event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                MemoryLayout<EventHotKeyID>.size, &id
+            )
+            SendEventToEventTarget(event, GetApplicationEventTarget())
+            ReleaseEvent(event)
+        }
+
+        send(UInt32(kEventHotKeyPressed), id: key.id)
+        #expect(presses == 1)
+        #expect(releases == 0)
+        send(UInt32(kEventHotKeyReleased), id: key.id)
+        #expect(presses == 1)
+        #expect(releases == 1)
+
+        let unrelated = EventHotKeyID(signature: key.id.signature, id: key.id.id + 1000)
+        send(UInt32(kEventHotKeyPressed), id: unrelated)
+        send(UInt32(kEventHotKeyReleased), id: unrelated)
+        #expect(presses == 1)
+        #expect(releases == 1)
+    }
+
     @Test func theShortcutCanBeChangedOrTurnedOff() {
         let suite = NSTemporaryDirectory() + "skyfall.shortcut.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

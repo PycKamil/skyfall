@@ -58,9 +58,18 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         relay.receive(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
         relay.receive(#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#)
         let versions = lines.messages.compactMap { ($0["result"] as? [String: Any])?["protocolVersion"] as? String }
-        #expect(versions == ["2025-03-26", AgentRelay.versions[0]])
+        #expect(versions == ["2025-03-26", "2025-11-25"])
         #expect(lines.messages.count == 3)
         #expect(lines.messages[1]["id"] as? String == "a")
+    }
+
+    @Test("Every version with a handshake is accepted", arguments: [
+        "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05",
+    ])
+    func knownVersion(version: String) {
+        let (relay, lines) = makeRelay(socketURL())
+        relay.receive(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"\#(version)"}}"#)
+        #expect((lines.messages.last?["result"] as? [String: Any])?["protocolVersion"] as? String == version)
     }
 
     @Test("There is a tool to read, one to act and one to stop, and none to approve")
@@ -74,12 +83,25 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         ("{", -32700), ("[]", -32600), ("{\"id\":1}", -32600),
         (#"{"jsonrpc":"2.0","id":1,"method":"resources/list"}"#, -32601),
         (call(1, "approve"), -32602), (call(1, "connect"), -32602), (call(1, "act"), -32602),
-        (call(1, "click"), -32602), (call(1, "type", #"{"id":"e1"}"#), -32602), (call(1, "press", #"{"keys":""}"#), -32602),
     ])
     func errors(line: String, code: Int) {
         let (relay, lines) = makeRelay(socketURL())
         relay.receive(line)
         #expect((lines.messages.last?["error"] as? [String: Any])?["code"] as? Int == code)
+    }
+
+    /// A protocol error may never reach the model; a tool error does, and it can try again.
+    @Test("A missing argument is a tool error that names it", arguments: [
+        (call(1, "click"), "`id`"), (call(1, "type", #"{"id":"e1"}"#), "`text`"),
+        (call(1, "press", #"{"keys":""}"#), "`keys`"),
+    ])
+    func missingArgument(line: String, name: String) async throws {
+        let (relay, lines) = makeRelay(socketURL())
+        relay.receive(line)
+        let answer = try await lines.answer(1)
+        #expect(answer.isError)
+        #expect(answer.text.contains(name))
+        #expect(lines.messages.last?["error"] == nil)
     }
 
     @Test("Without the app the agent hears what to do")
@@ -617,6 +639,27 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(!setup.harness.postedAnything())
         setup.harness.driver.globalStop()
         #expect(try await setup.lines.answer(1).isError)
+    }
+
+    @Test("A confirmed button is clicked beside another of its name, unless that one is new", arguments: [true, false])
+    func confirmedTwin(wasThere: Bool) async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        setup.harness.enableLive()
+        let url = SkyfallCore.repoRoot().appendingPathComponent("tests/fixtures/skyfall_fixture_tree.txt")
+        let elements = try parseTreeFile(url)
+        let target = try #require(elements.first { $0.label == "Move to Trash" })
+        var twin = target
+        twin.y += 140
+        setup.harness.probe.setElements(wasThere ? elements + [twin] : elements)
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        setup.harness.probe.setElements(elements + [twin])
+        setup.click()
+        #expect(setup.harness.driver.confirmPendingRequest())
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError == !wasThere, "\(answer.text)")
+        let click = "mouseDown \(Int(target.center.x)),\(Int(target.center.y))"
+        #expect(setup.harness.poster.events.contains(click) == wasThere)
     }
 
     @Test("The owner's own request is not made stricter")

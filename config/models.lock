@@ -94,3 +94,16 @@ license: Apache-2.0
 license_url: https://github.com/QwenLM/Qwen3-ASR/blob/main/LICENSE
 gated: false
 archive: sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2
+
+# Optional English speech engine.
+[peellisten]
+id: peel-listen-1-71mb
+name: Peel Listen 1 (English, 71 MB)
+dest: voice
+url: https://github.com/PycKamil/skyfall-models/releases/download/speech-3/peel-listen-1-71mb.tar.bz2
+sha256: 2b1fc3daec63a05d81a3149c3117015c4401b7330210976123f1ab83e5624903
+bytes: 65543278
+license: Apache-2.0
+license_url: https://huggingface.co/BananaPeelLabs/peel-listen-1/blob/53107e98fa259856a11193e615781767f2d0a968/LICENSE
+gated: false
+archive: peel-listen-1-71mb.tar.bz2

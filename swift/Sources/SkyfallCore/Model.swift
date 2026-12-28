@@ -224,13 +224,14 @@ public func selection(
     var indices = Array(0..<elements.count)
     if let count = shortlist {
         let count = min(count, ids.count, indices.count)
-        let taskWords = words(task)
-        func shared(_ index: Int) -> Int {
-            words(elements[index].label).filter { taskWords.contains($0) }.count
+        let taskWords = Set(words(task))
+        // Count each matching label word once per occurrence, before sorting.
+        let shared = elements.map { element in
+            words(element.label).count { taskWords.contains($0) }
         }
         // Stable sort: shared words descending, then tree order.
         indices.sort { a, b in
-            if shared(a) != shared(b) { return shared(a) > shared(b) }
+            if shared[a] != shared[b] { return shared[a] > shared[b] }
             return a < b
         }
         indices = Array(indices.prefix(count))

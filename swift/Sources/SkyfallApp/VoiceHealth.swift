@@ -71,6 +71,10 @@ final class VoiceHealth {
             }
         case .ultra, .redux, .phonon2:
             if !hasFluidModel(engine) { missing.append(engine.displayName) }
+        case .peelListen:
+            if peelListenDirectory(modelsRoot: modelsRoot) == nil {
+                missing.append(l10n.string("voice.peelListen", table: .app))
+            }
         case .appleSpeechAnalyzer:
             break
         }

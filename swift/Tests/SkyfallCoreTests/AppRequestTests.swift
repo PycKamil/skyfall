@@ -49,6 +49,24 @@ import Testing
         #expect(index.resolveSaid(said).singleApp?.name == app)
     }
 
+    @Test("“Browser” is the browser the person uses, and Safari when macOS names none")
+    func defaultBrowser() {
+        let apps = [
+            AppRef(bundleId: "com.apple.Safari", name: "Safari", url: nil),
+            AppRef(bundleId: "com.example.other", name: "Other", url: nil),
+        ]
+        let other = AppIndex(scanDirs: [], running: apps, defaultBrowser: "com.example.other")
+        for said in ["browser", "my browser", "my default browser", "the web browser", "브라우저", "navigateur", "navegador", "przeglądarkę"] {
+            #expect(other.resolve(said).singleApp?.name == "Other", "\(said)")
+        }
+        #expect(other.resolveSaid("browser").singleApp?.name == "Other")
+        #expect(other.resolve("safari").singleApp?.name == "Safari")
+        // Not installed, or not known: as before.
+        let gone = AppIndex(scanDirs: [], running: apps, defaultBrowser: "com.example.gone")
+        #expect(gone.resolve("browser").singleApp?.name == "Safari")
+        #expect(AppIndex(scanDirs: [], running: apps).resolve("my browser").singleApp?.name == "Safari")
+    }
+
     @Test("A word before “browser” that is no app opens none", arguments: ["new browser", "other browser", "새 브라우저"])
     func noName(said: String) {
         #expect(index.resolveHeard(said) == .none)
@@ -149,6 +167,54 @@ import Testing
         #expect(index.apps.count == 2)
         #expect(index.resolve("siri").singleApp?.name == "Siri")
         #expect(index.named("siri")?.name == "Siri")
+    }
+
+    @Test("Exact spacing breaks a tie only when resolving the whole request")
+    func spacingCollision() {
+        let one = AppRef(bundleId: "com.fake.one", name: "NotePad")
+        let two = AppRef(bundleId: "com.fake.two", name: "Note Pad")
+        let index = AppIndex(scanDirs: [], running: [one, two])
+        #expect(index.resolve("note  pad") == .found(two))
+        #expect(index.resolve("notepad") == .found(one))
+        #expect(index.resolve("note-pad") == .ambiguous(index.apps))
+        #expect(index.named("Note Pad") == nil)
+        #expect(index.resolve("com.fake.ONE") == .found(one))
+    }
+
+    @Test("Punctuation alone only names the app spelled that way")
+    func punctuationOnly() {
+        let plus = AppRef(bundleId: "com.fake.plus", name: "++")
+        let index = AppIndex(scanDirs: [], running: [plus])
+        #expect(index.resolve("++") == .found(plus))
+        #expect(index.resolve("--") == .none)
+    }
+
+    @Test("A nickname and a translation count once per app, even after loading the scan from disk")
+    func translatedCollision() throws {
+        let dir = try folder(of: [("Safari", "사파리"), ("Other", "사파리")])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        for _ in 1...2 {
+            let index = AppIndex(scanDirs: [dir], running: [])
+            #expect(index.resolve("사파리") == .ambiguous(index.apps))
+            #expect(index.named("사파리") == nil)
+            #expect(index.isOnlyTranslated("사파리"))
+        }
+        let running = AppRef(bundleId: "com.fake.running", name: "사파리")
+        let index = AppIndex(scanDirs: [dir], running: [running])
+        #expect(index.resolve("사파리") == .found(running))
+        #expect(index.named("사파리") == running)
+        #expect(!index.isOnlyTranslated("사파리"))
+    }
+
+    @Test("An app mentioned in a sentence must be unique, including across bundles")
+    func duplicatesInSentence() {
+        let first = AppRef(bundleId: "com.fake.first", name: "Editor")
+        let second = AppRef(bundleId: "com.fake.second", name: "Editor")
+        let index = AppIndex(scanDirs: [], running: [first, second])
+        #expect(index.resolve("editor") == .ambiguous(index.apps))
+        #expect(appToOpen(in: "I'd like to have Editor open", index: index) == nil)
+        let single = AppIndex(scanDirs: [], running: [first, first])
+        #expect(appToOpen(in: "I'd like to have Editor open", index: single) == first)
     }
 
     @Test("A word is not the part of a name before its hyphen", arguments: ["signal", "Signal app", "signum"])

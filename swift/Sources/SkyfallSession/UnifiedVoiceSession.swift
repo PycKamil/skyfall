@@ -213,7 +213,7 @@ public final class UnifiedVoiceSession {
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
         switch kind {
-        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
+        case .parakeet, .qwen3ASR, .peelListen, .ultra, .redux, .phonon2:
             guard let modelsRoot else {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for \(kind.displayName)")
             }
@@ -260,7 +260,7 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
+        case .parakeet, .qwen3ASR, .peelListen, .ultra, .redux, .phonon2:
             flushParakeet()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
@@ -291,7 +291,7 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
+        case .parakeet, .qwen3ASR, .peelListen, .ultra, .redux, .phonon2:
             parakeetEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
@@ -332,7 +332,7 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed(generation: item.generation) }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet, .qwen3ASR, .ultra, .redux, .phonon2:
+        case .parakeet, .qwen3ASR, .peelListen, .ultra, .redux, .phonon2:
             acceptParakeet(item.sound)
         case .appleSpeechAnalyzer:
             // One sound decides and is written down here: the voice alone would bring words of a video along.

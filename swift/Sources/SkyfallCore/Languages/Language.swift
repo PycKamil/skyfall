@@ -25,6 +25,8 @@ public struct Language: Sendable {
     let apps: AppRequestWords
     /// Asking for a click (Clicks.swift).
     let clicks: ClickWords
+    /// Asking where a control is, without pressing it.
+    var pointing: PointWords?
     /// How a name written in this language's letters sounds (Sounds.swift);
     /// nil for Latin letters, which app names have anyway.
     var sounds: (@Sendable (_ name: String) -> String?)?

@@ -72,10 +72,15 @@ public struct ModelsLock: Equatable, Sendable {
         voice.filter { $0.id == "sherpa-onnx-runtime" || $0.id == "silero-vad-v5" }
     }
 
-    /// Qwen3-ASR plus the shared sherpa-onnx runtime and Silero VAD from `[voice]`.
-    public var qwen3ASRStack: [ModelArtifact] {
-        guard !qwen3ASR.isEmpty else { return [] }
-        return voiceRuntime + qwen3ASR
+    public var peelListen: [ModelArtifact] { artifacts.filter { $0.group == "peellisten" } }
+
+    public var qwen3ASRStack: [ModelArtifact] { stack(qwen3ASR) }
+    public var peelListenStack: [ModelArtifact] { stack(peelListen) }
+
+    /// A speech model plus the shared sherpa-onnx runtime and Silero VAD from `[voice]`.
+    private func stack(_ model: [ModelArtifact]) -> [ModelArtifact] {
+        guard !model.isEmpty else { return [] }
+        return voiceRuntime + model
     }
 
     /// The lock with the language model that is installed: a model update has

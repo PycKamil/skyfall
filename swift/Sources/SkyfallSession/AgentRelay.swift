@@ -10,7 +10,7 @@ import Foundation
 
 public final class AgentRelay: @unchecked Sendable {
     /// Newest first: offered when the agent asks for one not listed.
-    static let versions = ["2025-06-18", "2025-03-26", "2024-11-05"]
+    static let versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
     static let instructions = """
         Skyfall lets you work the Mac's apps for the person at this Mac. `open` an app, `look` at it, then `click`, \
@@ -257,7 +257,8 @@ public final class AgentRelay: @unchecked Sendable {
         let arguments = params["arguments"] as? [String: Any] ?? [:]
         let required = Self.tools.first { $0["name"] as? String == name }?["inputSchema"] as? [String: Any]
         for argument in required?["required"] as? [String] ?? [] where arguments[argument] == nil || arguments[argument] as? String == "" {
-            return fail(id, -32602, "`\(argument)` is missing")
+            // Not a protocol error: the model may never see one, and it can put this right.
+            return reply(id, ["content": [["type": "text", "text": "`\(argument)` is missing"]], "isError": true])
         }
         let connection = AgentConnection()
         let key = Self.key(id)
