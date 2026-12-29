@@ -447,8 +447,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public var eventTapOverride: EventTapInstalling?
     /// Tests: injected screen probe instead of the live AX tree.
     public var screenProbeOverride: LiveScreenProbe?
+    /// Replaced by a recorder when testing an action on a particular AX control.
+    var performRequiredControl: @Sendable (PlannedAction, pid_t) -> Bool = AXActions.performRequiredControl
     /// Tests/app: the front app as (pid, name) for per-step verification.
     public var liveFrontAppProvider: (@Sendable () -> (pid: Int32, name: String)?)?
+    /// Tests: the control that has the focus, instead of the live one.
+    var focusedControlProvider: (@Sendable () -> Element?)?
     /// Tests: deterministic app launching for `open` actions.
     public var liveAppOpener: (@Sendable (AppRef) async -> LiveOpenedApp)?
     /// Tests/bench: opens a URL instead of the user's browser. The app is the
@@ -1642,6 +1646,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         let screen = screenCandidates(elements, task: task)
         var args = actArgs(task, noVision: noVision, overflow: screen.overflow, followUp: followUp)
         args.answerProgress = answerProgress
+        args.focused = { [self] in focusedControl(pid: pid ?? 0) }
         if let decision = cascadeRules(
             args, elements: screen.top, frontApp: frontApp, timings: &timings, totalStarted: started
         ) {
@@ -2659,7 +2664,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             case .open, .openURL:
                 decision.needsConfirmation = confirmAppLaunches
             case .click, .clickPoint, .press, .type, .scroll, .drag:
-                decision.needsConfirmation = confirmRoutineActions
+                // A rule bound to a control still asks before acting.
+                decision.needsConfirmation = confirmRoutineActions || decision.requiredControl != nil
             case .point, .highlight, .answer, .decline, .ask:
                 break
             }
@@ -3596,6 +3602,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 return .verificationFailed("could not read the current screen")
             }
 
+            // A field request depends on all eligible fields, not just the
+            // one found by name. Reuse the tree from the general live check.
+            if index == 0, let decision = active.withLock({ $0.decision }), let control = decision.requiredControl {
+                guard let target = decision.actions.first?.targetElement, let treeBefore,
+                    let current = control.recheck(target, in: treeBefore, focused: focusedControl(pid: expectedPid))
+                else { return .verificationFailed("the requested control changed") }
+                action = action.retargeted(to: current)
+            }
+
             let beforePost = active.withLock {
                 (paused: $0.paused, cancelled: $0.cancelled.isSet, generation: $0.executionGeneration)
             }
@@ -3871,6 +3886,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return true
     }
 
+    private func focusedControl(pid: Int32) -> Element? {
+        if let focusedControlProvider { return focusedControlProvider() }
+        guard treeFileOverride == nil, screenProbeOverride == nil, pid > 0 else { return nil }
+        return SkyfallCore.focusedControl(pid: pid_t(pid))
+    }
+
     private func freshLiveTree(frontPid: pid_t, expectedPid: Int32) throws -> [Element] {
         if let probe = screenProbeOverride {
             return try probe.freshTree(frontPid: frontPid, excludePid: ownPid)
@@ -3950,10 +3971,19 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     if same.count == 1 { return (action.retargeted(to: same[0]), elements) }
                     failure = "the menu does not offer \(target.label) now"
                 } else {
-                    let place = target.isPointed
-                        ? (active.agent == nil ? currentPointed(target) : currentUnnamedField(target))
+                    let place: Relocation
+                    let isAtCursor = active.withLock {
+                        $0.planIndex == 0 && $0.decision?.requiredControl?.isAtCursor == true
+                    }
+                    if isAtCursor, target.isPointed {
+                        // The walk leaves out a field without a name.
+                        place = focusedControl(pid: expectedPid).map { relocateExactly(target, in: [$0]) } ?? .missing
+                    } else if target.isPointed {
+                        place = (active.agent == nil ? currentPointed(target) : currentUnnamedField(target))
                             .map(Relocation.found) ?? .missing
-                        : active.agent != nil ? relocateExactly(target, in: elements) : relocate(target, in: elements)
+                    } else {
+                        place = active.agent != nil ? relocateExactly(target, in: elements) : relocate(target, in: elements)
+                    }
                     switch place {
                     case .found(let current):
                         // A click on a switch that changed by itself would
@@ -4079,6 +4109,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         let liveAX = screenProbeOverride == nil && pid > 0
         if let refusal = protectedInputRefusal(action, pid: pid) {
             return LivePostResult(ok: false, message: refusal)
+        }
+        if active.withLock({ $0.planIndex == 0 && $0.decision?.requiredControl != nil }) {
+            guard goesOn() else { return .interrupted }
+            if case .click(_, let x, let y) = action { clickFeedback?(CGPoint(x: x, y: y)) }
+            let ok = performRequiredControl(action, pid)
+            return LivePostResult(ok: ok, message: ok ? "done" : "could not act on the requested control")
         }
         switch action {
         case .click(let command, _, _) where command.menu != nil:
@@ -4507,7 +4543,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             $0.currentTaskText = text
             $0.continuationText = continuationRemainder(decision)
             $0.approvedIndex = nil
-            $0.planNeedsConfirm = false
+            // A rule bound to a control still asks before acting.
+            $0.planNeedsConfirm = decision.requiredControl != nil
             $0.planIrreversible = false
         }
         return nil

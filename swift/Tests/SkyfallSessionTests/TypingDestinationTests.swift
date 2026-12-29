@@ -35,10 +35,10 @@ import SkyfallCore
         return harness.poster.events.filter { !$0.hasPrefix("move ") && !$0.hasPrefix("mouseUp ") }
     }
 
-    @Test("A draft uses the composer in either tree order", arguments: [false, true])
-    func draft(_ reversed: Bool) async throws {
+    @Test("A draft uses the composer in either tree order", arguments: [false, true], ["“Hi, Sam!”", "« Hi, Sam! »"])
+    func draft(_ reversed: Bool, quoted: String) async throws {
         let harness = try harness(reversed ? [composer, picker, search] : [search, picker, composer])
-        let events = try await run(harness, "Can you type in the chat “Hi, Sam!”")
+        let events = try await run(harness, "Can you type in the chat \(quoted)")
         #expect(events == ["mouseDown 400,640", "text Hi, Sam!"])
         #expect(harness.collector.all.lastResponse() == .completed)
     }

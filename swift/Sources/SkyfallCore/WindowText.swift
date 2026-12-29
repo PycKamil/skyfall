@@ -147,6 +147,21 @@ private func unnamedField(_ ref: AXUIElement, role: String) -> Element? {
     return field
 }
 
+/// The control that has the focus in `pid`, also when it has no name and the
+/// walk of the screen leaves it out.
+public func focusedControl(pid: pid_t) -> Element? {
+    guard AXIsProcessTrusted() else { return nil }
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, axMessagingTimeout)
+    guard let ref = axCopyAttribute(app, kAXFocusedUIElementAttribute).0.flatMap(axElement(of:)) else { return nil }
+    let attrs = axCopyAttributes(ref, ["AXRole", "AXSubrole"])
+    guard let role = cfToString(attrs["AXRole"]) else { return nil }
+    let secure = isSecureField(role: role, subrole: cfToString(attrs["AXSubrole"]))
+    var control = unnamedField(ref, role: secure ? SECURE_TEXT_ROLE : role)
+    control?.label = readElement(ref)?.label ?? "where the cursor is"
+    return control
+}
+
 /// The same field as it is now; nil when it is gone.
 public func currentUnnamedField(_ field: Element) -> Element? {
     guard let ref = field.ref?.element else { return nil }

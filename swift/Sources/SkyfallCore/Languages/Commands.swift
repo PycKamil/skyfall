@@ -57,11 +57,12 @@ struct CommandWords: Sendable {
 
     /// `whole` and `starts` go by the English: "scroll down": ["baja", "bajar"].
     /// `around`: the English start and end, and what is said for each.
+    /// `otherVerbs`: what a second request starts with too, and no command here.
     init(
         openings: [String], endings: [String], whole: [String: [String]], starts: [String: [String]],
         around: [(english: (start: String, end: String), starts: [String], ends: [String])] = [],
         unchanged: [String] = [], fields: [String] = [], joiners: [String] = [],
-        opensThenGoesOn: Bool = false, attaches: Bool = false
+        opensThenGoesOn: Bool = false, attaches: Bool = false, otherVerbs: [String] = []
     ) {
         self.openings = openings
         self.endings = endings
@@ -101,6 +102,7 @@ struct CommandWords: Sendable {
         firstWords = Set(said.compactMap { $0.split(separator: " ").first.map(String.init) })
         verbs = Set(self.whole.keys.filter { !$0.contains(" ") })
             .union(startPairs.compactMap { $0.said.split(separator: " ").first.map(String.init) })
+            .union(otherVerbs)
     }
 
     /// Every verb before every object: "cierra", "cerrar" and "la pestaña",
@@ -255,6 +257,6 @@ extension Language {
     }
 
     /// The polite words of every language but English, for Phrasing.swift.
-    static let politeOpenings = all.flatMap(\.commands.openings)
-    static let politeEndings = all.flatMap(\.commands.endings)
+    static let politeOpenings = all.flatMap { $0.commands.openings + ($0.controlCommands?.commands.openings ?? []) }
+    static let politeEndings = all.flatMap { $0.commands.endings + ($0.controlCommands?.commands.endings ?? []) }
 }
