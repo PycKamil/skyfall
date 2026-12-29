@@ -9,7 +9,6 @@
 *.exp
 
 # Executables
-*.exe
 *.dll
 
 # Build artifacts
