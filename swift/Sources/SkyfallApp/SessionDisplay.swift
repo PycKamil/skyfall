@@ -70,6 +70,7 @@ struct SessionDisplay {
         "reason.typing", "reason.takeover", "reason.mouse", "reason.front", "reason.draw",
         "reason.cancelled", "reason.repeat", "reason.gone", "reason.blocked", "reason.agent",
         "reason.expired", "reason.noApps", "reason.limited", "reason.doubt", "reason.noOpinion",
+        "reason.fieldChanged", "reason.fieldFocus",
         "reason.read", "reason.frontChanged", "reason.menu", "reason.changed", "reason.dialog",
         "reason.moved", "reason.missing", "reason.prompt", "reason.password", "reason.cover", "reason.coverScroll", "reason.anotherApp", "reason.lineOther",
         "reason.offscreen", "reason.command", "reason.typingNotVerified", "reason.line", "reason.open", "reason.find",
@@ -77,7 +78,10 @@ struct SessionDisplay {
         "reason.stuck", "reason.denied", "reason.secure", "reason.noField", "reason.noChange",
         "reason.noNext",
     ])
-    private static let questions = Phrases(["question.yesNo", "question.unsure", "question.limit"])
+    private static let questions = Phrases([
+        "question.yesNo", "question.unsure", "question.limit",
+        "question.chooseField", "question.chooseChat", "question.openSearch",
+    ])
     private static let steps = Phrases([
         "verb.draw",
         "step.understand", "step.target", "step.findFiles", "step.createFolder", "step.next",

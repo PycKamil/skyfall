@@ -46,6 +46,10 @@ public struct Element: Sendable {
     public var enabled: Bool
     /// The live element; nil for fixture trees.
     public var ref: AXRef?
+    /// The walk already reads this for secure fields and search boxes.
+    package var subrole: String?
+    /// How this field was chosen, for the fresh check before typing.
+    package var typingDestination: TypingDestination?
     /// What tells this control from others of the same name: the label of the
     /// row it belongs to. Set only when it was needed to choose it.
     public var context: String?

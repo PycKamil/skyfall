@@ -226,6 +226,9 @@
 "question.unsure" = "I'm not sure what to do about “%@”. Can you say it another way?";
 "question.twins" = "There are %@ controls called “%@”. Say the name next to the one you mean.";
 "question.limit" = "I reached the limit of %@ actions for one request. Please make a new request.";
+"question.chooseField" = "Which field should I type in? Please name it.";
+"question.chooseChat" = "Which chat should I type in? Open it and repeat the request.";
+"question.openSearch" = "Open the search box and repeat the request.";
 "question.changed" = "The screen changed (%@). Say the request again to retry.";
 "reason.typing" = "you are typing";
 "reason.takeover" = "you took over";
@@ -244,6 +247,8 @@
 "reason.noOpinion" = "Skyfall’s second opinion on this step is not available, so it asks you.";
 "reason.read" = "could not read the current screen";
 "reason.frontChanged" = "the front app changed";
+"reason.fieldChanged" = "the destination field changed";
+"reason.fieldFocus" = "the intended field does not have keyboard focus";
 "reason.menu" = "the menu does not offer %@ now";
 "reason.changed" = "%@ changed in the meantime";
 "reason.dialog" = "a dialog opened in the meantime";

@@ -307,11 +307,7 @@ shows a password or permission prompt no step is performed (`SystemPrompts`).
 right before it is posted: a target that moved is followed when its match is
 unique, and the step stops when it is not. After a step the loop waits for the
 app's notifications to pause (and for a web page to load), then plans the next
-one (`NextStep.swift`). When Skyfall falls back to keystrokes in a readable
-text field, it checks the field again before counting the step as done or
-pressing Return. If it cannot verify the insertion, it stops without typing
-a second time. This check skips password fields and typing at the cursor
-without a target field. A mouse click is refused while another app's window
+one (`NextStep.swift`). A mouse click is refused while another app's window
 covers the place. The names of the controls the user clicks during a pause join
 the history of steps, so that Resume goes on from there; keys are not recorded.
 The planner splits the request into parts, settles
@@ -324,6 +320,15 @@ decides; without one Skyfall asks. A request to turn something on or off
 reads the switch first and clicks only if it has to (`Switches.swift`), and
 what is not in view is looked for with "Load more" or up to six scrolls. A request ends as done, or as stopped with the reason —
 a last step that changed nothing is not reported as done.
+
+**Typing.** Across apps, Skyfall uses Accessibility roles and labels to
+distinguish a message composer, a search box, an address bar and an ordinary
+editor. It asks when several fields fit. It checks the destination again on
+the current screen and verifies keyboard focus before posting keystrokes.
+For a readable, non-secure field it checks the edit before counting the step
+as done. It never repeats the text to verify it. A following Return requires
+the same field to have focus. These checks do not verify the recipient or
+delivery of a message.
 
 The model starts only when the instant layer misses, serves a whole batch of
 tasks while warm, and shuts its engine down when the run ends.

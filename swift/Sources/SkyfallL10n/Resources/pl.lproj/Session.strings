@@ -226,6 +226,9 @@
 "question.unsure" = "Nie wiem, co zrobić z poleceniem „%@”. Możesz powiedzieć to inaczej?";
 "question.twins" = "Elementy o tej samej nazwie: %@ („%@”). Powiedz nazwę widoczną obok właściwego.";
 "question.limit" = "Limit czynności na jedno polecenie (%@) został osiągnięty. Wydaj nowe polecenie.";
+"question.chooseField" = "W którym polu mam wpisać tekst? Podaj jego nazwę.";
+"question.chooseChat" = "W którym czacie mam wpisać tekst? Otwórz go i powtórz polecenie.";
+"question.openSearch" = "Otwórz pole wyszukiwania i powtórz polecenie.";
 "question.changed" = "Ekran się zmienił (%@). Powtórz polecenie, aby spróbować ponownie.";
 "reason.typing" = "piszesz";
 "reason.takeover" = "przejmujesz sterowanie";
@@ -244,6 +247,8 @@
 "reason.noOpinion" = "Druga opinia Skyfall o tym kroku jest niedostępna, więc pytanie trafia do Ciebie.";
 "reason.read" = "nie udało się odczytać bieżącego ekranu";
 "reason.frontChanged" = "zmieniła się aplikacja na wierzchu";
+"reason.fieldChanged" = "pole docelowe się zmieniło";
+"reason.fieldFocus" = "kursor nie znajduje się w wybranym polu";
 "reason.menu" = "w menu nie ma teraz pozycji %@";
 "reason.changed" = "w międzyczasie zmienił się element %@";
 "reason.dialog" = "w międzyczasie otworzyło się okno dialogowe";

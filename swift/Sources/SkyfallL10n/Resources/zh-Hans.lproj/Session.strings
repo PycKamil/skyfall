@@ -226,6 +226,9 @@
 "question.unsure" = "我不确定该如何处理“%@”。可以换个说法吗？";
 "question.twins" = "有 %@ 个名为“%@”的控件。请说出目标控件旁的名称。";
 "question.limit" = "本次请求已达到 %@ 次操作的上限。请重新发出请求。";
+"question.chooseField" = "要在哪个输入框中输入？请说出输入框的名称。";
+"question.chooseChat" = "要在哪个聊天中输入？请打开相应的聊天后重新发出请求。";
+"question.openSearch" = "请打开搜索框后重新发出请求。";
 "question.changed" = "屏幕发生了变化，%@。请再说一遍请求以重试。";
 "reason.typing" = "你正在输入";
 "reason.takeover" = "你已接手操作";
@@ -244,6 +247,8 @@
 "reason.noOpinion" = "Skyfall 无法再次核查这一步，请你确认。";
 "reason.read" = "无法读取当前屏幕";
 "reason.frontChanged" = "最前方的 App 已更改";
+"reason.fieldChanged" = "目标输入框已更改";
+"reason.fieldFocus" = "键盘焦点不在目标输入框上";
 "reason.menu" = "菜单中已没有“%@”";
 "reason.changed" = "“%@”已发生变化";
 "reason.dialog" = "刚刚打开了一个对话框";

@@ -442,6 +442,7 @@ private final class Walk {
             enabled: raw.enabled ?? true,
             ref: AXRef(element)
         )
+        found.subrole = raw.subrole
         found.on = raw.on
         found.area = area
         found.dialog = dialog

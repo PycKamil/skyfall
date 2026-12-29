@@ -73,9 +73,15 @@ import Testing
 
     // MARK: Verifying typed text
 
+    /// A bare "type" must have an unambiguous destination before we
+    /// can exercise delivery. The default screen has both Title and Body.
+    private func documentHarness() throws -> LiveHarness {
+        try harness(elements: [control("Document", "AXTextArea", y: 180)]).0
+    }
+
     @Test("A focus notification cannot make dropped keystrokes count as done")
     func droppedTyping() async throws {
-        let (harness, _) = try harness()
+        let harness = try documentHarness()
         harness.driver.readTypingField = { _, _ in .init(value: "private draft with hello") }
         #expect(try await run(harness, "type hello") == .failed)
         #expect(texts(harness) == ["text hello"])
@@ -127,7 +133,7 @@ import Testing
 
     @Test("A slow field is read again without typing twice")
     func lateTyping() async throws {
-        let (harness, _) = try harness()
+        let harness = try documentHarness()
         let reads = CounterBox()
         harness.driver.readTypingField = { [poster = harness.poster] _, _ in
             if poster.events.contains("text hello") { reads.increment() }
@@ -141,7 +147,7 @@ import Testing
 
     @Test("Replacing the selected text with itself can leave the value unchanged")
     func replaceIdenticalTyping() async throws {
-        let (harness, _) = try harness()
+        let harness = try documentHarness()
         harness.driver.readTypingField = { [poster = harness.poster] _, selection in
             #expect(selection == "hello")
             return .init(value: "hello", selection: poster.events.contains("text hello") ? "" : "hello")
@@ -152,7 +158,7 @@ import Testing
 
     @Test("A field lost after typing differs from one that never offered a value", arguments: [true, false])
     func unreadableTyping(_ readableBefore: Bool) async throws {
-        let (harness, _) = try harness()
+        let harness = try documentHarness()
         harness.driver.readTypingField = { [poster = harness.poster] _, _ in
             readableBefore && !poster.events.contains("text hello") ? .init(value: "") : nil
         }
@@ -163,7 +169,7 @@ import Testing
 
     @Test("Taking over during a field read never repeats or skips past unchecked typing", arguments: [false, true])
     func interruptTyping(_ afterPost: Bool) async throws {
-        let (harness, _) = try harness()
+        let harness = try documentHarness()
         let reads = CounterBox()
         harness.driver.readTypingField = { [tap = harness.tap, poster = harness.poster] _, _ in
             reads.increment()
@@ -179,6 +185,24 @@ import Testing
         try await harness.collector.waitUntil { $0.lastResponse() != nil }
         #expect(harness.collector.all.lastResponse() == (afterPost ? .cancelled : .completed))
         #expect(texts(harness) == ["text hello"])
+    }
+
+    @Test("A focus change during the first field read stops the keystrokes")
+    func focusMovesWhileReading() async throws {
+        let harness = try documentHarness()
+        let reads = CounterBox()
+        harness.driver.focusedFieldProvider = {
+            reads.current == 0 ? FocusedField(role: "AXTextArea", label: "Document")
+                : FocusedField(role: "AXTextField", label: "Search")
+        }
+        harness.driver.readTypingField = { _, _ in
+            reads.increment()
+            return .init(value: "")
+        }
+        #expect(try await run(harness, "type hello") == .failed)
+        #expect(reads.current == 1)
+        #expect(texts(harness).isEmpty)
+        #expect(harness.session.snapshot.undoOffer == nil)
     }
 
     // MARK: Planning
