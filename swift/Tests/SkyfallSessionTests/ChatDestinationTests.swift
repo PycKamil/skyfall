@@ -102,8 +102,8 @@ import SkyfallCore
     func routedDraft() async throws {
         let harness = try harness([search, composer])
         harness.driver.screenFollowUpProvider = { _, _ in .complete }
-        let events = try await run(harness, "write \"hello Sam\"")
-        #expect(events == ["mouseDown 400,640", "text hello Sam"])
+        let events = try await run(harness, "write \"hello\"")
+        #expect(events == ["mouseDown 400,640", "text hello"])
     }
 
     @Test("The planner cannot type at the cursor in Search", arguments: ["hello Sam", "find Sam"])
@@ -114,6 +114,17 @@ import SkyfallCore
         model.generateReply = payload
         let events = try await run(harness, "Write a reply saying \(payload)")
         #expect(events == ["mouseDown 400,640", "text \(payload)"])
+    }
+
+    @Test("A later click on Search does not change the destination of a draft")
+    func separateSearchStep() async throws {
+        let harness = try harness([search, composer])
+        let model = try #require(harness.driver.modelOverride as? FakeModel)
+        model.routeDecision = RouteDecision(route: .ask, p: 0.99)
+        model.generateReply = "hello"
+        harness.driver.screenFollowUpProvider = { _, _ in .complete }
+        let events = try await run(harness, "Write a reply saying hello and click Search")
+        #expect(events == ["mouseDown 400,640", "text hello"])
     }
 
     @Test("A draft in Slack does not imply opening Messages")

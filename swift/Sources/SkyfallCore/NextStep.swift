@@ -32,6 +32,9 @@ public struct PlannedStep: Sendable {
     public var step: NextStep
     /// The model's probability; nil when a rule decided.
     public var p: Double?
+    /// The part carrying free text, even if the planner suggested a body
+    /// field. Nil when the request explicitly named the field.
+    package var typingPart: String?
 }
 
 /// Below this the pick is a guess, not a next step.
@@ -572,7 +575,7 @@ public func planNextStep(
             // belongs in the large one.
             let body = done.compactMap(typedText).isEmpty
                 ? nil : elements.first { $0.enabled && $0.role == "AXTextArea" }
-            return PlannedStep(step: .type(payload, into: body))
+            return PlannedStep(step: .type(payload, into: body), typingPart: part)
         }
         if let control = creationControl(elements, goal: part, done: done) {
             return click(control)

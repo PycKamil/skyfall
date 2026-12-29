@@ -4493,10 +4493,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         guard let model = await readyModel() else {
             return .blocked("The model is not available.")
         }
+        let app = frontAppInfo(for: screen.target)
         guard let planned = try? modelWork.withLock({
             try planNextStep(
                 goal: goal, done: history, elements: screen.elements,
-                appName: frontAppInfo(for: screen.target)?.name, model: model, threshold: threshold,
+                appName: app?.name, model: model, threshold: threshold,
                 payloadCache: active.payloadCache, menus: { menuCommands(pid: screen.target.pid) }
             )
         }) else { return .blocked("I could not plan the next step.") }
@@ -4533,7 +4534,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return act(.open(app: app))
         case .type(let text, let named):
             if isDeniedTypedText(text) { return .blocked("I won't type that command.") }
-            if let named {
+            let slackPart = SlackFields.applies(to: app) ? planned.typingPart : nil
+            if let named, slackPart == nil {
                 if isSecretField(named.label) {
                     return .blocked("Type passwords yourself.")
                 }
@@ -4542,9 +4544,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let live = treeFileOverride == nil && screenProbeOverride == nil
             let focused = focusedFieldProvider.map { $0() } ?? (live ? focusedField() : nil)
             if focused?.secure == true { return .blocked("Type passwords yourself.") }
-            if SlackFields.applies(to: frontAppInfo(for: screen.target)) {
-                // A word inside the draft cannot turn it into a search.
-                let search = isSearch(goal.replacingOccurrences(of: text, with: " "))
+            if let slackPart {
+                // Ignore search words in the draft itself and in other steps.
+                let search = isSearch(slackPart.replacingOccurrences(of: text, with: " "))
                 let target = search ? SlackFields.search(in: screen.elements) : SlackFields.composer(in: screen.elements)
                 guard let field = target else {
                     return act(.ask(question: search ? SlackFields.openSearch : SlackFields.chooseChat))
