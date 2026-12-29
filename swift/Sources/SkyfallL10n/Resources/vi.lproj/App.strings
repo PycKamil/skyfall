@@ -1,0 +1,70 @@
+// Menu bar
+"menu.toggleBar" = "Hiện/Ẩn thanh";
+"menu.reset" = "Đặt lại vị trí HUD";
+"menu.policy" = "Khi Skyfall tìm thấy một thao tác";
+"menu.history" = "Lịch sử…";
+"menu.settings" = "Cài đặt…";
+"menu.checkUpdates" = "Kiểm tra cập nhật…";
+"menu.updateTo" = "Cập nhật lên %@…";
+"menu.newModel" = "Cập nhật mô hình lên %@…";
+"menu.working" = "Đang làm việc cho %@";
+"menu.quit" = "Thoát";
+
+// App permissions
+"policy.ask" = "Hỏi với từng ứng dụng";
+"policy.showOnly" = "Chỉ hiển thị cho tôi";
+"policy.always" = "Cho phép trong mọi ứng dụng";
+"policy.neverAsk" = "Không bao giờ hỏi, kể cả trước khi gửi hoặc xóa";
+"policy.neverTitle" = "Tắt mọi xác nhận?";
+"policy.neverDetail" = "Skyfall sẽ gửi, xóa, mua và đóng mọi thứ trong bất kỳ ứng dụng nào mà không hỏi trước. Nếu nó nghe nhầm bạn hoặc chọn sai nút, bạn có thể không hoàn tác được.\n\nDi chuyển chuột hoặc nhấn một phím để tạm dừng. ⇧⌘Esc dừng hẳn.";
+"policy.neverButton" = "Không bao giờ hỏi";
+"policy.allTitle" = "Cho Skyfall thao tác trong mọi ứng dụng?";
+"policy.allDetail" = "Nó sẽ nhấp và gõ mà không hỏi về từng ứng dụng. Nó vẫn hỏi trước khi gửi, xóa hoặc mua.\n\nDi chuyển chuột hoặc nhấn một phím để tạm dừng. ⇧⌘Esc dừng hẳn.";
+"policy.allButton" = "Cho phép trong mọi ứng dụng";
+
+// Voice
+"voice.runtime" = "bộ chạy nhận dạng giọng nói";
+"voice.parakeet" = "mô hình giọng nói Parakeet";
+"voice.qwen3ASR" = "mô hình giọng nói Qwen3-ASR";
+"voice.peelListen" = "mô hình giọng nói Peel Listen";
+"voice.detector" = "bộ phát hiện giọng nói";
+"voice.missing" = "Giọng nói đã tắt: %@ chưa được cài đặt. Tải xuống trong Cài đặt › Mô hình";
+"voice.microphone" = "micro";
+"voice.lidClosed" = "Không có âm thanh: %@ đã tắt khi nắp máy đóng. Chọn một micro khác trong Cài đặt › Giọng nói.";
+"voice.silence" = "Không có âm thanh từ %@. Kiểm tra trong Cài đặt › Giọng nói.";
+
+// Another copy
+"copy.title" = "Skyfall đã đang chạy";
+"copy.running" = "Skyfall đã đang chạy.";
+"copy.runningFrom" = "Skyfall đã đang chạy từ %@.";
+"copy.detail" = "Để dùng bản này, trước tiên hãy thoát bản kia từ thanh menu.";
+"copy.detailFrom" = "Nó đang chạy từ %@. Để dùng bản này, trước tiên hãy thoát bản kia từ thanh menu.";
+
+// Snapshot command and sample data
+"cli.checkFailed" = "real-check thất bại: %@";
+"cli.debugOnly" = "--onboarding-autopilot chỉ dành cho bản gỡ lỗi: dùng bản dựng gỡ lỗi, hoặc đặt SKYFALL_DEBUG=1";
+"cli.autopilotFailed" = "thiết lập autopilot thất bại: %@";
+"cli.noOnboarding" = "không có bộ điều khiển onboarding";
+"cli.axFailed" = "ax-dump thất bại: %@";
+"snapshot.wrote" = "đã ghi %@.png";
+"snapshot.wroteSize" = "đã ghi %@ (%@×%@)";
+"sample.finder" = "Finder";
+"sample.pizza" = "pizza";
+"snapshot.languageUsage" = "--snapshot-language yêu cầu một trong các giá trị: %@";
+"snapshot.failed" = "chụp ảnh màn hình thất bại: %@";
+"sample.request" = "Đặt các biên lai quý 3 vào một thư mục tên Tài chính";
+"sample.desktop" = "Màn hình nền";
+"sample.weather" = "Dự báo thời tiết";
+"sample.weatherLower" = "dự báo thời tiết";
+"sample.weatherQuoted" = "\"Dự báo thời tiết\"";
+"sample.proceed" = "“Tiếp tục”";
+"sample.clickFolder" = "Nhấp “Thư mục mới”";
+"sample.readFinder" = "Đọc Finder";
+"sample.notes" = "Ghi chú";
+"sample.address" = "Địa chỉ";
+"sample.calculator" = "Máy tính";
+"sample.answer" = "Trang hiển thị kết quả tìm kiếm pizza.";
+"sample.decline" = "TextEdit không có gì để tải lại.";
+"sample.searchWeb" = "Tìm kiếm trên web";
+"sample.newFolder" = "Thư mục mới";
+"sample.share" = "Chia sẻ";
