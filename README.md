@@ -321,6 +321,11 @@ reads the switch first and clicks only if it has to (`Switches.swift`), and
 what is not in view is looked for with "Load more" or up to six scrolls. A request ends as done, or as stopped with the reason —
 a last step that changed nothing is not reported as done.
 
+In Slack, “type in the chat hello” looks for one enabled message composer.
+“Search for hello” needs a search box. If the destination is missing or
+ambiguous, Skyfall asks. It checks the field again before typing and checks
+keyboard focus before posting text or pressing Return after a query.
+
 The model starts only when the instant layer misses, serves a whole batch of
 tasks while warm, and shuts its engine down when the run ends.
 

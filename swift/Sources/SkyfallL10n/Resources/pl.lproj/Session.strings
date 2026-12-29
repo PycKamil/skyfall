@@ -226,6 +226,8 @@
 "question.unsure" = "Nie wiem, co zrobić z poleceniem „%@”. Możesz powiedzieć to inaczej?";
 "question.twins" = "Elementy o tej samej nazwie: %@ („%@”). Powiedz nazwę widoczną obok właściwego.";
 "question.limit" = "Limit czynności na jedno polecenie (%@) został osiągnięty. Wydaj nowe polecenie.";
+"question.slackChat" = "W którym czacie mam wpisać tekst? Otwórz go i powtórz polecenie.";
+"question.slackSearch" = "Otwórz pole wyszukiwania w aplikacji Slack i powtórz polecenie.";
 "question.changed" = "Ekran się zmienił (%@). Powtórz polecenie, aby spróbować ponownie.";
 "reason.typing" = "piszesz";
 "reason.takeover" = "przejmujesz sterowanie";
@@ -244,6 +246,8 @@
 "reason.noOpinion" = "Druga opinia Skyfall o tym kroku jest niedostępna, więc pytanie trafia do Ciebie.";
 "reason.read" = "nie udało się odczytać bieżącego ekranu";
 "reason.frontChanged" = "zmieniła się aplikacja na wierzchu";
+"reason.slackFieldChanged" = "pole docelowe w aplikacji Slack się zmieniło";
+"reason.slackFocus" = "kursor nie znajduje się w wybranym polu w aplikacji Slack";
 "reason.menu" = "w menu nie ma teraz pozycji %@";
 "reason.changed" = "w międzyczasie zmienił się element %@";
 "reason.dialog" = "w międzyczasie otworzyło się okno dialogowe";

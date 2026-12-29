@@ -226,6 +226,8 @@
 "question.unsure" = "I'm not sure what to do about “%@”. Can you say it another way?";
 "question.twins" = "There are %@ controls called “%@”. Say the name next to the one you mean.";
 "question.limit" = "I reached the limit of %@ actions for one request. Please make a new request.";
+"question.slackChat" = "Which chat should I type in? Open it and repeat the request.";
+"question.slackSearch" = "Open the search box in Slack and repeat the request.";
 "question.changed" = "The screen changed (%@). Say the request again to retry.";
 "reason.typing" = "you are typing";
 "reason.takeover" = "you took over";
@@ -244,6 +246,8 @@
 "reason.noOpinion" = "Skyfall’s second opinion on this step is not available, so it asks you.";
 "reason.read" = "could not read the current screen";
 "reason.frontChanged" = "the front app changed";
+"reason.slackFieldChanged" = "the destination field in Slack changed";
+"reason.slackFocus" = "the intended field in Slack does not have keyboard focus";
 "reason.menu" = "the menu does not offer %@ now";
 "reason.changed" = "%@ changed in the meantime";
 "reason.dialog" = "a dialog opened in the meantime";

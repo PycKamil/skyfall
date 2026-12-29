@@ -288,6 +288,18 @@ struct InstantPlan {
     /// close-window plan presses ⌘W without confirming ("false"). `nil`
     /// keeps the first-action check.
     var confirmation: Bool? = nil
+    /// A choice the planner must leave to the person.
+    var requiresAnswer = false
+}
+
+/// A fully quoted payload types its inner text, without the delimiters.
+private func typingLiteral(_ text: String) -> String {
+    let trimmed = text.trimmingCharacters(in: .whitespaces)
+    for (open, close) in [("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}")]
+    where trimmed.count >= 2 && trimmed.hasPrefix(open) && trimmed.hasSuffix(close) {
+        return String(trimmed.dropFirst().dropLast())
+    }
+    return text
 }
 
 /// One command -> its steps. Keymap commands decline when the frontmost app
@@ -301,16 +313,7 @@ func instantStep(_ command: Command, elements: [Element], keymap: Keymap?, front
     case .press(let combo):
         return [.press(combo)]
     case .type(let text):
-        // A fully quoted payload ("type \"hello world\"") types its inner
-        // text; the quotes are delimiters, not content.
-        let trimmedText = text.trimmingCharacters(in: .whitespaces)
-        var payload = text
-        for (open, close) in [("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}")]
-        where trimmedText.count >= 2 && trimmedText.hasPrefix(open) && trimmedText.hasSuffix(close) {
-            payload = String(trimmedText.dropFirst().dropLast())
-            break
-        }
-        return [.type(text: payload, into: fieldTarget(elements, task: ""))]
+        return [.type(text: typingLiteral(text), into: fieldTarget(elements, task: ""))]
     case .closeWindow(let name):
         if let name {
             guard let frontApp,
@@ -451,7 +454,21 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
         elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
         return nil
     }
-    guard let parse = parseRequest(args.task) else { return nil }
+    // Slack's composer may lie beyond the controls offered to the model.
+    // Resolve a draft before “message” can imply opening the Messages app.
+    let slack = SlackFields.applies(to: frontApp)
+    let body = slack ? SlackFields.draftBody(args.task) : nil
+    guard let parse = body.map({ InstantParse.single(.type(text: $0)) }) ?? parseRequest(args.task) else { return nil }
+    func stepsFor(_ command: Command) -> [PlannedAction]? {
+        if case .type(let text) = command, slack {
+            let payload = typingLiteral(text)
+            guard !payload.isEmpty,
+                let field = SlackFields.composer(in: elements + args.overflow, explicit: body != nil)
+            else { return [.ask(question: SlackFields.chooseChat)] }
+            return [.type(text: payload, into: field)]
+        }
+        return instantStep(command, elements: elements, keymap: keymap, frontApp: frontApp)
+    }
     switch parse {
     case .single(let command):
         if case .repeatLast = command {
@@ -473,8 +490,10 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
         if isKeymapVerbCommand(command), let plan = impliedAppPlan(args.task, elements: elements, frontApp: frontApp) {
             return plan
         }
-        guard let steps = instantStep(command, elements: elements, keymap: keymap, frontApp: frontApp)
-        else { return nil }
+        guard let steps = stepsFor(command) else { return nil }
+        if case .ask? = steps.first {
+            return InstantPlan(steps: steps, continues: false, note: nil, requiresAnswer: true)
+        }
         if !steps.isEmpty {
             return InstantPlan(
                 steps: steps, continues: false, note: nil,
@@ -491,8 +510,10 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
                     steps.append(.open(app: app))
                 }
             } else {
-                guard let more = instantStep(command, elements: elements, keymap: keymap, frontApp: frontApp)
-                else { return nil }
+                guard let more = stepsFor(command) else { return nil }
+                if case .ask? = more.first {
+                    return InstantPlan(steps: more, continues: false, note: nil, requiresAnswer: true)
+                }
                 steps.append(contentsOf: more)
             }
         }
@@ -1352,13 +1373,13 @@ func isAddressBarLabel(_ label: String) -> Bool {
 /// The page's own search box: the first enabled text field that is not the
 /// browser's address bar and whose label reads as a search box.
 public func searchFieldTarget(_ elements: [Element]) -> Element? {
-    elements.first { element in
-        guard element.enabled, isTextField(element.role),
-            !isAddressBarLabel(element.label)
-        else { return false }
-        let labelWords = Set(plainText(element.label).split(separator: " ").map(String.init))
-        return !labelWords.isDisjoint(with: SEARCH_FIELD_WORDS)
-    }
+    elements.first(where: isSearchField)
+}
+
+func isSearchField(_ element: Element) -> Bool {
+    guard element.enabled, isTextField(element.role), !isAddressBarLabel(element.label) else { return false }
+    let labelWords = Set(plainText(element.label).split(separator: " ").map(String.init))
+    return !labelWords.isDisjoint(with: SEARCH_FIELD_WORDS)
 }
 
 /// True when the phrase only mentions a field ("the URL box", "address bar",
@@ -1587,6 +1608,9 @@ private func ruleStages(
             timings: timings, note: plan.note
         )
         decision.actions = plan.steps
+        if plan.requiresAnswer, case .ask(let question)? = plan.steps.first {
+            decision.askForClarification(question)
+        }
         decision.continues = plan.continues
         if case .click(let element, let x, let y)? = plan.steps.first {
             decision.element = element
@@ -1658,18 +1682,26 @@ private func ruleStages(
     // Stage 1a'': a search request on a page with its own search box types
     // the query there and submits it, whatever the router would pick
     // ("look up X" otherwise drifts to Find).
-    if matches.isEmpty, displayIndex == nil, isSearchRequest(args.task),
-        let field = searchFieldTarget(elements), let payload = typingPayload(args.task) {
-        var decision = baseDecision(
-            task: args.task, stage: .rule, element: field,
-            click: Click(x: field.center.x, y: field.center.y), p: 1.0, timings: timings,
-            note: "rule: search in \(debugQuote(field.label))"
-        )
-        decision.actions = [
-            .type(text: searchQuery(payload), into: field),
-            .press(KeyCombo(modifiers: [], key: "return")),
-        ]
-        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
+    if matches.isEmpty, displayIndex == nil, isSearchRequest(args.task), let payload = typingPayload(args.task) {
+        let slack = SlackFields.applies(to: frontApp)
+        let target = slack ? SlackFields.search(in: elements + args.overflow) : searchFieldTarget(elements)
+        if slack, target == nil {
+            var decision = Decision(task: args.task, stage: .rule, timings: timings)
+            decision.askForClarification(SlackFields.openSearch)
+            return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
+        }
+        if let field = target {
+            var decision = baseDecision(
+                task: args.task, stage: .rule, element: field,
+                click: Click(x: field.center.x, y: field.center.y), p: 1.0, timings: timings,
+                note: "rule: search in \(debugQuote(field.label))"
+            )
+            decision.actions = [
+                .type(text: searchQuery(payload), into: field),
+                .press(KeyCombo(modifiers: [], key: "return")),
+            ]
+            return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
+        }
     }
 
     // Stage 1b: app implication (round 11). The request names or implies an
@@ -1914,13 +1946,13 @@ func routeTurn(
     skipElementDecide: Bool = false
 ) throws -> Decision {
     var note = note
-    func ask(_ question: String) -> Decision {
+    func ask(_ question: String, requiresAnswer: Bool = false) -> Decision {
         var result = baseDecision(
             task: args.task, stage: .model, element: nil, click: nil, p: nil,
             timings: timings, note: note
         )
         result.route = route.rawValue
-        result.actions = [.ask(question: question)]
+        result.askForClarification(question, requiresAnswer: requiresAnswer)
         return finish(result, totalStarted: totalStarted, frontApp: frontApp)
     }
 
@@ -2103,8 +2135,16 @@ func routeTurn(
             // A search types the query into the page's own search box when
             // it has one (Amazon's, not Safari's address bar) and submits it.
             let search = isSearchRequest(args.task)
-            let target = (search ? searchFieldTarget(elements) : nil)
-                ?? fieldTarget(elements, task: args.task)
+            let target: Element?
+            if SlackFields.applies(to: frontApp) {
+                let all = elements + args.overflow
+                target = search ? SlackFields.search(in: all) : SlackFields.composer(in: all)
+                if target == nil {
+                    return ask(search ? SlackFields.openSearch : SlackFields.chooseChat, requiresAnswer: true)
+                }
+            } else {
+                target = (search ? searchFieldTarget(elements) : nil) ?? fieldTarget(elements, task: args.task)
+            }
             var result = baseDecision(
                 task: args.task, stage: .model, element: target,
                 click: target.map { Click(x: $0.center.x, y: $0.center.y) },

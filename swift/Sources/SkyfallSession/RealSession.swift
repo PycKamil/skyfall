@@ -3480,6 +3480,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 return .blocked(refusal)
             }
 
+            // Focus can change while the field settles. Return in a
+            // conversation could send a query meant for Search.
+            if case .press(let combo) = action, lostSlackFocusBeforeReturn(combo, active: active, pid: expectedPid) {
+                return .verificationFailed(Self.focusChanged)
+            }
+
             // Confirmations: irreversible actions (and preference-flagged
             // ones) need a hardware confirmation before they run.
             let flagged: (needs: Bool, irreversible: Bool) = active.withLock {
@@ -3873,6 +3879,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 // The walk takes time: the app must still be in front.
                 if !liveFrontAppMatches(expectedName: expectedName, expectedPid: expectedPid) {
                     failure = "the front app changed"
+                } else if case .type = action, isSlackTyping(active),
+                    !SlackFields.stillMatches(target, in: elements) {
+                    throw LiveVerifyError.failed("the destination field in Slack changed")
                 } else if let control {
                     let before = active.withLock { $0.screenAtConfirm }
                     guard let current = control.recheck(target, in: elements, before: before) else {
@@ -3916,6 +3925,29 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             try? await Task.sleep(nanoseconds: 50_000_000)
             try checkInterrupted()
         }
+    }
+
+    private func isSlackTyping(_ active: ActiveRequest) -> Bool {
+        guard active.agent == nil else { return false }
+        let (name, pid) = active.withLock { ($0.expectedAppName ?? "", $0.expectedPid) }
+        return SlackFields.applies(to: FrontAppInfo(name: name, bundleId: bundleIdentifier(pid: pid)))
+    }
+
+    private static let focusChanged = "the intended field in Slack does not have keyboard focus"
+
+    private func lostSlackFocusBeforeReturn(_ combo: KeyCombo, active: ActiveRequest, pid: Int32) -> Bool {
+        guard combo.key == "return", case .type(_, let field?)? = active.withLock({ $0.lastAction }),
+            isSlackTyping(active) else { return false }
+        return !fieldHasFocus(field, pid: pid)
+    }
+
+    /// Keystrokes follow focus, even when the click went to the right place.
+    private func fieldHasFocus(_ field: Element, pid: Int32) -> Bool {
+        if let focusedFieldProvider {
+            guard let focused = focusedFieldProvider() else { return false }
+            return !focused.secure && focused.role == field.role && focused.label == field.label
+        }
+        return AXActions.isFocused(field, pid: pid_t(pid))
     }
 
     /// Why this step must not reach the screen now: macOS asks for a password
@@ -4044,6 +4076,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             return LivePostResult(ok: true, message: "clicked")
         case .press(let combo):
+            // Check again at dispatch, after the confirmation and policy checks.
+            if lostSlackFocusBeforeReturn(combo, active: active, pid: pid) {
+                return LivePostResult(ok: false, message: Self.focusChanged)
+            }
             input.press(combo)
             return LivePostResult(ok: true, message: "pressed")
         case .type(let text, let into):
@@ -4070,6 +4106,21 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 if forAgent, !AXActions.isInView(into, pid: pid_t(pid)) { return Self.outOfView }
                 if let refusal = coveredRefusal(point, pid: pid, element: into, agent: active.agent) { return refusal }
                 guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
+            }
+            if !inserted, let into, isSlackTyping(active) {
+                let name = active.withLock { $0.expectedAppName ?? "" }
+                // A click may take a run-loop turn to move the keyboard.
+                var focused = false
+                for attempt in 0..<4 {
+                    if attempt > 0 { try? await Task.sleep(for: .milliseconds(40)) }
+                    guard goesOn() else { return .interrupted }
+                    guard liveFrontAppMatches(expectedName: name, expectedPid: pid) else {
+                        return LivePostResult(ok: false, message: "the front app changed")
+                    }
+                    focused = fieldHasFocus(into, pid: pid)
+                    if focused { break }
+                }
+                guard focused else { return LivePostResult(ok: false, message: Self.focusChanged) }
             }
             if inserted { return LivePostResult(ok: true, message: "typed") }
             guard goesOn() else { return .interrupted }
@@ -4491,6 +4542,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let live = treeFileOverride == nil && screenProbeOverride == nil
             let focused = focusedFieldProvider.map { $0() } ?? (live ? focusedField() : nil)
             if focused?.secure == true { return .blocked("Type passwords yourself.") }
+            if SlackFields.applies(to: frontAppInfo(for: screen.target)) {
+                // A word inside the draft cannot turn it into a search.
+                let search = isSearch(goal.replacingOccurrences(of: text, with: " "))
+                let target = search ? SlackFields.search(in: screen.elements) : SlackFields.composer(in: screen.elements)
+                guard let field = target else {
+                    return act(.ask(question: search ? SlackFields.openSearch : SlackFields.chooseChat))
+                }
+                return act(.type(text: text, into: field), on: field)
+            }
             let field = typingField(goal: goal, elements: screen.elements, active: active)
             if field == nil, focused?.isTextInput != true {
                 return .blocked("I don't see a field to type in.")
