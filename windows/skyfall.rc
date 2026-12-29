@@ -1,0 +1,27 @@
+#include <windows.h>
+1 ICON "assets/skyfall.ico"
+1 24 "assets/skyfall.manifest"
+100 DIALOGEX 0,0,292,226
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Skyfall settings"
+FONT 10, "Segoe UI"
+BEGIN
+ LTEXT "Local Ollama model", 201, 13,11,266,12
+ EDITTEXT 101,13,26,266,17,ES_AUTOHSCROLL
+ LTEXT "Use an installed model name from ollama list. Simple commands work offline without Ollama.",202,13,48,266,26
+ AUTOCHECKBOX "Include a window screenshot with each AI step",102,13,80,265,14
+ AUTOCHECKBOX "Speak model replies",103,13,99,265,14
+ AUTOCHECKBOX "Just show me (disable all desktop actions)",104,13,118,266,14
+ LTEXT "The local server receives the request, window title and accessible control names. Screenshots may include private data.",203,13,141,266,31
+ LTEXT "Ctrl+Space   Type     Ctrl+Alt+V   Voice     Ctrl+Alt+Esc   Stop",204,13,176,270,12
+ DEFPUSHBUTTON "Save",IDOK,168,198,54,18
+ PUSHBUTTON "Cancel",IDCANCEL,226,198,54,18
+END
+110 DIALOGEX 0,0,325,210
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Skyfall details"
+FONT 10,"Segoe UI"
+BEGIN
+ EDITTEXT 111,10,10,305,163,ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL
+ DEFPUSHBUTTON "Close",IDOK,258,181,57,19
+END

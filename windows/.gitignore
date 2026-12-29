@@ -1,0 +1,33 @@
+# Compiled object files
+*.obj
+
+# Debug symbols
+*.pdb
+
+# Static and import libraries
+*.lib
+*.exp
+
+# Executables
+*.exe
+*.dll
+
+# Build artifacts
+*.res
+*.ilk
+*.idb
+*.pch
+
+# Build directories
+build/
+Debug/
+Release/
+x64/
+x86/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
