@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Vietnamese:** Settings › General › Interface Language has Vietnamese, and Skyfall
+  follows macOS there. Requests, instant commands and the check for risky buttons
+  know Vietnamese too.
+
 ## 0.4.1 — 2026-12-29
 
 - **Peel Listen speech engine (optional, English only):** a 71 MB model that uses less memory

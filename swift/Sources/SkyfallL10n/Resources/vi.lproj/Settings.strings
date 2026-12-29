@@ -249,7 +249,7 @@
 "voice.language.parakeet" = "Parakeet tự nhận diện ngôn ngữ. Parakeet không hiểu tiếng Trung, tiếng Nhật hay tiếng Hàn.";
 "voice.language.qwen3ASR" = "Qwen3-ASR tự nhận diện tiếng Quan Thoại, tiếng Anh và lời nói pha trộn.";
 "voice.language.peelListen" = "Peel Listen chỉ hiểu tiếng Anh.";
-"voice.language.detail" = "macOS tải xuống một ngôn ngữ vào lần đầu tiên. Phần kiểm tra nút rủi ro của Skyfall biết tiếng Anh, tiếng Hàn, tiếng Trung, tiếng Tây Ban Nha, tiếng Ba Lan và tiếng Pháp; các lệnh tức thì biết tiếng Anh, tiếng Tây Ban Nha, tiếng Ba Lan và một chút tiếng Hàn.";
+"voice.language.detail" = "macOS tải xuống một ngôn ngữ vào lần đầu tiên. Phần kiểm tra nút rủi ro của Skyfall biết tiếng Anh, tiếng Hàn, tiếng Trung, tiếng Tây Ban Nha, tiếng Ba Lan, tiếng Pháp và tiếng Việt; các lệnh tức thì biết tiếng Anh, tiếng Tây Ban Nha, tiếng Ba Lan, tiếng Việt và một chút tiếng Hàn.";
 "voice.level" = "Mức đầu vào";
 "voice.off" = "Không nghe";
 "voice.ignoreMac" = "Bỏ qua âm thanh từ Mac này";
