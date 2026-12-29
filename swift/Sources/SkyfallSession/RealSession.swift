@@ -105,6 +105,9 @@ final class ActiveRequest: @unchecked Sendable {
     var lastAction: PlannedAction?
     /// Whether the screen reacted to the last step; nil when not checked.
     var lastStepChanged: Bool?
+    /// If takeover interrupts a readback, Resume must neither type again
+    /// nor submit text we could not check.
+    var checkingTyping = false
     /// The planned step needs a confirmation the action alone does not show:
     /// the cascade flagged it, or the model wrote the text itself.
     var planNeedsConfirm = false
@@ -400,6 +403,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// part of a web page, instead of asking the app.
     public var elementPresser: ((Element) -> Bool)?
     public var webAreaProvider: ((Element) -> Bool)?
+    /// Tests can simulate a field that accepts or drops posted keystrokes.
+    var readTypingField: (Element, String?) -> AXActions.TypingState? = AXActions.typingState
     /// A screen image for the vision stage instead of a live capture.
     public var visionImageOverride: URL?
     /// Round 10 phase 3: the AXObserver-backed tree freshness cache.
@@ -2812,6 +2817,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private struct LivePostResult {
         var ok: Bool
         var message: String
+        /// Only for keystrokes sent to a readable field. Keep its contents
+        /// local to this step, out of the request history and action log.
+        var typingBefore: AXActions.TypingState?
         /// Stopped or paused before the step was done: Resume does it again.
         var interrupted = false
 
@@ -3417,6 +3425,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         guard withLock({ tapInstalled }) else {
             return .failed(Self.liveTapUnavailableMessage)
         }
+        if active.withLock({ $0.checkingTyping }) {
+            return .blocked(Self.typingNotVerified)
+        }
         while true {
             await waitForKeyboard()
             if withLock({ heldForTyping }) { pause(active, reason: "you are typing") }
@@ -3607,8 +3618,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             active.withLock {
                 $0.planIndex = index + 1
                 $0.actionCount += 1
-                // A refused step was not done.
-                if result.ok || active.agent == nil { $0.performedSummaries.append(livePerformedSummary(action)) }
+                // A readable field joins the history only after verification.
+                if result.typingBefore == nil && (result.ok || active.agent == nil) {
+                    $0.performedSummaries.append(livePerformedSummary(action))
+                }
                 $0.lastActionSignature = liveActionSignature(action)
                 $0.lastAction = action
                 $0.lastStepChanged = nil
@@ -3633,7 +3646,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 logLiveAction(action, active: active, appName: expectedName, result: "failed: \(result.message)", confirmed: confirmed)
                 return .failed(result.message)
             }
-            offerUndo(after: action, active: active, appName: expectedName)
+            if result.typingBefore == nil { offerUndo(after: action, active: active, appName: expectedName) }
             liveEventPostedHook?(action, index, active.withLock { $0.actionCount })
 
             let settle = await waitForSettle(
@@ -3661,7 +3674,30 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     withLock { timeline?.noteInputAck(durationMs: ackMs) }
                 }
                 var changed: Bool? = true
-                if ackMs == nil {
+                // Focus alone can send a notification, and a field can
+                // change without its label (or the tree) changing at all.
+                if let before = result.typingBefore, case .type(let text, let field?) = action {
+                    let landed = await typingLanded(
+                        text, in: field, before: before, active: active, generation: generation
+                    )
+                    let current = active.withLock {
+                        guard $0.executionGeneration == generation, !$0.cancelled.isSet else { return false }
+                        if landed {
+                            $0.checkingTyping = false
+                            $0.performedSummaries.append(livePerformedSummary(action))
+                        }
+                        return true
+                    }
+                    guard current else { return active.cancelled.isSet ? .stopped : .superseded }
+                    guard landed else {
+                        logLiveAction(
+                            action, active: active, appName: expectedName,
+                            result: "failed: \(Self.typingNotVerified)", confirmed: confirmed
+                        )
+                        return .failed(Self.typingNotVerified)
+                    }
+                    offerUndo(after: action, active: active, appName: expectedName)
+                } else if ackMs == nil {
                     // A drawing is no control: nothing here could tell.
                     if case .drag = action { changed = nil } else {
                         changed = screenChanged(
@@ -3676,6 +3712,25 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 )
             }
         }
+    }
+
+    private static let typingNotVerified = "I could not verify the text in that field. Check it before continuing."
+
+    /// A late update can follow the focus notification. Retry only the
+    /// read, never the keystrokes: a second post could duplicate the text.
+    private func typingLanded(
+        _ text: String, in field: Element, before: AXActions.TypingState, active: ActiveRequest, generation: Int
+    ) async -> Bool {
+        let selected = before.selection == text ? text : nil
+        for attempt in 0..<4 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(40)) }
+            guard active.withLock({ !$0.cancelled.isSet && $0.executionGeneration == generation }) else { return false }
+            if let after = readTypingField(field, selected), AXActions.insertionLanded(
+                text: text, secure: false, before: before.value, beforeSelected: before.selection,
+                after: after.value, afterSelected: after.selection
+            ) { return true }
+        }
+        return false
     }
 
     /// The browser an agent's address was opened in, when another app is in
@@ -4072,9 +4127,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 guard input.click(at: point, atOnce: active.agent != nil, while: goesOn) else { return .interrupted }
             }
             if inserted { return LivePostResult(ok: true, message: "typed") }
-            guard goesOn() else { return .interrupted }
+            let before = into.flatMap { readTypingField($0, text) }
+            // The person may have taken over during the AX read.
+            guard active.withLock({
+                guard !$0.cancelled.isSet, !$0.paused, $0.executionGeneration == generation else { return false }
+                $0.checkingTyping = before != nil
+                return true
+            }) else { return .interrupted }
             input.postText(text)
-            return LivePostResult(ok: true, message: "typed")
+            return LivePostResult(ok: true, message: "typed", typingBefore: before)
         case .scroll(let direction, let amount, let at):
             guard await borrowMouse(active, while: goesOn) else { return .interrupted }
             let point: CGPoint?

@@ -72,7 +72,7 @@ struct SessionDisplay {
         "reason.expired", "reason.noApps", "reason.limited", "reason.doubt", "reason.noOpinion",
         "reason.read", "reason.frontChanged", "reason.menu", "reason.changed", "reason.dialog",
         "reason.moved", "reason.missing", "reason.prompt", "reason.password", "reason.cover", "reason.coverScroll", "reason.anotherApp", "reason.lineOther",
-        "reason.offscreen", "reason.command", "reason.line", "reason.open", "reason.find",
+        "reason.offscreen", "reason.command", "reason.typingNotVerified", "reason.line", "reason.open", "reason.find",
         "reason.activate", "reason.screen", "reason.model", "reason.plan", "reason.explore",
         "reason.stuck", "reason.denied", "reason.secure", "reason.noField", "reason.noChange",
         "reason.noNext",

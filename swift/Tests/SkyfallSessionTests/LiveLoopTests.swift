@@ -71,6 +71,118 @@ import Testing
         harness.poster.events.filter { $0.hasPrefix("text ") }
     }
 
+    // MARK: Verifying typed text
+
+    @Test("A focus notification cannot make dropped keystrokes count as done")
+    func droppedTyping() async throws {
+        let (harness, _) = try harness()
+        harness.driver.readTypingField = { _, _ in .init(value: "private draft with hello") }
+        #expect(try await run(harness, "type hello") == .failed)
+        #expect(texts(harness) == ["text hello"])
+        #expect(!statuses(harness).contains("Done"))
+        #expect(harness.session.snapshot.undoOffer == nil)
+        let log = harness.log.entries()
+        #expect(log.last?.result.hasPrefix("failed") == true)
+        #expect(!String(describing: log).contains("private draft"))
+    }
+
+    @Test("A search submits only after the field reflects the query", arguments: ["", "red", "red shoes"])
+    func typingBeforeReturn(_ value: String) async throws {
+        let (harness, _) = try harness(elements: [control("Search", "AXTextField", y: 100)])
+        // Return in a search field needs no confirmation.
+        harness.driver.focusedFieldProvider = { FocusedField(role: "AXTextField", label: "Search") }
+        harness.driver.readTypingField = { [poster = harness.poster] field, _ in
+            #expect(field.label == "Search")
+            return .init(value: poster.events.contains("text red shoes") ? value : "")
+        }
+        let status = try await run(harness, "search for red shoes")
+        let landed = value == "red shoes"
+        #expect(status == (landed ? .completed : .failed))
+        #expect(texts(harness) == ["text red shoes"])
+        #expect(harness.poster.events.contains("keyDown return") == landed)
+    }
+
+    @Test("A planned note cannot finish on typing history alone")
+    func droppedPlannedTyping() async throws {
+        let (harness, _) = try harness(payload: "Fresh milk")
+        harness.driver.readTypingField = { _, _ in .init(value: "") }
+        #expect(try await run(harness, "Make me a note that says fresh milk") == .failed)
+        #expect(texts(harness) == ["text fresh milk"])
+        #expect(!statuses(harness).contains("Done"))
+    }
+
+    @Test("A changed field can finish a note without a notification or a new label")
+    func quietPlannedTyping() async throws {
+        let (harness, _) = try harness(payload: "Fresh milk")
+        harness.driver.liveEventPostedHook = { [probe = harness.probe] action, _, _ in
+            if case .click = action { probe.ack() }
+        }
+        harness.driver.readTypingField = { [poster = harness.poster] _, _ in
+            .init(value: poster.events.contains("text fresh milk") ? "fresh milk" : "")
+        }
+        #expect(try await run(harness, "Make me a note that says fresh milk") == .completed)
+        #expect(texts(harness) == ["text fresh milk"])
+        #expect(statuses(harness).last == "Done")
+    }
+
+    @Test("A slow field is read again without typing twice")
+    func lateTyping() async throws {
+        let (harness, _) = try harness()
+        let reads = CounterBox()
+        harness.driver.readTypingField = { [poster = harness.poster] _, _ in
+            if poster.events.contains("text hello") { reads.increment() }
+            return .init(value: reads.current < 2 ? "" : "hello")
+        }
+        #expect(try await run(harness, "type hello") == .completed)
+        #expect(reads.current == 2)
+        #expect(texts(harness) == ["text hello"])
+        #expect(harness.session.snapshot.undoOffer?.kind == .typing)
+    }
+
+    @Test("Replacing the selected text with itself can leave the value unchanged")
+    func replaceIdenticalTyping() async throws {
+        let (harness, _) = try harness()
+        harness.driver.readTypingField = { [poster = harness.poster] _, selection in
+            #expect(selection == "hello")
+            return .init(value: "hello", selection: poster.events.contains("text hello") ? "" : "hello")
+        }
+        #expect(try await run(harness, "type hello") == .completed)
+        #expect(texts(harness) == ["text hello"])
+    }
+
+    @Test("A field lost after typing differs from one that never offered a value", arguments: [true, false])
+    func unreadableTyping(_ readableBefore: Bool) async throws {
+        let (harness, _) = try harness()
+        harness.driver.readTypingField = { [poster = harness.poster] _, _ in
+            readableBefore && !poster.events.contains("text hello") ? .init(value: "") : nil
+        }
+        let status = try await run(harness, "type hello")
+        #expect(status == (readableBefore ? .failed : .completed))
+        #expect(texts(harness) == ["text hello"])
+    }
+
+    @Test("Taking over during a field read never repeats or skips past unchecked typing", arguments: [false, true])
+    func interruptTyping(_ afterPost: Bool) async throws {
+        let (harness, _) = try harness()
+        let reads = CounterBox()
+        harness.driver.readTypingField = { [tap = harness.tap, poster = harness.poster] _, _ in
+            reads.increment()
+            if reads.current == (afterPost ? 2 : 1) { tap.firePhysical(type: .scrollWheel) }
+            return .init(value: poster.events.contains("text hello") ? "hello" : "")
+        }
+        harness.driver.submitRequest("type hello")
+        try await harness.collector.waitUntil {
+            $0.contains { if case .livePaused(.some) = $0 { true } else { false } }
+        }
+        #expect(texts(harness).count == (afterPost ? 1 : 0))
+        harness.session.resumeLiveRequest()
+        try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        #expect(harness.collector.all.lastResponse() == (afterPost ? .cancelled : .completed))
+        #expect(texts(harness) == ["text hello"])
+    }
+
+    // MARK: Planning
+
     @Test("A French request to point never lets the planner pick a button", arguments: [0, 1, 2])
     func frenchPointDoesNotClick(_ count: Int) async throws {
         let carts = (0..<count).map { control("Panier", "AXButton", y: 300 + Double($0 * 40)) }

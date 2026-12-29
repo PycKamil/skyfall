@@ -256,6 +256,7 @@
 "reason.anotherApp" = "다른 앱";
 "reason.offscreen" = "해당 항목이 스크롤되어 보이지 않습니다. 보일 때까지 스크롤한 다음 다시 살펴보세요";
 "reason.command" = "이 명령어는 입력하지 않습니다";
+"reason.typingNotVerified" = "해당 입력란에 텍스트가 입력되었는지 확인하지 못했습니다. 계속하기 전에 내용을 확인해 주세요.";
 "reason.line" = "선이 “%@” 위에서 시작합니다. 그 항목에서 떨어진 곳에 그리세요";
 "reason.lineOther" = "선이 다른 항목 위에서 시작합니다. 그 항목에서 떨어진 곳에 그리세요";
 "reason.open" = "%@ 열기에 실패했습니다";

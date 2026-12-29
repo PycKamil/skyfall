@@ -256,6 +256,7 @@
 "reason.anotherApp" = "Another app";
 "reason.offscreen" = "that control is scrolled out of view: scroll until it shows, then look again";
 "reason.command" = "refused to type that command";
+"reason.typingNotVerified" = "I could not verify the text in that field. Check it before continuing.";
 "reason.line" = "a line starts on “%@”: keep away from it";
 "reason.lineOther" = "a line starts on another control: keep away from it";
 "reason.open" = "could not open %@";

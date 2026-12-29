@@ -256,6 +256,7 @@
 "reason.anotherApp" = "inna aplikacja";
 "reason.offscreen" = "tego elementu nie widać: przewiń, aż się pojawi, a potem spójrz ponownie";
 "reason.command" = "odmowa wpisania tego polecenia";
+"reason.typingNotVerified" = "Nie udało mi się zweryfikować tekstu w tym polu. Sprawdź go przed kontynuowaniem.";
 "reason.line" = "linia zaczyna się na elemencie „%@”: trzymaj się od niego z daleka";
 "reason.lineOther" = "linia zaczyna się na innym elemencie: trzymaj się od niego z daleka";
 "reason.open" = "nie udało się otworzyć: %@";
