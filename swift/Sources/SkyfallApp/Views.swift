@@ -24,6 +24,8 @@ struct AppIconView: View {
     /// Skyfall may act in every app without asking.
     let actsEverywhere: Bool
     let level: Double
+    /// The live level, in place of `level`.
+    var meter: MicMeter?
     let muted: Bool
     var working: Bool = false
     /// The bar is folded: while Skyfall waits for "Hey Skyfall" the mark
@@ -34,7 +36,7 @@ struct AppIconView: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            SkyfallMarkView(activity: activity, rms: level)
+            SkyfallMarkView(activity: activity, rms: level, meter: meter)
                 .frame(width: side, height: side)
 
             if actsEverywhere {
@@ -104,6 +106,8 @@ public struct SkyfallBarView: View {
         self.onToggleMic = onToggleMic
     }
 
+    /// The live microphone level; without it the mark shows the snapshot's.
+    var meter: MicMeter?
     /// What the person wants to see while nothing goes on.
     var idle = IdleBar.open
     /// Skyfall waits for "Hey Skyfall".
@@ -139,6 +143,7 @@ public struct SkyfallBarView: View {
         AppIconView(
             actsEverywhere: snapshot.policy.actsEverywhere,
             level: snapshot.inputLevel,
+            meter: meter,
             muted: !snapshot.micEnabled,
             working: snapshot.state == .acting || snapshot.state == .stopping,
             folded: folded,

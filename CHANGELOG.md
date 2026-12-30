@@ -8,6 +8,8 @@
   now knows what their common controls do, so "change the screen resolution" finds Displays
   and "attach a photo" finds Media, although the request does not use the control's name.
 - **Fix:** "Schedule a meeting" in Calendar clicks Add Event, not Inbox.
+- **Less work while listening:** the microphone's level only redraws the meter, not the bar
+  and the card with it.
 
 ## 0.4.1 — 2026-12-29
 
