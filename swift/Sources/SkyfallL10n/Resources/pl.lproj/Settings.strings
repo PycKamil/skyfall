@@ -250,7 +250,7 @@
 "voice.language.parakeet" = "Parakeet sam rozpoznaje język. Nie rozumie chińskiego, japońskiego ani koreańskiego.";
 "voice.language.qwen3ASR" = "Qwen3-ASR automatycznie rozpoznaje mandaryński, angielski i mowę mieszaną.";
 "voice.language.peelListen" = "Peel Listen rozumie tylko angielski.";
-"voice.language.detail" = "macOS pobiera język przy pierwszym użyciu. Skyfall rozpoznaje ryzykowne przyciski i natychmiastowe polecenia po angielsku, chińsku, hiszpańsku, polsku, francusku i koreańsku (tylko część poleceń).";
+"voice.language.detail" = "macOS pobiera język przy pierwszym użyciu. Skyfall rozpoznaje ryzykowne przyciski i natychmiastowe polecenia po angielsku, chińsku, hiszpańsku, polsku, francusku i koreańsku (tylko część poleceń), a po arabsku same ryzykowne przyciski.";
 "voice.level" = "Poziom wejściowy";
 "voice.off" = "Nie słucha";
 "voice.ignoreMac" = "Ignoruj dźwięk z tego Maca";

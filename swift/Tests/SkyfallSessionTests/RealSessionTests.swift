@@ -757,6 +757,17 @@ final class FakeModel: Model, @unchecked Sendable {
         for text in ["nie przestawaj", "nie anuluj", "nie czekaj", "zatrzymaj muzykę", "anuluj subskrypcję"] {
             #expect(!RequestGate.isStop(text), "\(text)")
         }
+        for text in ["نعم", "أيوه.", "ايوه", "موافق!", "لا.", "لأ"] { #expect(RequestGate.isAnswer(text), "\(text)") }
+        #expect(!RequestGate.isAnswer("نعم، افتح البريد"))
+        #expect(RequestGate.isNegative("نعم، لا"))
+        #expect(!RequestGate.isNegative("نعم، أكيد"))
+        for text in ["وقف!", "أوقف", "لا، استنى", "إلغاء", "خلاص", "وقف كل حاجة لو سمحت", "لحظة واحدة", "لحظه"] {
+            #expect(RequestGate.isStop(text), "\(text)")
+            #expect(parseRequest(text) == .single(.sessionControl(verb: "stop")), "\(text)")
+        }
+        for text in ["وقف الموسيقى", "إلغاء الاشتراك", "متوقفش", "لا توقف", "انتظر رسالة أحمد"] {
+            #expect(!RequestGate.isStop(text), "\(text)")
+        }
         for text in ["Oui", "oui, oui.", "Ouais !", "Confirme.", "Non."] { #expect(RequestGate.isAnswer(text), "\(text)") }
         #expect(!RequestGate.isAnswer("oui, ouvre Mail"))
         #expect(RequestGate.isNegative("oui, non, annule"))
@@ -928,7 +939,7 @@ final class FakeModel: Model, @unchecked Sendable {
 
     @Test("Yes to \"Did you mean <element>?\" clicks that element; no cancels")
     func answerToElementAsk() async throws {
-        for answer in ["Yes.", "No.", "네.", "아니요.", "Sí.", "Cancela.", "Tak.", "Nie.", "Oui.", "Non."] {
+        for answer in ["Yes.", "No.", "네.", "아니요.", "Sí.", "Cancela.", "Tak.", "Nie.", "Oui.", "Non.", "نعم.", "لا."] {
             let model = FakeModel()
             model.routeDecision = RouteDecision(route: .click, p: 0.95)
             // The pick and the shuffled-tree check disagree: the safety step
@@ -942,7 +953,7 @@ final class FakeModel: Model, @unchecked Sendable {
             driver.submitRequest("Open the weather forecast")
             try await collector.waitUntil { $0.lastResponse() != nil }
             #expect(driver.consumeAnswer(answer))
-            if ["Yes.", "네.", "Sí.", "Tak.", "Oui."].contains(answer) {
+            if ["Yes.", "네.", "Sí.", "Tak.", "Oui.", "نعم."].contains(answer) {
                 try await collector.waitUntil { requestTexts($0).count == 2 }
                 let second = requestTexts(collector.all)[1]
                 #expect(second.hasPrefix("click "))

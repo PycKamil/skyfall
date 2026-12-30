@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Risky actions in Arabic:** deleting, sending, paying and the like ask for Confirm in
+  Arabic apps too, and in requests in Standard Arabic or Egyptian. "نعم" or "لا" answers a
+  question, and "وقف" or "استنى" stops a running request.
 - **Fix:** "Make this window half as wide" says that Skyfall can't resize a window by an
   amount, instead of clicking the zoom button, which made it full screen.
 - **Finds more controls in Finder, Notes, System Settings, Calendar and Freeform:** Skyfall
