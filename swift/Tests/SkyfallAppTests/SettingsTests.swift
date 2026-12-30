@@ -33,6 +33,40 @@ import SkyfallSession
         #expect(model.connected.isEmpty)
     }
 
+    @Test("An agent that says its name late is listed under it, on the same connection")
+    func lateName() async throws {
+        let model = AgentsModel()
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("sf-\(UUID().uuidString.prefix(8)).sock")
+        let server = AgentServer(url: url) { call in
+            await model.handle(call) { _ in
+                while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+                return AgentReply("")
+            }
+        }
+        try #require(server.start())
+        defer { server.stop() }
+        let relay = AgentRelay(url: url, retryMs: 20) { _ in }
+        defer { relay.stopAll() }
+        func ask(_ method: String, _ name: String) {
+            let meta = #""io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}"#
+            relay.receive(#"{"jsonrpc":"2.0","id":1,"method":"\#(method)","params":{"_meta":{\#(meta)\#(name)}}}"#)
+        }
+        func wait(for name: String) async throws {
+            for _ in 0..<500 where model.connected.map(\.client) != [name] { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(model.connected.map(\.client) == [name])
+        }
+        ask("server/discover", "")
+        try await wait(for: "A coding agent")
+        let row = model.connected.first?.id
+        ask("tools/list", #","io.modelcontextprotocol/clientInfo":{"name":"Zed","version":"1"}"#)
+        try await wait(for: "Zed")
+        // Gone and back would lose the apps the person allowed it.
+        #expect(model.connected.first?.id == row)
+        ask("tools/list", "")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.connected.map(\.client) == ["Zed"])
+    }
+
     @Test("Limits are said in a few words, and an agent keeps its row while it is away")
     func limitsInWords() {
         let now = Date()

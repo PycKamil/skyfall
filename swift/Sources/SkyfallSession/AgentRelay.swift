@@ -9,8 +9,19 @@ import Foundation
 // ---------------------------------------------------------------------------
 
 public final class AgentRelay: @unchecked Sendable {
-    /// Newest first: offered when the agent asks for one not listed.
+    /// Without a handshake: every request says its version and who asks.
+    static let statelessVersion = "2026-07-28"
+
+    /// With a handshake. Newest first: offered when the agent asks for one not listed.
     static let versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+
+    /// What requests and results of `statelessVersion` have in `_meta`.
+    private enum Meta {
+        static let version = "io.modelcontextprotocol/protocolVersion"
+        static let capabilities = "io.modelcontextprotocol/clientCapabilities"
+        static let client = "io.modelcontextprotocol/clientInfo"
+        static let server = "io.modelcontextprotocol/serverInfo"
+    }
 
     static let instructions = """
         Skyfall lets you work the Mac's apps for the person at this Mac. `open` an app, `look` at it, then `click`, \
@@ -29,7 +40,13 @@ public final class AgentRelay: @unchecked Sendable {
     private let url: URL
     private let output: @Sendable (Data) -> Void
     private let lock = NSLock()
-    private var client = ""
+    /// Who made the handshake; nil without one, or when it had no name.
+    private var client: String?
+    /// The last name heard.
+    private var lastName: String?
+    /// The name the app lists this agent under; nil before it was told.
+    private var toldName: String?
+    private var isRenaming = false
     private var running: [String: AgentConnection] = [:]
     private let session = UUID().uuidString
     private let folder: String?
@@ -78,22 +95,24 @@ public final class AgentRelay: @unchecked Sendable {
             if method == "notifications/cancelled", let id = params["requestId"] { cancel(Self.key(id)) }
             return
         }
+        // An agent can try the new version first and then make the handshake.
+        let meta = params["_meta"] as? [String: Any] ?? [:]
+        if method != "initialize",
+            method == "server/discover" || meta[Meta.version] != nil || meta[Meta.capabilities] != nil {
+            return receiveStateless(id, method, params, meta)
+        }
         switch method {
         case "initialize":
-            let info = params["clientInfo"] as? [String: Any]
-            let name = AgentCall.shownName(info?["title"] as? String ?? info?["name"] as? String ?? "")
+            let name = Self.name(params["clientInfo"])
             lock.lock()
             client = name
             lock.unlock()
-            announce()
+            announce(name)
             let asked = params["protocolVersion"] as? String ?? ""
             reply(id, [
                 "protocolVersion": Self.versions.contains(asked) ? asked : Self.versions[0],
-                "capabilities": ["tools": [String: Any]()],
-                "serverInfo": [
-                    "name": "skyfall", "title": "Skyfall",
-                    "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev",
-                ],
+                "capabilities": Self.capabilities,
+                "serverInfo": Self.serverInfo,
                 "instructions": Self.instructions,
             ])
         case "ping":
@@ -101,10 +120,74 @@ public final class AgentRelay: @unchecked Sendable {
         case "tools/list":
             reply(id, ["tools": Self.tools])
         case "tools/call":
-            call(id, params)
+            lock.lock()
+            let client = client
+            lock.unlock()
+            call(id, params, client: client, stateless: false)
         default:
             fail(id, -32601, "Method not found: \(method)")
         }
+    }
+
+    /// A request of `statelessVersion`. Nothing in it rests on an earlier
+    /// one, except that a call without a name keeps the limits of the last name.
+    private func receiveStateless(_ id: Any, _ method: String, _ params: [String: Any], _ meta: [String: Any]) {
+        guard let version = meta[Meta.version] as? String else {
+            return fail(id, -32602, "`_meta` needs `\(Meta.version)`")
+        }
+        // Only what can be asked for this way: the others need the handshake.
+        guard version == Self.statelessVersion else {
+            return fail(
+                id, -32022, "Unsupported protocol version",
+                data: ["supported": [Self.statelessVersion], "requested": version]
+            )
+        }
+        guard meta[Meta.capabilities] is [String: Any] else {
+            return fail(id, -32602, "`_meta` needs `\(Meta.capabilities)`")
+        }
+        let name = Self.name(meta[Meta.client])
+        announce(name)
+        switch method {
+        case "server/discover":
+            reply(id, Self.stateless([
+                "supportedVersions": [Self.statelessVersion], "capabilities": Self.capabilities,
+                "instructions": Self.instructions,
+            ], cached: true))
+        case "tools/list":
+            reply(id, Self.stateless(["tools": Self.tools], cached: true))
+        case "tools/call":
+            call(id, params, client: name, stateless: true)
+        default:
+            fail(id, -32601, "Method not found: \(method)")
+        }
+    }
+
+    /// A result with what `statelessVersion` wants in each. `cached`: it is the
+    /// same for everybody and as long as the relay runs, so an hour is safe.
+    private static func stateless(_ result: [String: Any], cached: Bool = false) -> [String: Any] {
+        var result = result
+        result["resultType"] = "complete"
+        result["_meta"] = [Meta.server: serverInfo]
+        if cached {
+            result["ttlMs"] = 3_600_000
+            result["cacheScope"] = "public"
+        }
+        return result
+    }
+
+    private static var capabilities: [String: Any] { ["tools": [String: Any]()] }
+
+    private static var serverInfo: [String: Any] {
+        [
+            "name": "skyfall", "title": "Skyfall",
+            "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev",
+        ]
+    }
+
+    /// What the agent calls itself, fit to show; nil when it does not say.
+    private static func name(_ info: Any?) -> String? {
+        let info = info as? [String: Any]
+        return [info?["title"], info?["name"]].lazy.compactMap { $0 as? String }.compactMap(AgentCall.shown).first
     }
 
     public func stopAll() {
@@ -119,10 +202,13 @@ public final class AgentRelay: @unchecked Sendable {
     }
 
     /// Tell the app that the agent is there, again after the app was closed.
-    private func announce() {
+    /// Without a name it keeps the one it had.
+    private func announce(_ name: String?) {
         lock.lock()
         defer { lock.unlock() }
-        guard presence == nil, !ended else { return }
+        if let name { lastName = name }
+        guard presence == nil else { return rename() }
+        guard !ended else { return }
         presence = AgentConnection()
         Thread.detachNewThread { [weak self] in
             while let (connection, call, url, retryMs) = self?.nextAnnouncement() {
@@ -133,13 +219,51 @@ public final class AgentRelay: @unchecked Sendable {
         }
     }
 
+    /// Tell the app the new name, with `lock` held. Not by connecting again:
+    /// the app forgets what the person allowed an agent that hangs up.
+    private func rename() {
+        // Before the first announcement there is nothing to change.
+        guard !isRenaming, !ended, toldName != nil, toldName != shownName else { return }
+        isRenaming = true
+        // `connect` may still be on its way, and then the app does not know us yet.
+        let retryMs = min(retryMs, 200)
+        Thread.detachNewThread { [weak self] in
+            while let (call, url) = self?.nextRename() {
+                if AgentConnection().send(call, to: url)?.isError == false {
+                    self?.renamed(to: call.client)
+                } else {
+                    usleep(UInt32(retryMs) * 1000)
+                }
+            }
+        }
+    }
+
+    private func nextRename() -> (AgentCall, URL)? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !ended, toldName != shownName else {
+            isRenaming = false
+            return nil
+        }
+        return (AgentCall(tool: .rename, client: shownName, session: session), url)
+    }
+
+    private func renamed(to name: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        toldName = name
+    }
+
+    private var shownName: String { lastName ?? AgentCall.shownName("") }
+
     private func nextAnnouncement() -> (AgentConnection, AgentCall, URL, Int)? {
         lock.lock()
         defer { lock.unlock() }
         guard !ended else { return nil }
         let connection = AgentConnection()
         presence = connection
-        return (connection, AgentCall(tool: .connect, client: client, session: session, folder: folder), url, retryMs)
+        toldName = shownName
+        return (connection, AgentCall(tool: .connect, client: shownName, session: session, folder: folder), url, retryMs)
     }
 
     static var tools: [[String: Any]] {
@@ -249,8 +373,8 @@ public final class AgentRelay: @unchecked Sendable {
         ]
     }
 
-    private func call(_ id: Any, _ params: [String: Any]) {
-        guard let name = params["name"] as? String, let tool = AgentCall.Tool(rawValue: name), tool != .connect
+    private func call(_ id: Any, _ params: [String: Any], client: String?, stateless: Bool) {
+        guard let name = params["name"] as? String, let tool = AgentCall.Tool(rawValue: name), tool.isForAgents
         else {
             return fail(id, -32602, "Unknown tool")
         }
@@ -258,15 +382,17 @@ public final class AgentRelay: @unchecked Sendable {
         let required = Self.tools.first { $0["name"] as? String == name }?["inputSchema"] as? [String: Any]
         for argument in required?["required"] as? [String] ?? [] where arguments[argument] == nil || arguments[argument] as? String == "" {
             // Not a protocol error: the model may never see one, and it can put this right.
-            return reply(id, ["content": [["type": "text", "text": "`\(argument)` is missing"]], "isError": true])
+            let result: [String: Any] = ["content": [["type": "text", "text": "`\(argument)` is missing"]], "isError": true]
+            return reply(id, stateless ? Self.stateless(result) : result)
         }
         let connection = AgentConnection()
         let key = Self.key(id)
         lock.lock()
         var call = AgentCall(
-            tool: tool, client: client, app: arguments["app"] as? String, find: arguments["find"] as? String,
+            tool: tool, client: client ?? AgentCall.shownName(""), app: arguments["app"] as? String, find: arguments["find"] as? String,
             session: session
         )
+        if client == nil { call.lastClient = lastName }
         call.id = arguments["id"] as? String
         call.text = arguments["text"] as? String
         call.submit = arguments["submit"] as? Bool
@@ -291,7 +417,8 @@ public final class AgentRelay: @unchecked Sendable {
             if let picture = reply.picture {
                 content.append(["type": "image", "data": picture.base64EncodedString(), "mimeType": "image/jpeg"])
             }
-            self.reply(answer.id, ["content": content, "isError": reply.isError])
+            let answered: [String: Any] = ["content": content, "isError": reply.isError]
+            self.reply(answer.id, stateless ? Self.stateless(answered) : answered)
         }
     }
 
@@ -310,8 +437,10 @@ public final class AgentRelay: @unchecked Sendable {
         write(["jsonrpc": "2.0", "id": id, "result": result])
     }
 
-    private func fail(_ id: Any, _ code: Int, _ message: String) {
-        write(["jsonrpc": "2.0", "id": id, "error": ["code": code, "message": message]])
+    private func fail(_ id: Any, _ code: Int, _ message: String, data: [String: Any]? = nil) {
+        var error: [String: Any] = ["code": code, "message": message]
+        error["data"] = data
+        write(["jsonrpc": "2.0", "id": id, "error": error])
     }
 
     private func write(_ message: [String: Any]) {

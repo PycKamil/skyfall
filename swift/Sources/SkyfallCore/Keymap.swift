@@ -169,6 +169,9 @@ public struct Keymap: Sendable {
         return nil
     }
 
+    /// True for a browser, its other channels and its helper processes.
+    func isBrowser(_ bundleId: String?) -> Bool { bundleId.flatMap(browserScope) != nil }
+
     /// The key combination for `command` in the frontmost app, or `nil` when
     /// the app has no entry (the cascade declines instead).
     public func combo(bundleId: String?, command: String) -> KeyCombo? {

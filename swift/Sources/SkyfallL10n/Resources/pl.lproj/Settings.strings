@@ -17,6 +17,7 @@
 "actions.detail" = "Potencjalnie nieodwracalne czynności, takie jak usuwanie, wysyłanie, kupowanie i publikowanie, zawsze wymagają potwierdzenia. Dotyczy to też zmiany ustawień domyślnych, przyznania uprawnień i instalowania czegoś, o co nie było prośby.";
 "actions.disabled" = "Wyłączone, ponieważ Skyfall ma nigdy nie pytać.";
 "actions.neverAsk" = "Nigdy nie pytaj, nawet przed wysłaniem lub usunięciem";
+"actions.neverAsk.agents" = "Dotyczy to tylko Twoich własnych poleceń. Agenci programistyczni nadal pytają przed ryzykownymi krokami. Więcej o nich w menu Ustawienia › Agenci.";
 "actions.pause" = "Porusz myszą lub naciśnij klawisz, aby wstrzymać Skyfall. ⇧⌘Esc zatrzymuje go.";
 "actions.routine" = "Zwykłym klikaniem, pisaniem i przewijaniem";
 "actions.showOnly" = "Tylko pokazuj";
@@ -249,7 +250,7 @@
 "voice.language.parakeet" = "Parakeet sam rozpoznaje język. Nie rozumie chińskiego, japońskiego ani koreańskiego.";
 "voice.language.qwen3ASR" = "Qwen3-ASR automatycznie rozpoznaje mandaryński, angielski i mowę mieszaną.";
 "voice.language.peelListen" = "Peel Listen rozumie tylko angielski.";
-"voice.language.detail" = "Za pierwszym razem macOS pobiera język. Wykrywanie ryzykownych przycisków w Skyfall zna angielski, koreański, chiński, hiszpański, polski i francuski, a natychmiastowe polecenia – angielski, hiszpański, polski i trochę koreański.";
+"voice.language.detail" = "macOS pobiera język przy pierwszym użyciu. Skyfall rozpoznaje ryzykowne przyciski i natychmiastowe polecenia po angielsku, chińsku, hiszpańsku, polsku, francusku i koreańsku (tylko część poleceń).";
 "voice.level" = "Poziom wejściowy";
 "voice.off" = "Nie słucha";
 "voice.ignoreMac" = "Ignoruj dźwięk z tego Maca";

@@ -226,6 +226,15 @@ final class RouteTestModel: Model, @unchecked Sendable {
         #expect(clickedLabel(decision) == "Search Google or enter address")
     }
 
+    @Test("A shipping address does not go into Safari's address bar")
+    func shippingAddress() throws {
+        let decision = try run(
+            task: "Type Cedar Lane in the shipping address field", tree: "safari_tree.txt",
+            front: safari, model: typeModel()
+        )
+        guard case .ask? = decision.actions.first else { Issue.record("expected a question"); return }
+    }
+
     @Test("Class 1: 'enter 42 into the search box' types 42 into the named field")
     func enter42() throws {
         let decision = try run(task: "enter 42 into the search box", tree: "safari_tree.txt", front: safari, model: typeModel())

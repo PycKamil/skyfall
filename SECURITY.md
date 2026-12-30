@@ -47,7 +47,8 @@ Irreversible words in a task or an element label (`delete`, `submit`,
 `empty trash`, …) set `needs_confirmation`; the cascade reports it and never
 auto-acts, whatever the confidence. The app asks for a physical click before
 such an action, unless the user chose "Never ask" in Settings: that turns off
-every confirmation, is off by default and is explained each time it is chosen.
+every confirmation for the user's own requests, is off by default and is
+explained each time it is chosen. Coding agents still need a click.
 
 ## Reporting
 

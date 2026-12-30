@@ -117,7 +117,7 @@ advanced slider, the confirmation toggles ("also ask before opening or
 switching apps", "also ask before routine clicks, typing, and scrolling";
 irreversible actions always confirm, except with "never ask"), what to do when Skyfall finds an action
 (ask for each app, the default; only show; allow in all apps; never ask, which
-turns every confirmation off) with the list of
+turns every confirmation off for your own requests, not for coding agents) with the list of
 apps always allowed, the voice-input toggle, a last/recent-median response
 readout, a switch for faster answers (on by default), model management (download, pause, resume and remove for each model) and the fixed
 shortcut list. The Cursor tab picks how Skyfall's cursor looks (Tag, which says what

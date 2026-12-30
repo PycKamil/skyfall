@@ -675,6 +675,7 @@ private struct SettingsPane: View {
                 )
                 .font(.caption)
                 .foregroundStyle(.red)
+                footnote(l10n.string("actions.neverAsk.agents", table: .settings), symbol: "terminal")
             }
         } header: {
             Text(l10n.string("actions.title", table: .settings))

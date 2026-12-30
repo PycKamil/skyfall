@@ -136,6 +136,59 @@ import Testing
         #expect(windowCommand(request) == nil)
     }
 
+    @Test("A window of some size is refused, not guessed at (#105)", arguments: [
+        "can you resize this window to be about half as wide?", "make this window smaller", "make the window a bit wider",
+        "resize the window to 800 by 600", "resize the window to 800x600", "make the window 50% smaller",
+        "shrink this window", "make my window twice as tall, please", "make the window half the size of the screen",
+    ])
+    func windowSize(request: String) throws {
+        let zoom = Element(id: "A", role: "AXZoomButton", label: "zoom", x: 0, y: 0, width: 9, height: 9, enabled: true)
+        let decision = try #require(menuDecision(
+            request, screen: [zoom], frontApp: nil, timings: Timings(), totalStarted: .now(), menus: { windowMenus }
+        ))
+        guard case .decline? = decision.actions.first else { Issue.record("\(decision.actions)"); return }
+        #expect(decision.actions.count == 1)
+        // The planner would look for a control to click instead.
+        #expect(decision.requiresAnswer)
+        #expect(!decision.needsConfirmation)
+        // No earlier rule takes the request for something else.
+        var timings = Timings()
+        let args = ActArgs(
+            task: request, treeFile: nil, image: nil, threshold: 0.5, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/none"), litertLib: nil, dispatchDir: nil
+        )
+        #expect(cascadeRules(args, elements: [zoom], frontApp: nil, timings: &timings, totalStarted: .now()) == nil)
+    }
+
+    @Test("Not a request for a window size", arguments: [
+        "resize this window", "make the window full screen", "maximize this window", "make a new window",
+        "make the text in this window bigger", "make this window's text bigger", "make it smaller", "make this smaller",
+        "resize the image to 800 by 600", "resize the window to the left half", "don't make the window smaller",
+        "make the window smaller and then click save", "how do I make this window smaller?", "set the window title to 2",
+        "make the window transparent", "narrow the search", "make the window color darker",
+    ])
+    func notAWindowSize(request: String) {
+        #expect(!asksForWindowSize(request))
+    }
+
+    @Test("An app's own command or button for the size is still used")
+    func ownWindowSize() {
+        let button = Element(
+            id: "A", role: "AXButton", label: "Shrink Window", x: 0, y: 0, width: 9, height: 9, enabled: true
+        )
+        let own = command("Window > Make Window Smaller")
+        #expect(menuCommand("make the window smaller", screen: [], menus: { [own] })?.label == "Make Window Smaller")
+        #expect(!refusesWindowSize("shrink this window", screen: [button], menus: { windowMenus }))
+        #expect(!refusesWindowSize("make this window smaller", screen: [], menus: { [own] }))
+        #expect(refusesWindowSize("make this window smaller", screen: [button], menus: { windowMenus }))
+    }
+
+    @Test("A window size later in a request is refused too")
+    func windowSizeStep() throws {
+        let step = try next("open the budget and then make the window half as wide", ["click Budget"], menus: windowMenus)
+        guard case .refuse = step else { Issue.record("\(step)"); return }
+    }
+
     @Test("The app's own command and button come before the ones of macOS")
     func ownCommandFirst() {
         let own = windowMenus + [command("Window > Center Window")]

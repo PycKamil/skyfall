@@ -67,6 +67,49 @@ final class SilentModel: Model, @unchecked Sendable {
         #expect(fieldTarget([bar, city], task: "focus the smart search field")?.label == "smart search field")
     }
 
+    @Test("A missing or disabled field cannot be replaced by a partial match", arguments: [
+        ("Shipping City", "Billing City"), ("First Name", "Last Name"),
+        ("Mobile Phone", "Office Phone"), ("Postal Code", "Product Code"),
+    ])
+    func qualifiedField(wanted: String, other: String) throws {
+        let goal = "Type One in the title field and type Cedar in the \(wanted.lowercased()) field"
+        let fields = [item("Title", "AXTextField"), item(other, "AXTextField")]
+        func step(_ elements: [Element]) throws -> NextStep {
+            try planNextStep(
+                goal: goal, done: ["type \"One\" into Title"], elements: elements, appName: "Safari", model: SilentModel()
+            ).step
+        }
+        guard case .ask = try step(fields) else { Issue.record("missing \(wanted)"); return }
+        var target = item(wanted, "AXTextField")
+        target.enabled = false
+        guard case .ask = try step(fields + [target]) else { Issue.record("disabled \(wanted)"); return }
+        target.enabled = true
+        guard case .type("Cedar", let field) = try step(fields + [target]) else { Issue.record("no typing"); return }
+        #expect(field?.label == wanted)
+    }
+
+    @Test("A label shorter than the name said still answers to it", arguments: [
+        ("email address", "Email"), ("phone number", "Phone"), ("zip code", "ZIP"), ("youtube search", "Search"),
+    ])
+    func shorterLabel(said: String, label: String) {
+        #expect(fieldNamed(said, in: [item(label, "AXTextField"), item("Billing City", "AXTextField")])?.label == label)
+    }
+
+    @Test("The label with more of the words said wins, and a tie is asked about")
+    func shorterLabels() {
+        let city = item("City", "AXTextField")
+        #expect(fieldNamed("shipping city", in: [city, item("Shipping City", "AXTextField")])?.label == "Shipping City")
+        #expect(fieldNamed("shipping city", in: [city, item("Shipping", "AXTextField")]) == nil)
+    }
+
+    @Test("A field label may include extra words, and recipient names are alternatives")
+    func fieldAliases() {
+        #expect(fieldNamed("shipping city", in: [item("Shipping City (required)", "AXTextField")]) != nil)
+        for label in ["To", "Recipient", "Recipients"] {
+            #expect(fieldNamed("to", in: [item(label, "AXTextField")])?.label == label)
+        }
+    }
+
     @Test("ARIA combobox search inputs beat the browser address bar without hijacking plain typing")
     func comboboxSearchField() {
         #expect(isTextField("AXComboBox"))
