@@ -145,7 +145,7 @@ enum RequestGate {
 
     /// A yes/no answer: every word is an answer word.
     static func isAnswer(_ text: String) -> Bool {
-        let toks = tokens(text)
+        let toks = tokens(Language.caseKey(text))
         return !toks.isEmpty && toks.allSatisfy { answerWords.contains($0) }
     }
 
@@ -162,7 +162,7 @@ enum RequestGate {
     /// A no, wherever it is in the reply: "yeah no" and "don't do it" are not
     /// a yes. Check this before looking for one.
     static func isNegative(_ text: String) -> Bool {
-        let toks = tokens(text)
+        let toks = tokens(Language.caseKey(text))
         return toks.contains(where: negativeWords.contains)
             || zip(toks, toks.dropFirst()).contains { negativePairs.contains([$0, $1]) }
     }

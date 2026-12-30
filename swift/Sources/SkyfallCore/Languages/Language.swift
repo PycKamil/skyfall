@@ -49,7 +49,13 @@ public struct AnswerWords: Sendable {
     public var no: Set<String>
     /// All that is said to make Skyfall stop, without spaces: "잠깐만". English
     /// allows words around it, so its phrases are in RequestGate and Grammar.
-    public var stop: Set<String> = []
+    public var stop: Set<String>
+
+    init(yes: Set<String>, no: Set<String>, stop: Set<String> = []) {
+        self.yes = Set(yes.map(Language.caseKey))
+        self.no = Set(no.map(Language.caseKey))
+        self.stop = Set(stop.map(Language.caseKey))
+    }
 }
 
 /// What cannot be taken back. Words of one act mean the same, in any language.
@@ -67,16 +73,22 @@ enum LastingChange: CaseIterable, Sendable {
 /// The button that makes an app the default: Use "Safari", "Safari" 사용.
 struct UseApp: Sendable {
     /// The word before, or after, the app's name.
-    var before: Set<String> = []
-    var after: Set<String> = []
+    var before: Set<String>
+    var after: Set<String>
     /// In a request: it asks for that.
     var asked: WordList
+
+    init(before: Set<String> = [], after: Set<String> = [], asked: WordList) {
+        self.before = Set(before.map(Language.caseKey))
+        self.after = Set(after.map(Language.caseKey))
+        self.asked = asked
+    }
 
     /// What the label names between them.
     func appName(in label: [String]) -> String? {
         guard label.count > 1 else { return nil }
-        if before.contains(label[0]) { return label.dropFirst().joined(separator: " ") }
-        if after.contains(label[label.count - 1]) { return label.dropLast().joined(separator: " ") }
+        if before.contains(Language.caseKey(label[0])) { return label.dropFirst().joined(separator: " ") }
+        if after.contains(Language.caseKey(label[label.count - 1])) { return label.dropLast().joined(separator: " ") }
         return nil
     }
 }
@@ -114,6 +126,15 @@ struct SafetyWords: Sendable {
 }
 
 extension Language {
+    /// Comparison only. A Turkish capital İ lowercases to i plus a dot,
+    /// while capital I can stand for either i or ı in a mixed-language request.
+    /// Keep other accents distinct and never change the text to type.
+    package static func caseKey(_ text: String) -> String {
+        let lower = text.lowercased()
+        guard !lower.utf8.allSatisfy({ $0 < 128 }) else { return lower }
+        return String(lower.map { $0 == "ı" || $0 == "i\u{307}" ? "i" : $0 })
+    }
+
     /// True when the text is a call to stop and nothing else, in a language
     /// other than English. The recognizer puts spaces where it likes.
     public static func isStop(_ text: String) -> Bool {

@@ -9,17 +9,30 @@ import Foundation
 /// names the longer words that mean something else.
 struct WordList: Sendable {
     /// The whole text.
-    var exact: [String] = []
+    var exact: [String]
     /// The first word of the text.
-    var first: [String] = []
+    var first: [String]
     /// Whole words or phrases the text begins with.
-    var openings: [String] = []
+    var openings: [String]
     /// Whole words or phrases, anywhere.
-    var words: [String] = []
+    var words: [String]
     /// Anywhere, also inside a longer word.
-    var parts: [String] = []
+    var parts: [String]
     /// Taken out of the text before `parts` are looked for.
-    var except: [String] = []
+    var except: [String]
+
+    // Fold the lists once, with the same key as the text we look in.
+    init(
+        exact: [String] = [], first: [String] = [], openings: [String] = [],
+        words: [String] = [], parts: [String] = [], except: [String] = []
+    ) {
+        self.exact = exact.map(Language.caseKey)
+        self.first = first.map(Language.caseKey)
+        self.openings = openings.map(Language.caseKey)
+        self.words = words.map(Language.caseKey)
+        self.parts = parts.map(Language.caseKey)
+        self.except = except.map(Language.caseKey)
+    }
 
     var entries: [String] { exact + first + openings + words + parts + except }
     var isEmpty: Bool { exact.isEmpty && first.isEmpty && openings.isEmpty && words.isEmpty && parts.isEmpty }
@@ -49,7 +62,7 @@ struct NormalizedText {
     let value: String
 
     init(_ text: String) {
-        value = String(text.precomposedStringWithCanonicalMapping.lowercased().map { character -> Character in
+        value = String(Language.caseKey(text.precomposedStringWithCanonicalMapping).map { character -> Character in
             character.isLetter || character.isNumber ? character : " "
         })
         .split(separator: " ", omittingEmptySubsequences: true)

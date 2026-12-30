@@ -17,11 +17,15 @@ struct AppRequestWords: Sendable {
     /// an app: "블루투스 켜줘" is not about Bluetooth File Exchange.
     var turnOn: [String] = []
     var turnOff: [String] = []
+    /// A verb can stand apart even where the case ending attaches to the name.
+    var spacedVerbs = false
+    /// Longer phrases to leave to the planner ("restart" is not "start").
+    var except: [String] = []
     /// Verb-first open/quit/turnOn words (e.g. "打开", "退出" in Chinese; "włącz" in Polish).
     var openFirst: [String] = []
     var quitFirst: [String] = []
     var turnOnFirst: [String] = []
-    /// Polite openings stripped before a verb-first app request.
+    /// Polite openings stripped before an app request.
     var openings: [String] = []
     /// After the verb: "please", "could you".
     var endings: [String] = []
@@ -29,6 +33,9 @@ struct AppRequestWords: Sendable {
     var fillers: [String] = []
     /// Attached to the name.
     var particles: [String] = []
+    /// Ambiguous endings like the i in "Takvimi". Only try them with this
+    /// language's verbs, never in an unrelated request like "quit Mini".
+    var bareEndings: [String] = []
     /// What an app is, said after its name: "Slack app", "Aside browser".
     var kinds: [String]
     /// What people call an app, to its name. macOS knows the names of the apps
@@ -40,6 +47,13 @@ struct AppRequest: Equatable {
     enum Verb { case open, quit, turnOn, turnOff }
     var verb: Verb
     var name: String
+    /// A second reading only when the name could itself end this way.
+    var stem: String?
+
+    var names: [String] {
+        if let stem { return [name, stem] }
+        return [name]
+    }
 }
 
 extension Language {
@@ -50,10 +64,10 @@ extension Language {
 
     private func appRequest(in task: String) -> AppRequest? {
         let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?~。！？"))
-        var rest = task.precomposedStringWithCanonicalMapping.trimmingCharacters(in: edges)
-        var head = rest
+        var head = task.precomposedStringWithCanonicalMapping.trimmingCharacters(in: edges)
         while let opening = apps.openings.filter({
-            attachesEndings ? head.lowercased().hasPrefix($0) : head.lowercased().hasPrefix($0 + " ")
+            if apps.spacedVerbs { return head.lowercased().hasPrefix($0 + " ") || head.lowercased().hasPrefix($0 + ",") }
+            return attachesEndings ? head.lowercased().hasPrefix($0) : head.lowercased().hasPrefix($0 + " ")
         }).max(by: { $0.count < $1.count }) {
             head = String(head.dropFirst(opening.count)).trimmingCharacters(in: edges)
         }
@@ -72,20 +86,32 @@ extension Language {
                 return name.isEmpty ? nil : AppRequest(verb: verb, name: name.lowercased())
             }
         }
+        guard !apps.open.isEmpty || !apps.quit.isEmpty || !apps.turnOn.isEmpty || !apps.turnOff.isEmpty else { return nil }
+        var rest = head.lowercased(with: Locale(identifier: code))
+        let gap = apps.spacedVerbs ? " " : ""
         /// Take one of the words off the end.
-        func cut(_ words: [String]) -> Bool {
-            guard let word = words.filter({ rest.hasSuffix($0) }).max(by: { $0.count < $1.count }) else { return false }
+        func cut(_ words: [String], separator: String) -> Bool {
+            guard let word = words.filter({ rest.hasSuffix(separator + $0) }).max(by: { $0.count < $1.count }) else { return false }
             rest = String(rest.dropLast(word.count)).trimmingCharacters(in: edges)
             return true
         }
-        while cut(apps.endings) {}
+        while cut(apps.endings, separator: gap) {}
+        guard !apps.except.contains(where: { rest == $0 || rest.hasSuffix(gap + $0) }) else { return nil }
         let verbs: [(AppRequest.Verb, [String])] = [
             (.open, apps.open), (.quit, apps.quit), (.turnOn, apps.turnOn), (.turnOff, apps.turnOff),
         ]
-        guard let verb = verbs.first(where: { cut($0.1) })?.0 else { return nil }
-        while cut(apps.fillers.map { " " + $0 }) {}
+        guard let verb = verbs.first(where: { cut($0.1, separator: gap) })?.0 else { return nil }
+        while cut(apps.fillers, separator: " ") {}
         guard !rest.isEmpty else { return nil }
-        return AppRequest(verb: verb, name: rest.lowercased())
+        // In languages with both forms, "Safari'yi" marks the ending
+        // explicitly, whereas the i in "Safari" may belong to the name.
+        guard !apps.bareEndings.isEmpty else { return AppRequest(verb: verb, name: rest) }
+        if cut(apps.particles, separator: "") {
+            return rest.isEmpty ? nil : AppRequest(verb: verb, name: rest)
+        }
+        let name = rest
+        let hasEnding = cut(apps.bareEndings, separator: "")
+        return AppRequest(verb: verb, name: name, stem: hasEnding && !rest.isEmpty ? rest : nil)
     }
 
     /// "슬랙을" is 슬랙. A name may end like that itself ("플로"), so the whole

@@ -867,7 +867,7 @@ private final class OpenedAddresses: @unchecked Sendable {
 
     @Test(
         "A spoken no cancels, whatever else is said and whatever the action is",
-        arguments: ["No.", "Nope", "nah", "Yeah, no.", "Don\u{2019}t do it", "do not", "No thanks", "never mind", "Cancel"],
+        arguments: ["No.", "Nope", "nah", "Yeah, no.", "Don\u{2019}t do it", "do not", "No thanks", "never mind", "Cancel", "İptal", "Evet, HAYIR"],
         ["Click Put Back", "Click Move to Trash"]
     )
     func spokenNoCancels(reply: String, request: String) async throws {

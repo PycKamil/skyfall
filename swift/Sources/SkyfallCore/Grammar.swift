@@ -172,8 +172,9 @@ private func parseVerbLast(_ text: String) -> InstantParse? {
     case .open: return .openList(names: [request.name])
     case .quit: return .single(.quitApp(name: request.name))
     case .turnOn, .turnOff:
-        let name = Language.withoutParticle(request.name) ?? request.name
-        let names = [request.name, name, Language.withoutKind(name)].compactMap { $0 }
+        var names = request.names
+        if let bare = Language.withoutParticle(request.name) { names.append(bare) }
+        if let last = names.last, let short = Language.withoutKind(last) { names.append(short) }
         if let app = names.lazy.compactMap({ AppIndex.shared.namedOrBegins($0) }).first {
             let name = app.name.lowercased()
             return request.verb == .turnOn ? .openList(names: [name]) : .single(.quitApp(name: name))

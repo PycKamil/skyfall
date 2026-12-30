@@ -12,6 +12,8 @@ struct SwitchRequest: Equatable {
     /// The words that name the switch.
     var name: [String]
     var on: Bool
+    /// A verb that can also launch or quit an app needs a whole switch name.
+    var exactNames: [String] = []
 }
 
 /// Words around a switch's name that do not tell it from another one.
@@ -47,6 +49,10 @@ func switchRequest(_ part: String) -> SwitchRequest? {
         (name, on) = (found[0], found[1].lowercased() == "on")
     } else if let found = match(enableDisableRegex, part) {
         (name, on) = (found[1], ["enable", "activate"].contains(found[0].lowercased()))
+    } else if let request = Language.appRequest(in: part), request.verb == .turnOn || request.verb == .turnOff {
+        let names = request.names.map(AppIndex.joined).filter { !$0.isEmpty }
+        guard !names.isEmpty else { return nil }
+        return SwitchRequest(name: words(request.name), on: request.verb == .turnOn, exactNames: names)
     } else {
         return nil
     }
@@ -93,6 +99,7 @@ func switchNamed(
     let led = done.flatMap(words) + words(appName ?? "")
     let hits = elements.filter { element in
         guard isSwitch(element) else { return false }
+        if !request.exactNames.isEmpty { return request.exactNames.contains(AppIndex.joined(element.label)) }
         var label = words(element.label).filter { !switchFiller.contains($0) }
         if let first = label.first, label.count > 1, switchLabelVerbs.contains(first) { label.removeFirst() }
         guard !label.isEmpty else { return false }
