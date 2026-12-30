@@ -159,24 +159,31 @@ public final class CGEventPoster: InputPosting, @unchecked Sendable {
         }
     }
 
-    public func mouseMove(to point: CGPoint) {
-        lock.withLock { lastMouse = point }
+    /// Build a tagged left-mouse event. `CGEvent` defaults `.mouseEventClickState`
+    /// to `0` on `.leftMouseUp`, which causes Java/Swing and other frameworks
+    /// checking `NSEvent.clickCount` on mouse-up to drop single clicks.
+    public static func makeMouseEvent(
+        source: CGEventSource?, type: CGEventType, at point: CGPoint
+    ) -> CGEvent? {
         let event = CGEvent(
-            mouseEventSource: source, mouseType: .mouseMoved,
+            mouseEventSource: source, mouseType: type,
             mouseCursorPosition: point, mouseButton: .left
         )
-        tag(event)
-        event?.post(tap: .cghidEventTap)
+        if type == .leftMouseDown || type == .leftMouseUp {
+            event?.setIntegerValueField(.mouseEventClickState, value: 1)
+        }
+        event?.setIntegerValueField(.eventSourceUserData, value: SKYFALL_EVENT_TAG)
+        return event
+    }
+
+    public func mouseMove(to point: CGPoint) {
+        lock.withLock { lastMouse = point }
+        Self.makeMouseEvent(source: source, type: .mouseMoved, at: point)?.post(tap: .cghidEventTap)
     }
 
     public func mouseDown(at point: CGPoint) {
         lock.withLock { lastMouse = point }
-        let event = CGEvent(
-            mouseEventSource: source, mouseType: .leftMouseDown,
-            mouseCursorPosition: point, mouseButton: .left
-        )
-        tag(event)
-        event?.post(tap: .cghidEventTap)
+        Self.makeMouseEvent(source: source, type: .leftMouseDown, at: point)?.post(tap: .cghidEventTap)
     }
 
     public func mouseDrag(to point: CGPoint) {
@@ -184,25 +191,16 @@ public final class CGEventPoster: InputPosting, @unchecked Sendable {
             defer { lastMouse = point }
             return lastMouse
         }
-        let event = CGEvent(
-            mouseEventSource: source, mouseType: .leftMouseDragged,
-            mouseCursorPosition: point, mouseButton: .left
-        )
+        let event = Self.makeMouseEvent(source: source, type: .leftMouseDragged, at: point)
         event?.setDoubleValueField(.mouseEventDeltaX, value: point.x - from.x)
         event?.setDoubleValueField(.mouseEventDeltaY, value: point.y - from.y)
         event?.setDoubleValueField(.mouseEventPressure, value: 1)
-        tag(event)
         event?.post(tap: .cghidEventTap)
     }
 
     public func mouseUp(at point: CGPoint) {
         lock.withLock { lastMouse = point }
-        let event = CGEvent(
-            mouseEventSource: source, mouseType: .leftMouseUp,
-            mouseCursorPosition: point, mouseButton: .left
-        )
-        tag(event)
-        event?.post(tap: .cghidEventTap)
+        Self.makeMouseEvent(source: source, type: .leftMouseUp, at: point)?.post(tap: .cghidEventTap)
     }
 
     public func scroll(direction: Direction, amount: Int, at point: CGPoint?) {
@@ -619,6 +617,7 @@ public final class LiveInputController: @unchecked Sendable {
             guard easeMouseTo(point, while: goesOn) else { return false }
         }
         mouseDown(at: point)
+        if poster is CGEventPoster { Thread.sleep(forTimeInterval: 0.015) }
         mouseUp(at: point)
         return true
     }

@@ -59,10 +59,13 @@
 "download.detail" = "Die Modelle laufen auf diesem Mac. Jeder Download wird vor der Verwendung mit SHA-256 geprüft.";
 "voice.title" = "Spracherkennung";
 "voice.parakeet.title" = "Parakeet";
-"voice.parakeet.detail" = "Empfohlen · bestes Ergebnis im Sprachtest von Skyfall · %@";
+"voice.parakeet.detail" = "Empfohlen · 25 europäische Sprachen, darunter Deutsch, Englisch, Spanisch, Französisch und Polnisch · %@";
 "voice.qwen3ASR.title" = "Qwen3-ASR 0.6B";
 "voice.qwen3ASR.detail" = "Mandarin, Englisch und beides gemischt · %@";
 "voice.qwen3ASR.included" = "In Qwen3-ASR enthalten";
+"voice.peelListen.title" = "Peel Listen 1";
+"voice.peelListen.detail" = "Nur Englisch · klein und schnell · %@";
+"voice.peelListen.included" = "In Peel Listen enthalten";
 "voice.apple.title" = "Apple SpeechAnalyzer";
 "voice.apple.detail" = "Spracherkennung von Apple auf dem Gerät · kein Modell zu laden";
 "voice.skip.title" = "Sprache vorerst überspringen";

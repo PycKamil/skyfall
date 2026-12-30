@@ -15,12 +15,19 @@ import Foundation
 
 /// One tool call, as it goes over the socket.
 public struct AgentCall: Codable, Sendable, Equatable {
-    /// `connect` is the relay's own and no tool an agent can call.
-    public enum Tool: String, Codable, Sendable { case look, click, type, press, scroll, drag, open, screenshot, stop, connect }
+    /// `connect` and `rename` are the relay's own and no tools an agent can call.
+    public enum Tool: String, Codable, Sendable {
+        case look, click, type, press, scroll, drag, open, screenshot, stop, connect, rename
+
+        var isForAgents: Bool { self != .connect && self != .rename }
+    }
 
     public var tool: Tool
     /// What the agent calls itself. Shown to the person; proves nothing.
     public var client: String
+    /// In a call that came without a name: the last one this relay heard. Its
+    /// limits hold as well, and it is good for nothing else.
+    public var lastClient: String?
     public var app: String?
     /// The control to click, type in or scroll, as `look` named it.
     public var id: String?

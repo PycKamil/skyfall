@@ -43,6 +43,9 @@ struct CommandWords: Sendable {
     /// Opening an app and something else are taken apart all the same: "otwórz
     /// Safari i wyszukaj koty" is "open Safari and search for koty".
     private var opensThenGoesOn = false
+    /// A language that writes words together: commands attach to their object
+    /// and no space separates a joiner from the next verb ("打开Safari并搜索猫").
+    private let attaches: Bool
     /// What stands for two things, which is a mistake in the lists.
     private(set) var repeated: [String] = []
     /// The first word of everything above: a request that starts with none
@@ -57,19 +60,21 @@ struct CommandWords: Sendable {
         "open ", "open my ", "go to ", "switch to ", "close ", "quit ", "press ",
     ]
 
-    init() {}
+    init() { attaches = false }
 
     /// `whole` and `starts` go by the English: "scroll down": ["baja", "bajar"].
     /// `around`: the English start and end, and what is said for each.
+    /// `otherVerbs`: what a second request starts with too, and no command here.
     init(
         openings: [String], endings: [String], whole: [String: [String]], starts: [String: [String]],
         around: [(english: (start: String, end: String), starts: [String], ends: [String])] = [],
         unchanged: [String] = [], namesThing: [String] = [], tapEndings: [String] = [],
         fields: [String] = [], joiners: [String] = [],
-        opensThenGoesOn: Bool = false
+        opensThenGoesOn: Bool = false, attaches: Bool = false, otherVerbs: [String] = []
     ) {
         self.openings = openings
         self.endings = endings
+        self.attaches = attaches
         for (english, said) in whole {
             for phrase in said {
                 if self.whole.updateValue(english, forKey: phrase) != nil { repeated.append(phrase) }
@@ -77,7 +82,9 @@ struct CommandWords: Sendable {
         }
         var startPairs: [(said: String, english: String)] = []
         for (english, said) in starts {
-            for phrase in said { startPairs.append((said: phrase + " ", english: english + " ")) }
+            for phrase in said {
+                startPairs.append((said: attaches ? phrase : phrase + " ", english: english + " "))
+            }
         }
         self.starts = startPairs.sorted { $0.said.count > $1.said.count }
         repeated += Dictionary(grouping: startPairs) { $0.said }.filter { $0.value.count > 1 }.keys
@@ -85,11 +92,17 @@ struct CommandWords: Sendable {
         for entry in around {
             let english = (start: entry.english.start + " ", end: entry.english.end.isEmpty ? "" : " " + entry.english.end)
             for start in entry.starts {
-                for end in entry.ends { aroundPairs.append((start: start + " ", end: " " + end, english: english)) }
+                for end in entry.ends {
+                    aroundPairs.append((
+                        start: attaches ? start : start + " ",
+                        end: attaches ? end : " " + end,
+                        english: english
+                    ))
+                }
             }
         }
         self.around = aroundPairs.sorted { $0.start.count + $0.end.count > $1.start.count + $1.end.count }
-        self.unchanged = unchanged.map { $0 + " " }
+        self.unchanged = unchanged.map { attaches ? $0 : $0 + " " }
         self.namesThing = namesThing.map { $0 + " " }
         self.tapEndings = tapEndings.map { " " + $0 }
         self.fields = fields
@@ -99,6 +112,7 @@ struct CommandWords: Sendable {
         firstWords = Set(said.compactMap { $0.split(separator: " ").first.map(String.init) })
         verbs = Set(self.whole.keys.filter { !$0.contains(" ") })
             .union(startPairs.compactMap { $0.said.split(separator: " ").first.map(String.init) })
+            .union(otherVerbs)
     }
 
     /// Every verb before every object: "cierra", "cerrar" and "la pestaña",
@@ -111,26 +125,44 @@ struct CommandWords: Sendable {
     /// no command of this language.
     func english(for request: String) -> String? {
         guard !whole.isEmpty || !starts.isEmpty else { return nil }
-        let text = request.precomposedStringWithCanonicalMapping
+        var text = request.precomposedStringWithCanonicalMapping
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "¿¡")))
+        if attaches {
+            let sortedOpenings = openings.sorted { $0.count > $1.count }
+            while let opening = sortedOpenings.first(where: {
+                text.lowercased().hasPrefix($0) && text.count > $0.count
+            }) {
+                text = String(text.dropFirst(opening.count)).trimmingCharacters(in: .whitespaces)
+            }
+        }
         let lowered = text.lowercased()
         // What follows a command is cut out of `text` by its place in `lowered`.
         guard lowered.count == text.count else { return nil }
         let plain = withoutEndings(lowered)
-        guard let first = plain.split(separator: " ", maxSplits: 1).first, firstWords.contains(String(first)) else { return nil }
-        if let english = whole[plain] { return english }
-        if unchanged.contains(where: (plain + " ").hasPrefix) || onlyNamesThing(plain) { return nil }
+        if !attaches {
+            guard let first = plain.split(separator: " ", maxSplits: 1).first, firstWords.contains(String(first)) else { return nil }
+        }
+        if attaches {
+            let compact = plain.replacingOccurrences(of: " ", with: "")
+            if let english = whole[compact] ?? whole[plain] { return english }
+            if unchanged.contains(where: { plain.hasPrefix($0) }) { return nil }
+        } else {
+            if let english = whole[plain] { return english }
+            if unchanged.contains(where: (plain + " ").hasPrefix) || onlyNamesThing(plain) { return nil }
+        }
+        let cleanText = String(text.prefix(plain.count))
         for pair in around where plain.hasPrefix(pair.start) && plain.hasSuffix(pair.end) {
-            let middle = text.dropFirst(pair.start.count).prefix(max(0, plain.count - pair.start.count - pair.end.count))
+            let middle = cleanText.dropFirst(pair.start.count).prefix(max(0, plain.count - pair.start.count - pair.end.count))
             guard !middle.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
             // One verb in two pieces: the rest is what follows it, as in `starts`.
+            // Where words attach, this asks where something is, and a field is one.
             let isStart = pair.english.end.isEmpty
             guard !asksForMore(String(middle), afterName: isStart && Self.aboutNames.contains(pair.english.start)),
-                !isStart || !namesField(String(middle))
+                !isStart || attaches || !namesField(String(middle))
             else { return nil }
             return pair.english.start + String(middle) + pair.english.end
         }
-        guard let start = starts.first(where: { lowered.hasPrefix($0.said) }) else { return nil }
+        guard let start = starts.first(where: { plain.hasPrefix($0.said) }) else { return nil }
         let rest = text.dropFirst(start.said.count)
         guard !rest.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         if opensThenGoesOn, start.english == "open ", let (name, more) = nameAndMore(String(rest)) {
@@ -150,6 +182,7 @@ struct CommandWords: Sendable {
     }
 
     private func namesField(_ text: String) -> Bool {
+        if attaches { return fields.contains(where: text.contains) }
         let said = " " + words(text).joined(separator: " ") + " "
         return fields.contains { said.contains(" \($0) ") }
     }
@@ -158,12 +191,25 @@ struct CommandWords: Sendable {
     /// gatos", "…, pulsa Intro". After a name, whatever follows "y" is one.
     private func asksForMore(_ rest: String, afterName: Bool) -> Bool {
         let said = rest.lowercased().split(separator: " ").map(String.init)
-        return zip(said, said.dropFirst()).contains { before, word in
+        let spaced = zip(said, said.dropFirst()).contains { before, word in
             let joined = joiners.contains(before)
             if joined, afterName { return true }
             return (joined || before.last.map { ",.;".contains($0) } == true)
                 && verbs.contains(word.trimmingCharacters(in: .punctuationCharacters))
         }
+        if spaced { return true }
+        guard attaches else { return false }
+        // Words are written together: find a joiner and a command verb right after it.
+        let lowered = rest.lowercased()
+        for joiner in joiners where lowered.contains(joiner) {
+            var search = lowered[...]
+            while let range = search.range(of: joiner) {
+                let after = search[range.upperBound...].trimmingCharacters(in: .whitespaces)
+                if verbs.contains(where: { after.hasPrefix($0) }) { return true }
+                search = search[range.upperBound...]
+            }
+        }
+        return false
     }
 
     /// "Safari i wyszukaj koty", "Safari, a potem wyszukaj koty": the name, and
@@ -184,11 +230,13 @@ struct CommandWords: Sendable {
     private func withoutEndings(_ lowered: String) -> String {
         func trimmed(_ text: Substring) -> Substring {
             var text = text
-            while let last = text.last, last.isWhitespace || ".,!?".contains(last) { text = text.dropLast() }
+            while let last = text.last, last.isWhitespace || ".,!?。！？".contains(last) { text = text.dropLast() }
             return text
         }
         var rest = trimmed(lowered[...])
-        while let ending = endings.first(where: { rest.hasSuffix(" " + $0) }) {
+        while let ending = endings.first(where: {
+            attaches ? rest.hasSuffix($0) && rest.count > $0.count : rest.hasSuffix(" " + $0)
+        }) {
             rest = trimmed(rest.dropLast(ending.count))
         }
         return String(rest)
@@ -234,6 +282,6 @@ extension Language {
     }
 
     /// The polite words of every language but English, for Phrasing.swift.
-    static let politeOpenings = all.flatMap(\.commands.openings)
-    static let politeEndings = all.flatMap(\.commands.endings)
+    static let politeOpenings = all.flatMap { $0.commands.openings + ($0.controlCommands?.commands.openings ?? []) }
+    static let politeEndings = all.flatMap { $0.commands.endings + ($0.controlCommands?.commands.endings ?? []) }
 }

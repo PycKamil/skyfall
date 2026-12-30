@@ -127,6 +127,8 @@ public struct Decision: Sendable {
     /// Only the person can resolve this choice. A generic router miss can
     /// still go to the planner for the first step of a longer request.
     public private(set) var requiresAnswer = false
+    /// A rule that can act only on the control it selected.
+    public internal(set) var requiredControl: ControlRequest?
     /// Two picks disagreed about `element`. The planner may take another first
     /// step ("forward the flight email" opens the email), but not click this.
     public private(set) var isDisputed = false
@@ -135,6 +137,12 @@ public struct Decision: Sendable {
         actions = [.ask(question: question)]
         self.requiresAnswer = requiresAnswer
         self.isDisputed = isDisputed
+    }
+
+    /// Says why not, and leaves the planner nothing to try instead.
+    mutating func refuse(_ reason: String) {
+        actions = [.decline(reason: reason)]
+        requiresAnswer = true
     }
 
     /// Whether `step` clicks the control the picks disagreed about, or one
@@ -212,6 +220,8 @@ public struct ActArgs {
     public var overflow: [Element] = []
     /// Gets an answer while it is written: the whole text so far each time.
     public var answerProgress: ReplyProgress?
+    /// The control that has the focus, read only for a rule that types there.
+    public var focused: (() -> Element?)?
     /// Last live scroll, so "more" / "again" can repeat it.
     public var lastScroll: (direction: Direction, amount: Int)?
 
@@ -288,6 +298,7 @@ struct InstantPlan {
     /// close-window plan presses ⌘W without confirming ("false"). `nil`
     /// keeps the first-action check.
     var confirmation: Bool? = nil
+    var requiredControl: ControlRequest?
 }
 
 /// One command -> its steps. Keymap commands decline when the frontmost app
@@ -303,14 +314,7 @@ func instantStep(_ command: Command, elements: [Element], keymap: Keymap?, front
     case .type(let text):
         // A fully quoted payload ("type \"hello world\"") types its inner
         // text; the quotes are delimiters, not content.
-        let trimmedText = text.trimmingCharacters(in: .whitespaces)
-        var payload = text
-        for (open, close) in QUOTE_PAIRS
-        where trimmedText.count >= 2 && trimmedText.hasPrefix(open) && trimmedText.hasSuffix(close) {
-            payload = String(trimmedText.dropFirst().dropLast())
-            break
-        }
-        return [.type(text: payload, into: fieldTarget(elements, task: ""))]
+        return [.type(text: withoutQuotesAround(text), into: fieldTarget(elements, task: ""))]
     case .closeWindow(let name):
         if let name {
             guard let frontApp,
@@ -451,7 +455,9 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
         elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
         return nil
     }
-    guard let parse = parseRequest(args.task) else { return nil }
+    guard let parse = parseRequest(args.task) else {
+        return controlPlan(args, elements: elements, frontApp: frontApp, keymap: keymap)
+    }
     switch parse {
     case .single(let command):
         if case .repeatLast = command {
@@ -710,6 +716,20 @@ public func quotedString(_ task: String) -> String? {
     return nil
 }
 
+/// Text to type without the quotes, when they are around all of it.
+func withoutQuotesAround(_ text: String) -> String {
+    let trimmed = text.trimmingCharacters(in: .whitespaces)
+    for (open, close) in QUOTE_PAIRS
+    where trimmed.count >= 2 && trimmed.hasPrefix(open) && trimmed.hasSuffix(close) {
+        return String(trimmed.dropFirst().dropLast())
+    }
+    // French sets a space inside its own.
+    if trimmed.count >= 2, trimmed.hasPrefix("«"), trimmed.hasSuffix("»") {
+        return trimmed.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+    }
+    return text
+}
+
 /// Lowercase, strip punctuation, strip one leading verb and the stop words.
 public func normalizePhrase(_ task: String) -> String {
     let source = quotedString(task) ?? task
@@ -916,7 +936,8 @@ let PICKED_TEXT = "picked: "
 /// A line that does not say it word for word is the model's to pick.
 func writtenTarget(
     _ phrase: String, source: VisionSource, timings: inout Timings,
-    model: any Model, task: String, threshold: Double
+    model: any Model, task: String, threshold: Double,
+    visionCache: VisionCache? = nil, imageKey: String? = nil
 ) throws -> GroundPoint? {
     let started = DispatchTime.now()
     defer { timings.readTextMs = elapsedMsPublic(started) }
@@ -930,9 +951,30 @@ func writtenTarget(
             width: window.width / source.display.0, height: window.height / source.display.1
         )
     }
-    var lines: [ScreenLine]?
-    if let screen = source.screen, let area { lines = readScreenText(on: screen, area: area) }
-    let read = lines ?? readScreenText(source.path)
+    let resolvedImageKey = visionCache != nil ? (imageKey ?? VisionCache.imageKey(imagePath: source.path)) : nil
+    let read: [ScreenLine]
+    if let screen = source.screen, let area {
+        let cropKey = resolvedImageKey.map { VisionCache.ocrKey(imageKey: $0, cropRegion: area) }
+        if let cropKey, let cached = visionCache?.ocrLines(forImageKey: cropKey) {
+            read = cached
+        } else if let lines = readScreenText(on: screen, area: area) {
+            if let cropKey { visionCache?.storeOcrLines(lines, forImageKey: cropKey) }
+            read = lines
+        } else {
+            // Capture/OCR timed out on the window crop: fall back without caching under the crop key.
+            read = readScreenTextResult(source.path) ?? []
+        }
+    } else {
+        let fullKey = resolvedImageKey.map { VisionCache.ocrKey(imageKey: $0, cropRegion: nil) }
+        if let fullKey, let cached = visionCache?.ocrLines(forImageKey: fullKey) {
+            read = cached
+        } else if let lines = readScreenTextResult(source.path) {
+            if let fullKey { visionCache?.storeOcrLines(lines, forImageKey: fullKey) }
+            read = lines
+        } else {
+            read = []
+        }
+    }
     // The whole name first: the phrase of "click My Fonts" is only "fonts".
     var line = Language.clickTarget(task).flatMap { lineSaying($0, in: read, area: area) }
         ?? lineSaying(phrase, in: read, area: area)
@@ -1194,9 +1236,7 @@ func elementFallback(
     _ model: any Model, args: ActArgs, elements: [Element], modelElements: [ModelElement],
     note: inout String?, timings: inout Timings
 ) throws -> Decision? {
-    prepareModel(model: model, elements: modelElements, timings: &timings)
-    let decision = try model.decide(modelElements, task: args.task, shortlist: args.shortlist)
-    timings.decideMs = decision.decideMs
+    let decision = try decideElement(model, args: args, elements: modelElements, timings: &timings)
     guard let index = decision.index, index < elements.count else {
         noteAppend(&note, "element fallback: answered none with p = \(rustDoubleString(decision.p))")
         return nil
@@ -1340,6 +1380,8 @@ let ADDRESS_BAR_LABELS: Set<String> = [
     "search google or enter address",
     "search with google or enter address", "address bar", "search or type a url",
     "search or type url", "search or enter website name",
+    "barre d adresse et de recherche", "barre d adresse", "champ de recherche intelligente",
+    "recherche ou adresse", "rechercher ou saisir une adresse", "rechercher ou saisir une url",
 ]
 
 /// Words that mark a site's search box, across the languages sites use.
@@ -1350,11 +1392,13 @@ let SEARCH_FIELD_WORDS: Set<String> = [
 ]
 
 /// True when the label names a browser address bar, including Firefox's
-/// "Search with <Engine> or enter address" phrasing for any default engine.
+/// "Search with <Engine> or enter address" phrasing for any default engine, in
+/// English and in French.
 func isAddressBarLabel(_ label: String) -> Bool {
     let plain = plainText(label)
     if ADDRESS_BAR_LABELS.contains(plain) { return true }
     return plain.hasPrefix("search ") && plain.hasSuffix(" or enter address")
+        || plain.hasPrefix("rechercher ") && plain.hasSuffix(" ou saisir une adresse")
 }
 
 /// The page's own search box: the first enabled text field that is not the
@@ -1599,6 +1643,7 @@ private func ruleStages(
             timings: timings, note: plan.note
         )
         decision.actions = plan.steps
+        decision.requiredControl = plan.requiredControl
         decision.continues = plan.continues
         if case .click(let element, let x, let y)? = plan.steps.first {
             decision.element = element
@@ -1614,8 +1659,10 @@ private func ruleStages(
     // Stage 1: rule match, no model.
     var matches = ruleMatches(elements, phrase: phrase)
     // "Click on Save", "Klick auf Sichern": the phrase still has words around the name.
-    if matches.isEmpty, let target = Language.clickTarget(args.task) {
-        matches = ruleMatches(elements, phrase: normalizeLabel(target))
+    // One of that name among the elements left over makes it a choice, too.
+    if matches.isEmpty, let target = Language.clickTarget(args.task).map(normalizeLabel),
+        ruleMatches(args.overflow, phrase: target).isEmpty {
+        matches = ruleMatches(elements, phrase: target)
     }
     timings.ruleMs = elapsedMsPublic(instantStarted)
     if matches.count == 1 {
@@ -1946,10 +1993,7 @@ func routeTurn(
         if skipElementDecide {
             primaryDecision = nil
         } else {
-            prepareModel(model: model, elements: modelElements, timings: &timings)
-            let decision = try model.decide(modelElements, task: args.task, shortlist: args.shortlist)
-            timings.decideMs = decision.decideMs
-            primaryDecision = decision
+            primaryDecision = try decideElement(model, args: args, elements: modelElements, timings: &timings)
         }
         if primaryDecision == nil || primaryDecision?.index == nil || (primaryDecision?.p ?? 0) < args.threshold,
             let found = try overflowPick(model, args: args, note: &note, timings: &timings) {
@@ -1996,17 +2040,20 @@ func routeTurn(
         }
         if looksAtScreen(args, route: .click), !args.noVision {
             let source = try visionSource(args: args, timings: &timings)
-            let groundKey = try VisionCache.key(imagePath: source.path, target: phrase)
+            let imageKey = args.visionCache != nil ? VisionCache.imageKey(imagePath: source.path) : nil
+            // By the whole request: the phrase of "click My Fonts" is only "fonts".
+            let groundKey = imageKey.map { "\($0)|\(args.task)|\(phrase)" }
             let point: GroundPoint
-            if let cached = args.visionCache?.ground(groundKey) {
+            if let groundKey, let cached = args.visionCache?.ground(groundKey) {
                 // The screen region is unchanged: reuse the grounding.
                 point = cached
             } else if let written = try writtenTarget(
                 phrase, source: source, timings: &timings,
-                model: model, task: args.task, threshold: args.threshold
+                model: model, task: args.task, threshold: args.threshold,
+                visionCache: args.visionCache, imageKey: imageKey
             ) {
                 point = written
-                args.visionCache?.storeGround(groundKey, point)
+                if let groundKey { args.visionCache?.storeGround(groundKey, point) }
             } else if !namesVisibleTarget(args.task) {
                 // Only its text was worth a look: a guessed point is not.
                 if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
@@ -2026,7 +2073,7 @@ func routeTurn(
                     )
                 }
                 timings.groundMs = elapsedMsPublic(groundStarted)
-                args.visionCache?.storeGround(groundKey, point)
+                if let groundKey { args.visionCache?.storeGround(groundKey, point) }
             }
             let local = gridToPoints(y: point.y, x: point.x, width: source.display.0, height: source.display.1)
             let clickX = source.origin.0 + local.x
@@ -2221,6 +2268,16 @@ func routeTurn(
                     note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
                 )
             }
+            // "Learn piano" names no app, but may name a control on the screen.
+            // Only one the model is sure of: a guessed point is not.
+            var here = args
+            here.noVision = true
+            let found = try routeTurn(
+                .click, model, args: here, elements: elements,
+                modelElements: modelElements, phrase: phrase, summary: summary,
+                note: note, timings: &timings, frontApp: frontApp, totalStarted: totalStarted
+            )
+            if case .click? = found.actions.first { return found }
             return ask("Which app did you mean?")
         }
         var names = openNameTokens(rest)
@@ -2294,16 +2351,16 @@ func routeTurn(
             return blind
         }
         let source = try visionSource(args: args, timings: &timings)
-        let answerKey = try VisionCache.key(imagePath: source.path, target: args.task)
+        let answerKey = args.visionCache != nil ? try VisionCache.key(imagePath: source.path, target: args.task) : nil
         let answer: AnswerResult
-        if let cached = args.visionCache?.answer(answerKey) {
+        if let answerKey, let cached = args.visionCache?.answer(answerKey) {
             // The screen region is unchanged: reuse the answer.
             answer = cached
         } else {
             answer = try model.answer(image: source.path, question: args.task, progress: args.answerProgress)
             timings.answerMs = answer.totalMs
             timings.firstTextMs = elapsedMsPublic(totalStarted) - answer.totalMs + answer.firstTokenMs
-            args.visionCache?.storeAnswer(answerKey, answer)
+            if let answerKey { args.visionCache?.storeAnswer(answerKey, answer) }
         }
         if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
         var result = baseDecision(
@@ -2380,11 +2437,15 @@ public func debugQuote(_ text: String) -> String {
 // Model-stage helpers
 // ---------------------------------------------------------------------------
 
-/// Prefill the element-list prefix into the model's cached base session. A
-/// failure is not fatal: `decide` prepares again when its cache key differs.
-func prepareModel(model: any Model, elements: [ModelElement], timings: inout Timings) {
-    if timings.prepareMs != nil { return }
-    timings.prepareMs = try? model.prepare(elements)
+/// `decide` prepares the prefix for the actual candidates. Preparing the
+/// full tree first would duplicate the work and evict a cached shortlist.
+private func decideElement(
+    _ model: any Model, args: ActArgs, elements: [ModelElement], timings: inout Timings
+) throws -> ModelDecision {
+    let decision = try model.decide(elements, task: args.task, shortlist: args.shortlist)
+    timings.prepareMs = (timings.prepareMs ?? 0) + decision.prefillMs
+    timings.decideMs = decision.decideMs
+    return decision
 }
 
 public func words(_ text: String) -> [String] {

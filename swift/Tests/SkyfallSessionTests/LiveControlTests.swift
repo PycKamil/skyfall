@@ -297,15 +297,26 @@ private final class OpenedAddresses: @unchecked Sendable {
         return (presses.current, harness.poster.events.count { $0.hasPrefix("mouseDown ") })
     }
 
-    @Test("A row of a web page gets one mouse click and no press")
-    func webRowIsClicked() async throws {
-        let done = try await clickSearch(role: "AXRow", inPage: true)
+    @Test("A visible row gets one mouse click and no press", arguments: [true, false])
+    func rowIsClicked(inPage: Bool) async throws {
+        let done = try await clickSearch(role: "AXRow", inPage: inPage)
         #expect(done.presses == 0)
         #expect(done.mouseDowns == 1)
     }
 
+    @Test("Synthesized mouseDown and mouseUp carry clickState 1 and Skyfall tag")
+    func mouseEventsCarryClickState() throws {
+        let src = CGEventSource(stateID: .privateState)
+        let down = try #require(CGEventPoster.makeMouseEvent(source: src, type: .leftMouseDown, at: CGPoint(x: 10, y: 20)))
+        let up = try #require(CGEventPoster.makeMouseEvent(source: src, type: .leftMouseUp, at: CGPoint(x: 10, y: 20)))
+        #expect(down.getIntegerValueField(.mouseEventClickState) == 1)
+        #expect(up.getIntegerValueField(.mouseEventClickState) == 1)
+        #expect(down.getIntegerValueField(.eventSourceUserData) == SKYFALL_EVENT_TAG)
+        #expect(up.getIntegerValueField(.eventSourceUserData) == SKYFALL_EVENT_TAG)
+    }
+
     @Test("Everything else is pressed once, also when nothing on the screen changes", arguments: [
-        ("AXButton", true), ("AXRadioButton", true), ("AXButton", false), ("AXRow", false),
+        ("AXButton", true), ("AXRadioButton", true), ("AXButton", false),
     ])
     func othersArePressedOnce(role: String, inPage: Bool) async throws {
         let done = try await clickSearch(role: role, inPage: inPage)

@@ -232,11 +232,15 @@ public final class UnifiedVoiceSession {
         self.silenceMs = silenceMs
         self.partialIntervalMs = partialIntervalMs
         switch kind {
-        case .parakeet, .qwen3ASR:
+        case .parakeet, .qwen3ASR, .peelListen:
             guard let modelsRoot else {
                 throw UnifiedVoiceSessionError.parakeetUnavailable("modelsRoot required for \(kind.displayName)")
             }
-            let sherpaModel: SherpaModel = kind == .qwen3ASR ? .qwen3ASR : .parakeet
+            let sherpaModel: SherpaModel = switch kind {
+            case .qwen3ASR: .qwen3ASR
+            case .peelListen: .peelListen
+            default: .parakeet
+            }
             let loaded: VoiceEngine
             do {
                 loaded = try await Task.detached(priority: .userInitiated) {
@@ -280,7 +284,7 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet, .qwen3ASR:
+        case .parakeet, .qwen3ASR, .peelListen:
             flushParakeet()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
@@ -311,7 +315,7 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet, .qwen3ASR:
+        case .parakeet, .qwen3ASR, .peelListen:
             parakeetEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
@@ -352,7 +356,7 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed(generation: item.generation) }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet, .qwen3ASR:
+        case .parakeet, .qwen3ASR, .peelListen:
             acceptParakeet(item.sound)
         case .appleSpeechAnalyzer:
             // One sound decides and is written down here: the voice alone would bring words of a video along.

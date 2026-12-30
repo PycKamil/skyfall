@@ -166,6 +166,51 @@ func windowCommand(_ request: String) -> (menu: String, label: String)? {
     }
 }
 
+/// Verbs that change the size of a window, and those that say how by themselves.
+private let windowSizers: Set<String> = ["resize", "make", "set", "shrink", "enlarge", "widen", "narrow", "halve"]
+private let sizingVerbs: Set<String> = ["shrink", "enlarge", "widen", "narrow", "halve"]
+private let sizeAmounts: Set<String> = [
+    "smaller", "bigger", "larger", "wider", "narrower", "taller", "shorter", "half", "third", "thirds",
+    "quarter", "quarters", "twice", "double", "triple",
+]
+/// Words around the amount in "make this window about half as wide as it is now".
+private let sizeFillers: Set<String> = [
+    "to", "by", "be", "about", "around", "roughly", "a", "an", "the", "of", "as", "at", "its", "it", "is", "now",
+    "than", "current", "original", "size", "width", "height", "wide", "tall", "high", "big", "large", "small",
+    "bit", "little", "lot", "much", "slightly", "one", "two", "three", "times", "percent", "pixels", "points", "px",
+    "x", "and", "screen",
+]
+
+/// What is said to a request for a window of some size: macOS has no command
+/// for that, and the nearest control, the zoom button, does something else.
+let windowSizeRefusal = "I can't resize a window by an amount. I can move it to one half of the screen, "
+    + "fill the screen with it or center it."
+
+/// True for "make this window half as wide" and "resize the window to 800 by
+/// 600". As with `windowCommand`, any other word leaves it to the model.
+func asksForWindowSize(_ request: String) -> Bool {
+    let said = words(withoutPoliteEnding(withoutPoliteOpening(request)))
+    guard let verb = said.first, windowSizers.contains(verb), windowCommand(request) == nil,
+        let window = said.dropFirst().firstIndex(where: { !windowPointers.contains($0) }), said[window] == "window"
+    else { return false }
+    func isNumber(_ word: String) -> Bool {
+        word.contains(where: \.isNumber) && word.allSatisfy { $0.isNumber || "px".contains($0) }
+    }
+    let rest = said[(window + 1)...]
+    guard rest.allSatisfy({ sizeAmounts.contains($0) || sizeFillers.contains($0) || isNumber($0) }) else { return false }
+    return sizingVerbs.contains(verb) || rest.contains { sizeAmounts.contains($0) || isNumber($0) }
+}
+
+/// The refusal for a request for a window of some size, unless something on
+/// `screen` or in the menus has that name.
+func refusesWindowSize(_ request: String, screen: [Element], menus: () -> [Element]) -> Bool {
+    guard asksForWindowSize(request) else { return false }
+    // "Shrink this window" is the app's own "Shrink Window" too.
+    func name(_ text: String) -> [String] { words(text).filter { !windowPointers.contains($0) } }
+    let wanted = name(withoutPoliteEnding(withoutPoliteOpening(request)))
+    return !(screen + menus()).contains { $0.enabled && name($0.label) == wanted }
+}
+
 /// The one command a request says by name; nil when none or several fit, and
 /// when something on `screen` has that name: what can be seen comes first.
 /// `menus` is read only for a request short enough to be a name.
@@ -199,12 +244,22 @@ public func menuCommand(_ request: String, screen: [Element], menus: () -> [Elem
     return nil
 }
 
-/// The decision for a request that says the name of a menu command.
+/// The decision for a request that says the name of a menu command, or asks
+/// for a window size, which no command gives.
 public func menuDecision(
     _ request: String, screen: [Element], frontApp: FrontAppInfo?, timings: Timings,
     totalStarted: DispatchTime, menus: () -> [Element]
 ) -> Decision? {
-    guard let command = menuCommand(CustomWords.apply(request), screen: screen, menus: menus) else { return nil }
+    let said = CustomWords.apply(request)
+    guard let command = menuCommand(said, screen: screen, menus: menus) else {
+        guard refusesWindowSize(said, screen: screen, menus: menus) else { return nil }
+        var decision = baseDecision(
+            task: request, stage: .rule, element: nil, click: nil, p: 1.0,
+            timings: timings, note: "rule: no command for a window size"
+        )
+        decision.refuse(windowSizeRefusal)
+        return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
+    }
     let (x, y) = command.center
     var decision = baseDecision(
         task: request, stage: .rule, element: command, click: Click(x: x, y: y), p: 1.0,

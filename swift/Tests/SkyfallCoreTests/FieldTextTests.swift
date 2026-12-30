@@ -11,6 +11,7 @@ private func item(
 /// Answers "none" to every pick and `reply` to every question.
 final class SilentModel: Model, @unchecked Sendable {
     var reply = "none"
+    private(set) var generations = 0
     var pick: String?
     var name: String { "silent" }
     var loadMs: Double { 0 }
@@ -20,7 +21,10 @@ final class SilentModel: Model, @unchecked Sendable {
         ModelDecision(index: elements.firstIndex { $0.label == pick }, p: 0.8)
     }
     func ground(image: URL, target: String) throws -> GroundPoint { GroundPoint(y: 0, x: 0) }
-    func generate(_ prompt: String, maxTokens: Int) throws -> String { reply }
+    func generate(_ prompt: String, maxTokens: Int) throws -> String {
+        generations += 1
+        return reply
+    }
 }
 
 @Suite struct FieldTextTests {
@@ -61,6 +65,49 @@ final class SilentModel: Model, @unchecked Sendable {
         #expect(fieldTarget([bar, city], task: "enter Berlin in the city field")?.label == "City")
         #expect(fieldTarget([bar, city], task: "type hello")?.label == "City")
         #expect(fieldTarget([bar, city], task: "focus the smart search field")?.label == "smart search field")
+    }
+
+    @Test("A missing or disabled field cannot be replaced by a partial match", arguments: [
+        ("Shipping City", "Billing City"), ("First Name", "Last Name"),
+        ("Mobile Phone", "Office Phone"), ("Postal Code", "Product Code"),
+    ])
+    func qualifiedField(wanted: String, other: String) throws {
+        let goal = "Type One in the title field and type Cedar in the \(wanted.lowercased()) field"
+        let fields = [item("Title", "AXTextField"), item(other, "AXTextField")]
+        func step(_ elements: [Element]) throws -> NextStep {
+            try planNextStep(
+                goal: goal, done: ["type \"One\" into Title"], elements: elements, appName: "Safari", model: SilentModel()
+            ).step
+        }
+        guard case .ask = try step(fields) else { Issue.record("missing \(wanted)"); return }
+        var target = item(wanted, "AXTextField")
+        target.enabled = false
+        guard case .ask = try step(fields + [target]) else { Issue.record("disabled \(wanted)"); return }
+        target.enabled = true
+        guard case .type("Cedar", let field) = try step(fields + [target]) else { Issue.record("no typing"); return }
+        #expect(field?.label == wanted)
+    }
+
+    @Test("A label shorter than the name said still answers to it", arguments: [
+        ("email address", "Email"), ("phone number", "Phone"), ("zip code", "ZIP"), ("youtube search", "Search"),
+    ])
+    func shorterLabel(said: String, label: String) {
+        #expect(fieldNamed(said, in: [item(label, "AXTextField"), item("Billing City", "AXTextField")])?.label == label)
+    }
+
+    @Test("The label with more of the words said wins, and a tie is asked about")
+    func shorterLabels() {
+        let city = item("City", "AXTextField")
+        #expect(fieldNamed("shipping city", in: [city, item("Shipping City", "AXTextField")])?.label == "Shipping City")
+        #expect(fieldNamed("shipping city", in: [city, item("Shipping", "AXTextField")]) == nil)
+    }
+
+    @Test("A field label may include extra words, and recipient names are alternatives")
+    func fieldAliases() {
+        #expect(fieldNamed("shipping city", in: [item("Shipping City (required)", "AXTextField")]) != nil)
+        for label in ["To", "Recipient", "Recipients"] {
+            #expect(fieldNamed("to", in: [item(label, "AXTextField")])?.label == label)
+        }
     }
 
     @Test("ARIA combobox search inputs beat the browser address bar without hijacking plain typing")
@@ -115,13 +162,46 @@ final class SilentModel: Model, @unchecked Sendable {
         guard case .ask = try step([first], [fields[0]]) else { Issue.record("typed without the field"); return }
     }
 
+    @Test("A click can change the part that asks for text")
+    func changedPayload() throws {
+        let model = SilentModel()
+        let cache = PlannerPayloadCache()
+        let goal = "Add one and then type hello"
+        #expect(try goalPayload(goal, model: model, cache: cache) == nil)
+        #expect(try goalPayload(goal, done: ["click File"], model: model, cache: cache) == nil)
+        #expect(model.generations == 1)
+        model.reply = "hello"
+        #expect(try goalPayload(goal, done: ["click Add One"], model: model, cache: cache) == "hello")
+        #expect(model.generations == 2)
+    }
+
+    @Test("An invalid answer is retried and a different model or request starts fresh")
+    func payloadScope() throws {
+        let model = SilentModel()
+        let cache = PlannerPayloadCache()
+        let goal = "Write Fresh Milk"
+        model.reply = "not in the request"
+        #expect(try goalPayload(goal, model: model, cache: cache) == nil)
+        model.reply = "fresh milk"
+        #expect(try goalPayload(goal, model: model, cache: cache) == "Fresh Milk")
+        #expect(try goalPayload(goal, model: model, cache: PlannerPayloadCache()) == "Fresh Milk")
+        #expect(model.generations == 3)
+        let other = SilentModel()
+        #expect(try goalPayload(goal, model: other, cache: cache) == nil)
+        other.reply = "tea"
+        #expect(try goalPayload("Write Tea", model: other, cache: cache) == "Tea")
+        #expect(other.generations == 2)
+    }
+
     @Test("A new folder comes from the File menu, and a menu without it is closed")
     func fileMenu() throws {
         let model = SilentModel()
-        model.reply = "Taxes"
+        let cache = PlannerPayloadCache()
+        model.reply = "taxes"
         func step(_ done: [String], _ elements: [Element]) throws -> NextStep {
             try planNextStep(
-                goal: "Create a new folder called Taxes", done: done, elements: elements, appName: "Finder", model: model
+                goal: "Create a new folder called Taxes", done: done, elements: elements,
+                appName: "Finder", model: model, payloadCache: cache
             ).step
         }
         let file = item("File", "AXMenuBarItem")
@@ -130,6 +210,10 @@ final class SilentModel: Model, @unchecked Sendable {
         guard case .click(let new) = try step(["click File"], [file, item("New Folder", "AXMenuItem"), item("New Window", "AXMenuItem")])
         else { Issue.record("no command"); return }
         #expect(new.label == "New Folder")
+        guard case .type(let name, _) = try step(["click File", "click New Folder"], [])
+        else { Issue.record("the folder was not named"); return }
+        #expect(name == "Taxes")
+        #expect(model.generations == 1)
         guard case .press(let key) = try step(["click File"], [file, item("New Window", "AXMenuItem")])
         else { Issue.record("menu left open"); return }
         #expect(key.key == "escape")
@@ -156,6 +240,49 @@ final class SilentModel: Model, @unchecked Sendable {
             goal: "Look at the draft for Dana", done: ["click Drafts"], elements: [item("Send")],
             appName: "Mail", model: model
         ).step else { Issue.record("sent it"); return }
+    }
+}
+
+@Suite struct ClickCompletionTests {
+    @Test("Two named buttons sharing a word each need their own click", arguments: [
+        ("Start Test", "End Test"), ("Show Details", "Hide Details"),
+        ("Blue Team", "Red Team"), ("Load Preview", "Export Preview"),
+    ])
+    func sharedWord(first: String, second: String) throws {
+        let model = SilentModel()
+        model.pick = second
+        func next(_ done: [String]) throws -> NextStep {
+            try planNextStep(
+                goal: "Click \(first) and then click \(second)", done: done,
+                elements: [item(second)], appName: "Fixture", model: model
+            ).step
+        }
+        let history = ["click \(first)"]
+        let step = try next(history)
+        guard case .click(let button) = step else { Issue.record("Expected \(second), got \(step)"); return }
+        #expect(button.label == second)
+        guard case .complete = try next(history + ["click \(second) (Row 2)"])
+        else { Issue.record("Both buttons have been clicked"); return }
+    }
+
+    @Test("A visible button still needs a model pick")
+    func noPick() throws {
+        let next = try planNextStep(
+            goal: "Click Start Test then tap the End Test button", done: ["click Start Test"],
+            elements: [item("End Test")], appName: "Fixture", model: SilentModel()
+        )
+        guard case .stuck = next.step else { Issue.record("Expected no action, got \(next.step)"); return }
+    }
+
+    @Test("A pending click still asks which of two matching buttons was meant")
+    func ambiguousSecondClick() throws {
+        let model = SilentModel()
+        model.pick = "End Test"
+        let next = try planNextStep(
+            goal: "Click Start Test then click end test", done: ["click Start Test"],
+            elements: [item("End Test"), item("End Test", y: 60)], appName: "Fixture", model: model
+        )
+        guard case .ask = next.step else { Issue.record("Expected a question, got \(next.step)"); return }
     }
 }
 

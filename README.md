@@ -18,6 +18,7 @@
 <p align="center">
   <a href="https://trendshift.io/repositories/427780"><img src="https://trendshift.io/api/badge/trendshift/repositories/427780/daily" alt="PycKamil/skyfall on Trendshift" width="250" height="55"></a>
   <a href="https://trendshift.io/repositories/427780"><img src="https://trendshift.io/api/badge/trendshift/repositories/427780/daily?language=Swift" alt="PycKamil/skyfall on Trendshift, Swift" width="250" height="55"></a>
+  <a href="https://trendshift.io/repositories/427780"><img src="https://trendshift.io/api/badge/trendshift/repositories/427780/weekly?language=Swift" alt="PycKamil/skyfall on Trendshift, Swift, weekly" width="250" height="55"></a>
 </p>
 
 <p align="center">
@@ -116,7 +117,7 @@ advanced slider, the confirmation toggles ("also ask before opening or
 switching apps", "also ask before routine clicks, typing, and scrolling";
 irreversible actions always confirm, except with "never ask"), what to do when Skyfall finds an action
 (ask for each app, the default; only show; allow in all apps; never ask, which
-turns every confirmation off) with the list of
+turns every confirmation off for your own requests, not for coding agents) with the list of
 apps always allowed, the voice-input toggle, a last/recent-median response
 readout, a switch for faster answers (on by default), model management (download, pause, resume and remove for each model) and the fixed
 shortcut list. The Cursor tab picks how Skyfall's cursor looks (Tag, which says what
@@ -176,7 +177,8 @@ can return to it from the privacy prompts and System Settings.
   `libsherpa-onnx-c-api`, `libonnxruntime`), and pins their SHA-256 in
   `config/runtime.lock`.
 - **Voice (optional):** Parakeet TDT 0.6B v3 int8 + Silero VAD v5, also
-  pinned in `config/models.lock`; the bundle ships the sherpa-onnx c-api
+  pinned in `config/models.lock`; Peel Listen 1 (71 MB, English only) can
+  take Parakeet's place; the bundle ships the sherpa-onnx c-api
   dylib and its `libonnxruntime`.
 
 The first model run compiles the decode graph for the device (~25 s). With a
@@ -219,6 +221,7 @@ skyfall act --tasks-file tasks.txt --json # one warm model for a batch
 skyfall bench everyday [--json] [--out PATH]
 skyfall bench speed --runs N --seed 1
 skyfall bench tasks [--split dev|test|heldout|fresh] [--only ID] [--after-another] [--verbose] [--out PATH]
+skyfall bench pointing [--set NAME] [--model PATH] [--label NAME] [--verbose] [--out PATH]
 ```
 
 ## Decision cascade
@@ -524,6 +527,11 @@ Measurement only, preview mode, fixture AX trees under `bench/`:
   `timeout`. `--verbose` prints the steps and model calls of each failure.
   The apps are simplified models of the real ones: use the results to compare
   versions, not as a success rate on a real Mac.
+- **`skyfall bench pointing`** asks the model to point at 341 controls on
+  screenshots and counts the points that land on them. The screenshots come
+  from four public datasets (`scripts/fetch_pointing.py`);
+  [bench/pointing/README.md](bench/pointing/README.md) has the cases and the
+  limits.
 - **`scripts/bench_compare.py`** renders [bench/results/RESULTS.md](bench/results/RESULTS.md)
   from those JSONs plus the baseline's published speed JSONs (a cloud-model
   desktop agent), with the clock and scenario differences spelled out.
@@ -610,6 +618,7 @@ run only when `SKYFALL_LIVE_TESTS=1` and target `SkyfallFixtureApp`.
 | `fetch_runtime.sh` | pinned runtime dylibs → `build/runtime/` + `runtime.lock` |
 | `sign_app.sh` / `make_dmg.sh` / `notarize.sh` / `make_icon.sh` | the release chain (docs/RELEASING.md) |
 | `eval_cascade.sh` | the 17-task evaluation, one warm batch |
+| `fetch_pointing.py` | downloads the screenshots of `bench pointing` |
 | `bench_compare.py` | renders `bench/results/RESULTS.md` |
 | `make_speed_chart.py` | draws `docs/images/speed-comparison.png` from the speed JSONs |
 | `make_overview_diagram.py` | draws `docs/images/how-it-works.png`, the loop from a request to an action |

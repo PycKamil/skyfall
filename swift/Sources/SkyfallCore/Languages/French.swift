@@ -41,6 +41,36 @@ extension Language {
             endings: ["s'il te plaît", "s'il te plait", "s'il vous plaît", "s'il vous plait", "stp", "merci"],
             joiners: ["et", "puis", "ensuite", "then", "and"]
         ),
+        controlCommands: ControlWords(
+            commands: CommandWords(
+                openings: frenchPlease + ["peux-tu", "peux tu", "pouvez-vous", "pouvez vous"],
+                endings: frenchPlease + ["merci"],
+                whole: [:],
+                starts: [
+                    "click the button": ["clique sur le bouton", "cliquez sur le bouton", "cliquer sur le bouton"],
+                    "type": ["tape", "tapez", "taper"],
+                    "search for": ["cherche", "cherchez", "chercher"],
+                ],
+                // "Tape" can be English. A key, a destination or a second
+                // instruction is not part of the text to insert.
+                unchanged: CommandWords.each(["tape"], [
+                    "a", "an", "the", "it", "this", "that", "my", "your", "some", "up", "to", "on", "over",
+                ])
+                    + CommandWords.each(["tape", "tapez", "taper"], [
+                        "entrée", "entree", "retour", "enter", "tab", "tabulation", "espace", "la touche",
+                        "échap", "echap", "échappement", "echappement", "effacer", "supprimer", "suppr",
+                        "flèche", "fleche", "commande", "cmd", "contrôle", "controle", "ctrl", "option", "alt",
+                        "majuscule", "maj",
+                    ]),
+                fields: ["champ", "barre", "zone", "sur", "dans", "puis", "ensuite", "et", "pas", "then", "and"],
+                // "Tape Bonjour, envoie": the message is just "Bonjour".
+                otherVerbs: [
+                    "envoie", "envoyez", "envoyer", "valide", "validez", "valider", "clique", "cliquez", "cliquer",
+                    "appuie", "appuyez", "appuyer", "ouvre", "ouvrez", "ouvrir", "ferme", "fermez", "fermer",
+                ]
+            ),
+            please: frenchPlease
+        ),
         safety: SafetyWords(
             acts: [
                 // "Supprimés récemment" is a folder: whole words. Not
@@ -197,8 +227,48 @@ extension Language {
             // "Messages" is called the same.
             chatOrMailApps: WordList(parts: ["courrier", "messagerie"]),
             terminalApps: WordList(parts: ["terminal"])
-        )
+        ),
+        commands: frenchCommands
     )
+
+    private static let frenchCommands: CommandWords = {
+        let each = CommandWords.each
+        let scroll = ["fais défiler", "faites défiler", "faire défiler", "défile", "défilez", "défiler"]
+        let tab = ["passe à", "passez à", "passer à", "va à", "allez à", "aller à"]
+        let open = ["ouvre", "ouvrez", "ouvrir", "lance", "lancez", "lancer"]
+        return CommandWords(
+            // Phrasing already reads the openings in controlCommands for every request.
+            openings: [],
+            endings: frenchPlease + ["merci"],
+            whole: [
+                "scroll down": each(scroll, ["vers le bas", "en bas"]),
+                "scroll up": each(scroll, ["vers le haut", "en haut"]),
+                "scroll down a bit": ["descends un peu", "descendez un peu", "descendre un peu"],
+                "scroll up a bit": ["remonte un peu", "remontez un peu", "remonter un peu"],
+                "next tab": [
+                    "onglet suivant", "va dans l’onglet d’après", "va dans l'onglet d'après",
+                ] + each(tab, ["l’onglet suivant", "l'onglet suivant"]),
+                "previous tab": ["onglet précédent"] + each(tab, ["l’onglet précédent", "l'onglet précédent"]),
+                "new tab": ["nouvel onglet"] + each(["ouvre", "ouvrez", "ouvrir", "crée", "créez", "créer"], ["un nouvel onglet"])
+                    + each(["ajoute", "ajoutez", "ajouter"], ["un onglet"]),
+                "back": ["page précédente"] + each(["reviens", "revenez", "retourne", "retournez"], ["à la page précédente"]),
+                "forward": ["page suivante"] + each(["va", "allez", "aller"], ["à la page suivante"]),
+                "reload": each(
+                    ["recharge", "rechargez", "recharger", "actualise", "actualisez", "actualiser", "rafraîchis", "rafraîchissez", "rafraîchir"],
+                    ["la page", "cette page", "cet onglet"]
+                ),
+                "zoom in": ["zoom avant", "fais un zoom avant sur cette page"] + each(["agrandis", "agrandissez", "agrandir"], ["la page"]),
+                "zoom out": ["zoom arrière", "fais un zoom arrière sur cette page"] + each(["réduis", "réduisez", "réduire"], ["la page"]),
+                "actual size": ["taille réelle", "rétablis la taille réelle", "rétablissez la taille réelle"],
+                "find": ["recherche dans la page", "ouvre la recherche dans la page"],
+                "open calculator": each(open + ["démarre", "démarrez"], ["la calculatrice"]),
+                "open safari": each(open, ["safari"]),
+                "open notes": each(open, ["notes"]),
+                "open textedit": each(open, ["textedit"]),
+            ],
+            starts: [:]
+        )
+    }()
 
     /// What follows a verb that is a noun, or a word of another language, when
     /// it stands alone: "poste-le", "commande une pizza".
@@ -212,6 +282,11 @@ extension Language {
         ["annuler", "annule", "annulez", "éliminer", "ignorer", "ignore", "abandonner", "abandonne"],
         ["les modifications", "mes modifications", "vos modifications", "les changements", "mes changements", "vos changements"]
     )
+
+    private static let frenchPlease = [
+        "s'il te plaît", "s’il te plaît", "s'il vous plaît", "s’il vous plaît",
+        "s'il te plait", "s’il te plait", "s'il vous plait", "s’il vous plait", "stp", "svp",
+    ]
 
     /// "Arrête", "non, attends", "annule ça, s'il te plaît". Only the whole
     /// phrase: "arrête la musique" and "annule l'envoi" ask for something.

@@ -47,14 +47,12 @@ enum RequestGate {
         "going", "want", "need", "about", "with",
     ]
 
-    /// Phrase words: the keymap's three verb sets and the app names. A final
-    /// with none of them is a fragment, however long.
+    /// Only verbs and aliases are fixed. Running app names belong to the current index.
     private static let phraseWords: Set<String> = {
         var words = SkyfallCore.SELECTION_VERBS
             .union(SkyfallCore.OPERATION_VERBS)
             .union(SkyfallCore.KEYBOARD_VERBS)
         for key in SkyfallCore.AppIndex.aliases.keys { words.insert(key.lowercased()) }
-        for app in SkyfallCore.AppIndex.shared.apps { words.insert(app.name.lowercased()) }
         return words
     }()
 
@@ -202,7 +200,9 @@ enum RequestGate {
     static func hasPhrase(_ text: String) -> Bool {
         if SkyfallCore.parseRequest(text) != nil { return true }
         let toks = tokens(text)
-        return toks.contains { phraseWords.contains($0) }
+        if toks.contains(where: phraseWords.contains) { return true }
+        let names = AppIndex.shared.lowercasedNames
+        return toks.contains(where: names.contains)
     }
 
     /// A fragment of a longer utterance: no request phrase, or it ends

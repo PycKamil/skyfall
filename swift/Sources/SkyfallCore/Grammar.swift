@@ -110,7 +110,11 @@ public func parseRequest(_ text: String) -> InstantParse? {
     // Separators: " then ", " and ", and ". " (sentence boundary).
     // ". " is safe because URLs don't contain spaces — "amazon.com" has a
     // period but no space after it, so it won't be split.
-    for separator in [" then ", " and ", ". "] {
+    for separator in [
+        " then ", " and ", ". ",
+        "，然後", "，然后", "，並且", "，并且", "，並", "，并", "，再",
+        "然后", "然後", "接着", "接著", "并且", "並且", "并", "並", "，",
+    ] {
         guard lowered.contains(separator) else { continue }
         let parts = splitCompound(trimmed, lowered: lowered, separator: separator)
         guard parts.count >= 2 else { continue }
@@ -122,9 +126,22 @@ public func parseRequest(_ text: String) -> InstantParse? {
                 commands.append(.openURL(url: url.url, browser: url.browser))
                 continue
             }
-            if let command = parseSingle(partLowered, original: partOriginal) {
+            // A language whose commands attach may have kept the compound as
+            // it was said; translate this part on its own.
+            let englishPart = Language.inEnglish(partOriginal)
+            if englishPart != partOriginal, let url = parseOpenURL(englishPart) {
+                commands.append(.openURL(url: url.url, browser: url.browser))
+                continue
+            }
+            let partToParse = englishPart
+            let partToParseLowered = englishPart == partOriginal
+                ? partLowered
+                : normalizeGrammarText(withoutPoliteEnding(englishPart))
+            if let command = parseSingle(partToParseLowered, original: partToParse) {
                 commands.append(command)
-            } else if let keys = parseKeyList(partLowered) {
+            } else if let command = verbLastCommand(partToParse) {
+                commands.append(command)
+            } else if let keys = parseKeyList(partToParseLowered) {
                 commands.append(contentsOf: keys)
             } else {
                 ok = false
@@ -134,6 +151,18 @@ public func parseRequest(_ text: String) -> InstantParse? {
         if ok { return .compound(commands) }
     }
     return parseVerbLast(trimmed)
+}
+
+/// One verb-last request as a single command, for compound parts that use a
+/// verb-last language ("打开 ego lite"). Nil when there is none or it already
+/// parses as a compound of its own.
+private func verbLastCommand(_ text: String) -> Command? {
+    guard let parsed = parseVerbLast(text) else { return nil }
+    switch parsed {
+    case .single(let command): return command
+    case .openList(let names): return .open(names: names)
+    case .compound: return nil
+    }
 }
 
 /// Open and quit requests with the name before the verb, as in Korean.

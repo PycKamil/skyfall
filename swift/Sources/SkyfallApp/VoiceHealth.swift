@@ -49,7 +49,7 @@ final class VoiceHealth {
         modelsRoot: URL, engine: VoiceEngineKind = .parakeet, l10n: L10n = .english
     ) -> [String] {
         // Apple SpeechAnalyzer ships with the OS; nothing to download.
-        guard engine == .parakeet || engine == .qwen3ASR else { return [] }
+        guard engine != .appleSpeechAnalyzer else { return [] }
         var missing: [String] = []
         if sherpaLibraryPath(modelsRoot: modelsRoot) == nil {
             missing.append(l10n.string("voice.runtime", table: .app))
@@ -62,6 +62,10 @@ final class VoiceHealth {
         case .qwen3ASR:
             if qwen3ASRDirectory(modelsRoot: modelsRoot) == nil {
                 missing.append(l10n.string("voice.qwen3ASR", table: .app))
+            }
+        case .peelListen:
+            if peelListenDirectory(modelsRoot: modelsRoot) == nil {
+                missing.append(l10n.string("voice.peelListen", table: .app))
             }
         case .appleSpeechAnalyzer:
             break

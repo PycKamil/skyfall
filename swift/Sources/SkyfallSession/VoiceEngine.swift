@@ -11,6 +11,7 @@ public enum VoiceEngineError: Error {
     case sherpaLibraryMissing
     case parakeetDirectoryMissing
     case qwen3ASRDirectoryMissing
+    case peelListenDirectoryMissing
     case vadModelMissing
 }
 
@@ -25,7 +26,7 @@ public func parakeetDirectory(modelsRoot: URL) -> URL? {
         return nil
     }
     for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where entry.hasDirectoryPath {
-        if !entry.lastPathComponent.contains("qwen3"),
+        if !entry.lastPathComponent.contains("qwen3"), !entry.lastPathComponent.contains("peel"),
            FileManager.default.fileExists(atPath: entry.appendingPathComponent("encoder.int8.onnx").path),
            FileManager.default.fileExists(atPath: entry.appendingPathComponent("joiner.int8.onnx").path)
         {
@@ -58,6 +59,16 @@ public func qwen3ASRDirectory(modelsRoot: URL) -> URL? {
     return nil
 }
 
+/// The Peel Listen 1 (71 MB) directory under `<models root>/voice/`.
+public func peelListenDirectory(modelsRoot: URL) -> URL? {
+    let directory = modelsRoot.appendingPathComponent("voice/peel-listen-1-71mb")
+    let files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
+    let complete = files.allSatisfy {
+        FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+    }
+    return complete ? directory : nil
+}
+
 /// The sherpa handles are used from the audio thread (VAD accept/pop), the
 /// segment queue (transcribe), and the session thread (reset) — one owner per
 /// handle at a time, by construction; the class itself carries no state.
@@ -83,6 +94,11 @@ public final class VoiceEngine: @unchecked Sendable {
         case .qwen3ASR:
             guard let dir = qwen3ASRDirectory(modelsRoot: modelsRoot) else {
                 throw VoiceEngineError.qwen3ASRDirectoryMissing
+            }
+            modelDir = dir
+        case .peelListen:
+            guard let dir = peelListenDirectory(modelsRoot: modelsRoot) else {
+                throw VoiceEngineError.peelListenDirectoryMissing
             }
             modelDir = dir
         default:

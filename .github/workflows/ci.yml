@@ -40,6 +40,9 @@ jobs:
       - name: Python compile
         run: python3 -m py_compile scripts/bench_compare.py
 
+      - name: Python tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
       # Scrub patterns (personal paths, emails) are committed in the script;
       # the competitor/legacy name patterns come from the NAME_DENYLIST
       # secret when it is set (config/denylist.local locally) and are

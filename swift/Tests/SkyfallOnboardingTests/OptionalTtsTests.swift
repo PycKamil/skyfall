@@ -30,10 +30,11 @@ final class OptionalTtsTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let controller = try OnboardingController(state: OnboardingState(defaults: defaults), lock: lock)
-        XCTAssertEqual(controller.packages.map(\.kind), [.language, .voice, .qwen3ASR, .tts])
+        XCTAssertEqual(controller.packages.map(\.kind), [.language, .voice, .qwen3ASR, .peelListen, .tts])
         XCTAssertEqual(controller.packages.last?.artifacts, lock.tts)
         XCTAssertEqual(controller.artifacts(includeVoice: true), lock.model + lock.voice)
         XCTAssertEqual(controller.artifacts(includeVoice: true, engine: .qwen3ASR), lock.model + lock.qwen3ASRStack)
+        XCTAssertEqual(controller.artifacts(includeVoice: true, engine: .peelListen), lock.model + lock.peelListenStack)
         XCTAssertEqual(controller.artifacts(includeVoice: false), lock.model)
         XCTAssertEqual(controller.artifacts(includeVoice: true, engine: .appleSpeechAnalyzer), lock.model)
     }

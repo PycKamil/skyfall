@@ -542,7 +542,9 @@ func impliedAppPlan(
     {
         return nil
     }
-    guard case .found(let app) = AppIndex.shared.resolve(implied) else { return nil }
+    // The front app may be showing a different name for the same bundle.
+    guard case .found(let app) = AppIndex.shared.resolve(implied), app.bundleId != frontApp?.bundleId
+    else { return nil }
     return InstantPlan(
         steps: [.open(app: app)], continues: false,
         note: "app implication: \(implied) implies \(app.name)"

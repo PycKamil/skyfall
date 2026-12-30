@@ -12,7 +12,19 @@ import SkyfallSession
 
 /// Files that are downloaded and removed together.
 public struct ModelPackage: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case language, voice, qwen3ASR, tts }
+    public enum Kind: String, Sendable {
+        case language, voice, qwen3ASR, peelListen, tts
+
+        /// The speech engine that runs on it.
+        public var speechEngine: VoiceEngineKind? {
+            switch self {
+            case .voice: .parakeet
+            case .qwen3ASR: .qwen3ASR
+            case .peelListen: .peelListen
+            case .language, .tts: nil
+            }
+        }
+    }
 
     public var kind: Kind
     public var artifacts: [ModelArtifact]
@@ -40,12 +52,13 @@ extension OnboardingController {
             ModelPackage(kind: .language, artifacts: lock.model),
             ModelPackage(kind: .voice, artifacts: lock.voice),
             ModelPackage(kind: .qwen3ASR, artifacts: lock.qwen3ASRStack),
+            ModelPackage(kind: .peelListen, artifacts: lock.peelListenStack),
             ModelPackage(kind: .tts, artifacts: lock.tts),
         ].filter { !$0.artifacts.isEmpty }
     }
 
     /// Artifact IDs shared across more than one package (for example the
-    /// sherpa-onnx runtime and Silero VAD shared by Parakeet and Qwen3-ASR).
+    /// sherpa-onnx runtime and Silero VAD shared by the speech models).
     var sharedArtifactIDs: Set<String> {
         var counts: [String: Int] = [:]
         for package in packages {
@@ -102,20 +115,25 @@ extension OnboardingController {
         return received > 0 ? .partial(received: received) : .notInstalled
     }
 
+    private func package(of engine: VoiceEngineKind) -> ModelPackage? {
+        packages.first { $0.kind.speechEngine == engine }
+    }
+
+    private func hasAllFiles(_ package: ModelPackage) -> Bool {
+        package.artifacts.allSatisfy { manager.isPresent($0, modelsRoot: modelsRoot) }
+    }
+
+    /// True when the engine can listen now: its files are here, or it is part of macOS.
+    public func isReady(_ engine: VoiceEngineKind) -> Bool {
+        engine == .appleSpeechAnalyzer || package(of: engine).map(hasAllFiles) == true
+    }
+
     /// The speech engine to use when `chosen` has no model on this Mac and
     /// another one has. A download that was begun is still waited for.
     public func usableSpeechEngine(insteadOf chosen: VoiceEngineKind) -> VoiceEngineKind {
-        func package(_ engine: VoiceEngineKind) -> ModelPackage? {
-            let kind: ModelPackage.Kind? = switch engine {
-            case .parakeet: .voice
-            case .qwen3ASR: .qwen3ASR
-            case .appleSpeechAnalyzer: nil
-            }
-            return packages.first { $0.kind == kind }
-        }
-        guard let own = package(chosen), status(of: own) == .notInstalled else { return chosen }
+        guard let own = package(of: chosen), status(of: own) == .notInstalled else { return chosen }
         return VoiceEngineKind.allCases.first { engine in
-            package(engine)?.artifacts.allSatisfy { manager.isPresent($0, modelsRoot: modelsRoot) } == true
+            package(of: engine).map(hasAllFiles) == true
         } ?? chosen
     }
 

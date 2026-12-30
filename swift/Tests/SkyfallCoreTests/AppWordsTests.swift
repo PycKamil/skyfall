@@ -430,6 +430,12 @@ private var safariPage: [Element] {
             frontApp: front("Finder")
         ) == nil
     )
+    #expect(
+        impliedAppPlan(
+            "Open the receipts folder in Finder", elements: [],
+            frontApp: FrontAppInfo(name: "访达", bundleId: "com.apple.finder")
+        ) == nil
+    )
 }
 
 /// The object ends at a site indicator: the words after it name the

@@ -174,6 +174,31 @@ enum Snapshots {
             }
         }
 
+        for group in ModelGroup.allCases {
+            settings.modelGroup = group
+            try renderInWindow(
+                settings.snapshotView(.models),
+                size: NSSize(width: SettingsTab.width, height: SettingsTab.models.height), dark: group == .replies,
+                l10n: l10n, to: dir, name: "settings-models-\(group.rawValue)"
+            )
+        }
+        settings.modelGroup = .language
+
+        // An engine that is ready, and one whose model is not on this Mac.
+        if let models = settings.models {
+            for engine in [VoiceEngineKind.appleSpeechAnalyzer, .parakeet] {
+                try renderInWindow(
+                    Form {
+                        Section(l10n.string("voice.speech", table: .settings)) {
+                            SpeechEngineRows(engine: .constant(engine), library: models, state: models.state, showModels: {})
+                        }
+                    }.formStyle(.grouped),
+                    size: NSSize(width: SettingsTab.width, height: 180), dark: false,
+                    l10n: l10n, to: dir, name: "settings-voice-engine-\(engine.rawValue)"
+                )
+            }
+        }
+
         if let models = settings.models {
             let example = ModelRelease(
                 version: "1.1", file: "", url: "", sha256: "", bytes: 3_193_123_456,

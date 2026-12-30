@@ -34,6 +34,7 @@ final class FakeModel: Model, @unchecked Sendable {
     var decideQueue: [ModelDecision] = []
     /// Ordered `decideShuffled` answers popped before `shuffledResult`.
     var shuffledQueue: [ModelDecision] = []
+    private(set) var generatedPrompts: [String] = []
     var generateReply = "fake answer"
     /// Ordered `generate` answers popped before `generateReply`.
     var generateQueue: [String] = []
@@ -83,6 +84,7 @@ final class FakeModel: Model, @unchecked Sendable {
         return verification
     }
     func generate(_ prompt: String, maxTokens: Int) throws -> String {
+        generatedPrompts.append(prompt)
         return generateQueue.isEmpty ? generateReply : generateQueue.removeFirst()
     }
     /// A reply written in pieces: each is the whole text so far. `onPart` runs

@@ -18,6 +18,8 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
     case parakeet
     /// Qwen3-ASR 0.6B int8 via sherpa-onnx (Mandarin, English and mixed speech).
     case qwen3ASR
+    /// Peel Listen 1 (71 MB) via sherpa-onnx, English only.
+    case peelListen
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
 
@@ -25,14 +27,16 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
         switch self {
         case .parakeet: return "Parakeet TDT 0.6B int8"
         case .qwen3ASR: return "Qwen3-ASR 0.6B int8"
+        case .peelListen: return "Peel Listen 1 int8"
         case .appleSpeechAnalyzer: return "Apple SpeechAnalyzer"
         }
     }
 
     public var detail: String {
         switch self {
-        case .parakeet: return "Recommended · best at general commands, needs a download"
+        case .parakeet: return "Recommended · 25 European languages, needs a download"
         case .qwen3ASR: return "Mandarin, English and mixed speech · needs a download"
+        case .peelListen: return "English only · small and fast, needs a download"
         case .appleSpeechAnalyzer: return "Best at the names of your apps · on this Mac, no extra model"
         }
     }

@@ -238,6 +238,29 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(isSecretField("输入密码"))
         #expect(!isSecretField("名稱"))
     }
+
+    @Test func appRequests() {
+        #expect(Language.appRequest(in: "打开微信") == AppRequest(verb: .open, name: "微信"))
+        #expect(Language.appRequest(in: "打开 ego lite") == AppRequest(verb: .open, name: "ego lite"))
+        #expect(Language.appRequest(in: "帮我打开 IntelliJ IDEA。") == AppRequest(verb: .open, name: "intellij idea"))
+        #expect(Language.appRequest(in: "切換到 Safari") == AppRequest(verb: .open, name: "safari"))
+        #expect(Language.appRequest(in: "退出微信") == AppRequest(verb: .quit, name: "微信"))
+        #expect(Language.appRequest(in: "请关闭 ego lite") == AppRequest(verb: .quit, name: "ego lite"))
+        #expect(Language.appRequest(in: "打开") == nil)
+    }
+
+    @Test("Closing something that is no app quits nothing", arguments: ["关闭窗口", "关闭这个窗口", "關閉視窗", "关闭"])
+    func closesNoApp(task: String) {
+        let args = ActArgs(
+            task: task, treeFile: nil, image: nil, threshold: 0.9, noVision: false, shortlist: nil,
+            model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+        )
+        let quits = instantPlan(args, elements: [], keymap: nil, frontApp: nil)?.steps.contains { step in
+            if case .press(let combo) = step { return combo.keys == "cmd+q" }
+            return false
+        } ?? false
+        #expect(!quits)
+    }
 }
 
 @Suite struct SpanishSafetyTests {

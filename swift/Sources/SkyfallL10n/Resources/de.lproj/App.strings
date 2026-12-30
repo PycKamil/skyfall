@@ -26,6 +26,7 @@
 "voice.runtime" = "Laufzeitumgebung für Sprache";
 "voice.parakeet" = "Sprachmodell Parakeet";
 "voice.qwen3ASR" = "Sprachmodell Qwen3-ASR";
+"voice.peelListen" = "Sprachmodell Peel Listen";
 "voice.detector" = "Stimmerkennung";
 "voice.missing" = "Sprache aus. Nicht installiert: %@. Lade es unter „Einstellungen“ › „Modelle“";
 "voice.microphone" = "Mikrofon";

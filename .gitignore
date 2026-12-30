@@ -17,7 +17,7 @@
 # Voice fixtures: 50 MB of synthesized speech, regenerated locally with
 # scripts/make_voice_wavs.sh; the raw per-run JSONL stays out too.
 /bench/voice/wavs/
-/bench/voice/echo-reply.wav
+/bench/voice/echo-reply-say.wav
 *.jsonl
 
 # Natural-command fixtures: 24 kHz speech rendered by

@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SkyfallOnboarding
+import SkyfallSession
 import XCTest
 
 // ---------------------------------------------------------------------------
@@ -600,6 +601,26 @@ final class OnboardingControllerTests: XCTestCase {
         }
         XCTAssertEqual(subject.status(of: qwenPkg), .installed)
         XCTAssertEqual(subject.status(of: parakeetPkg), .notInstalled)
+    }
+
+    func testPeelListenIsUsedAndRemovedWithoutTouchingParakeet() throws {
+        let artifacts = sharedVoiceArtifacts() + [
+            artifact(id: "peel", group: "peellisten", dest: "voice", archive: "peel-listen-1-71mb.tar.bz2"),
+        ]
+        let subject = try controller(artifacts)
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        let peel = try XCTUnwrap(subject.packages.first { $0.kind == .peelListen })
+        for item in peel.artifacts { try installFake(item, manager: subject.manager) }
+        XCTAssertEqual(subject.status(of: peel), .installed)
+        // Settings offers only these.
+        XCTAssertEqual(VoiceEngineKind.allCases.filter(subject.isReady), [.peelListen, .appleSpeechAnalyzer])
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .parakeet), .peelListen)
+
+        for item in parakeet.artifacts { try installFake(item, manager: subject.manager) }
+        _ = subject.remove(peel)
+        XCTAssertEqual(subject.status(of: peel), .notInstalled)
+        XCTAssertEqual(subject.status(of: parakeet), .installed)
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .peelListen), .parakeet)
     }
 
     /// The shared files are part of both packages, but only the one that was

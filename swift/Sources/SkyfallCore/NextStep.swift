@@ -24,6 +24,8 @@ public enum NextStep: Sendable {
     case complete
     /// The request leaves something open that only the person can say.
     case ask(String)
+    /// The request asks for something Skyfall cannot do.
+    case refuse(String)
     /// It is not, or nobody can tell, and no step stands out.
     case stuck
 }
@@ -285,9 +287,20 @@ private func renamed(_ goal: String) -> String? {
     return part[to.upperBound...].trimmingCharacters(in: CharacterSet(charactersIn: "\"\u{201C}\u{201D}' "))
 }
 
+/// One request's last answer to "what words should I type?". The live loop
+/// uses it under the same lock as the model. Never reuse a screen decision.
+public final class PlannerPayloadCache {
+    fileprivate weak var model: (any Model)?
+    fileprivate var last: (goal: String, asked: String, text: String?)?
+
+    public init() {}
+}
+
 /// The text the goal wants typed; nil when it names none. The model only
 /// points at it: text that is not in the request is dropped, not typed.
-func goalPayload(_ goal: String, done: [String] = [], model: any Model) throws -> String? {
+func goalPayload(
+    _ goal: String, done: [String] = [], model: any Model, cache: PlannerPayloadCache? = nil
+) throws -> String? {
     // "Click search" names a button, and "add one" was the button's label
     // when a click on it is already done: neither carries text.
     let clicked = done.filter { $0.hasPrefix("click ") }.flatMap(words)
@@ -303,13 +316,28 @@ func goalPayload(_ goal: String, done: [String] = [], model: any Model) throws -
     // Ask only from the part that types on: "open the issues and find the
     // login bug" types "login bug".
     let asked = goal.range(of: typing).map { String(goal[$0.lowerBound...]) } ?? goal
+    // Clicks can change which part carries text. Only reuse an answer
+    // after selecting that part again, for the same request and model.
+    if let last = cache?.last, cache?.model === model,
+        last.goal.utf8.elementsEqual(goal.utf8), last.asked.utf8.elementsEqual(asked.utf8) {
+        return last.text
+    }
     let reply = try model.generate(payloadPrompt(asked), maxTokens: 32)
     let line = (reply.split(whereSeparator: \.isNewline).first.map(String.init) ?? "")
         .trimmingCharacters(in: CharacterSet(charactersIn: "\"\u{201C}\u{201D}'. "))
-    guard !line.isEmpty, line.lowercased() != "none" else { return nil }
-    // The request's own spelling, when the words appear in it in a row.
-    return goal.range(of: line, options: [.caseInsensitive, .diacriticInsensitive])
-        .map { String(goal[$0]) }
+    // Keep the request's own spelling. Only an explicit "none" is a
+    // reusable negative answer. Empty or invented text can be retried.
+    let text: String?
+    if line.lowercased() == "none" {
+        text = nil
+    } else {
+        guard !line.isEmpty, let range = goal.range(of: line, options: [.caseInsensitive, .diacriticInsensitive])
+        else { return nil }
+        text = String(goal[range])
+    }
+    cache?.model = model
+    cache?.last = (goal, asked, text)
+    return text
 }
 
 /// The parts of a request, in order. A connector inside the text to type
@@ -385,7 +413,7 @@ private func phrasings(of part: String, done: [String], appName: String?) -> [St
 /// app's closed menus.
 public func planNextStep(
     goal: String, done: [String], elements: [Element], appName: String?, model: any Model,
-    threshold: Double? = nil, menus: () -> [Element] = { [] }
+    threshold: Double? = nil, payloadCache: PlannerPayloadCache? = nil, menus: () -> [Element] = { [] }
 ) throws -> PlannedStep {
     // Looking around is no progress: what it brings up has to be as clear as
     // a first step.
@@ -397,7 +425,7 @@ public func planNextStep(
     }.map(\.text)
     // Text already typed is in the history; no need to ask for it again.
     var payload = try done.compactMap(typedText).last { !fieldTexts.contains($0) }
-        ?? goalPayload(goal, done: done, model: model)
+        ?? goalPayload(goal, done: done, model: model, cache: payloadCache)
     if let text = payload, fieldTexts.contains(text) { payload = nil }
     let parts = withSharedSwitchVerb(fieldAwareParts(goal, payload: payload))
     // The same words may turn up again: "search for headphones and open the
@@ -434,6 +462,14 @@ public func planNextStep(
         if let combo = keyRequest(part) { return !hasPressed(combo, asOf: index) }
         if windowCommand(part) != nil { return !hasMoved(asOf: index) }
         guard let wanted = switchRequest(part) else {
+            // "Start Test" shares a word with "End Test". When a later
+            // request names a button on screen, look for its own click.
+            if index > 0, let target = Language.clickTarget(part) {
+                let label = normalizeLabel(target)
+                if elements.contains(where: { $0.enabled && $0.role == "AXButton" && normalizeLabel($0.label) == label }) {
+                    return !hasClicked(label, done.map(normalizeLabel))
+                }
+            }
             return !isFinished(part: part, payload: text(of: part), done: done, appName: appName)
         }
         // The switch itself says whether it is done. Out of view, the history
@@ -546,6 +582,9 @@ public func planNextStep(
         if let command = menuCommand(part, screen: elements, menus: menus),
             windowCommand(part) != nil || !hasClicked(command.label, done) {
             return PlannedStep(step: .click(command))
+        }
+        if refusesWindowSize(part, screen: usable, menus: menus) {
+            return PlannedStep(step: .refuse(windowSizeRefusal))
         }
         let (offered, overflow) = screenCandidates(
             windowCommand(part) == nil ? usable

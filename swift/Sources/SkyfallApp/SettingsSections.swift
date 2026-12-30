@@ -317,7 +317,9 @@ struct SpeechLanguageRow: View {
                  ? l10n.string("voice.language.detail", table: .settings)
                  : engine == .qwen3ASR
                  ? l10n.string("voice.language.qwen3ASR", table: .settings)
-                 : l10n.string("voice.language.apple", table: .settings))
+                 : engine == .peelListen
+                 ? l10n.string("voice.language.peelListen", table: .settings)
+                 : l10n.string("voice.language.parakeet", table: .settings))
         }
         .pickerStyle(.menu)
         .disabled(engine != .appleSpeechAnalyzer)

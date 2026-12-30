@@ -33,6 +33,21 @@ import Testing
         #expect(try plan(task)?.confirmation == false)
     }
 
+    @Test("Closing a tab in Chinese presses cmd+w in a browser")
+    func chineseCloseTab() throws {
+        #expect(parseRequest("关闭页签") == .single(.closeTab))
+        #expect(parseRequest("关闭标签页") == .single(.closeTab))
+        #expect(parseRequest("关闭页面") == .single(.closeTab))
+        #expect(parseRequest("关闭当前页面") == .single(.closeTab))
+        #expect(parseRequest("關閉頁面") == .single(.closeTab))
+        #expect(parseRequest("关闭页签。") == .single(.closeTab))
+        #expect(try keys("关闭页签") == ["cmd+w"])
+        #expect(try keys("关闭页面") == ["cmd+w"])
+        let ego = FrontAppInfo(name: "ego lite", bundleId: "com.citrolabs.ego.lite")
+        #expect(try keys("关闭页签", front: ego) == ["cmd+w"])
+        #expect(try plan("关闭页签", front: ego)?.confirmation == false)
+    }
+
     @Test("Closing a named app window closes the current window", arguments: [
         "close Activity Monitor window", "close this Activity Monitor window",
         "close that Activity Monitor window", "close the Activity Monitor window",

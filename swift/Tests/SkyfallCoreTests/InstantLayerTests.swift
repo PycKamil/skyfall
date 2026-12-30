@@ -90,6 +90,24 @@ struct GrammarTests {
         #expect(parseRequest("scroll down and do the dishes") == nil)
     }
 
+    @Test("Chinese compound requests open an app and a site")
+    func chineseCompound() {
+        #expect(parseRequest("打开 Google 官网")
+            == .single(.openURL(url: "https://www.google.com", browser: nil)))
+        #expect(parseRequest("打开 google.com")
+            == .single(.openURL(url: "https://google.com", browser: nil)))
+        #expect(parseRequest("打开 ego lite 并打开 Google 官网")
+            == .compound([
+                .open(names: ["ego lite"]),
+                .openURL(url: "https://www.google.com", browser: nil),
+            ]))
+        #expect(parseRequest("打开 ego lite，打开 Google 官网")
+            == .compound([
+                .open(names: ["ego lite"]),
+                .openURL(url: "https://www.google.com", browser: nil),
+            ]))
+    }
+
     @Test func openListKeepsTheRemainder() {
         // Name tokens split on " and " / ",": the remainder keeps its words.
         #expect(parseRequest("open calculator and add 2 and 2") == .openList(names: ["calculator", "add 2", "2"]))
@@ -381,6 +399,19 @@ struct AppIndexTests {
         for word in ["the", "The", "a", "an", "my"] { #expect(index.resolve(word) == .none) }
         #expect(index.resolve("the unarchiver").singleApp?.name == "The Unarchiver")
         #expect(index.resolve("unarchiver").singleApp?.name == "The Unarchiver")
+    }
+
+    @Test("A plural finds the app, a longer word that only begins like it does not")
+    func pluralsNameTheApp() {
+        let index = AppIndex(scanDirs: [], running: [
+            AppRef(bundleId: "com.fake.backup", name: "Time Machine", url: nil),
+            AppRef(bundleId: "com.fake.map", name: "Map Viewer", url: nil),
+            AppRef(bundleId: "com.fake.box", name: "Box Drive", url: nil),
+        ])
+        for word in ["timer", "the timer", "timers", "timed"] { #expect(index.resolve(word) == .none, "\(word)") }
+        #expect(index.resolve("time").singleApp?.name == "Time Machine")
+        #expect(index.resolve("maps").singleApp?.name == "Map Viewer")
+        #expect(index.resolve("boxes").singleApp?.name == "Box Drive")
     }
 
     @Test("Helpers that run inside other apps are not apps to open")
