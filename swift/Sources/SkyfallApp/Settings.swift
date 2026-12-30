@@ -228,7 +228,7 @@ final class SettingsController {
     var onAgentsChange: ((AgentSettings) -> Void)?
     var onCheckForUpdates: (() -> Void)?
     var onActivationChange: ((VoiceActivation) -> Void)?
-    var onTypeShortcutChange: ((TypeShortcut) -> Void)?
+    var onTypeShortcutChange: ((TypeShortcut) -> Bool)?
     var onVoiceEngineChange: ((VoiceEngineKind) -> Void)?
     var onFasterAnswersChange: (() -> Void)?
     var onInputDeviceChange: (() -> Void)?
@@ -407,8 +407,14 @@ final class SettingsController {
                 self.refresh()
             }),
             typeShortcut: Binding(get: { self.typeShortcut }, set: {
+                guard $0 != self.typeShortcut else { return }
+                guard self.onTypeShortcutChange?($0) != false else {
+                    let alert = NSAlert()
+                    alert.messageText = self.l10n.string("shortcuts.unavailable", table: .settings)
+                    alert.runModal()
+                    return
+                }
                 self.typeShortcut = $0
-                self.onTypeShortcutChange?($0)
                 self.refresh()
             }),
             voiceEngine: Binding(get: { self.voiceEngine }, set: {
@@ -613,13 +619,21 @@ private struct SettingsPane: View {
             .pickerStyle(.menu)
         }
         Section(l10n.string("shortcuts.title", table: .settings)) {
-            Picker(selection: $typeShortcut) {
-                ForEach(TypeShortcut.allCases, id: \.self) { Text($0.title(l10n: l10n)).tag($0) }
+            LabeledContent {
+                Menu(typeShortcut.title(l10n: l10n)) {
+                    ForEach(TypeShortcut.allCases, id: \.self) { shortcut in
+                        Button(shortcut.title(l10n: l10n)) { typeShortcut = shortcut }
+                    }
+                    Divider()
+                    Button(l10n.string("shortcuts.custom", table: .settings)) {
+                        if let shortcut = TypeShortcut.record(l10n: l10n) { typeShortcut = shortcut }
+                    }
+                }
+                .fixedSize()
             } label: {
                 Text(l10n.string("shortcuts.type", table: .settings))
                 Text(l10n.string("shortcuts.detail", table: .settings))
             }
-            .pickerStyle(.menu)
             LabeledContent(
                 l10n.string("shortcuts.hold", table: .settings), value: l10n.string("shortcuts.hold.keys", table: .settings)
             )

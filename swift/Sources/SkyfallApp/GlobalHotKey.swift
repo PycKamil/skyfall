@@ -4,21 +4,90 @@ import SkyfallL10n
 
 /// The shortcut that opens the text field from any app. While it is set, no
 /// other app gets that key, so it can be changed or turned off.
-enum TypeShortcut: String, CaseIterable {
+enum TypeShortcut: Hashable {
+    case custom(code: UInt16, flags: UInt, key: String)
+
+    static let presets: [String: Self] = [
+        "controlSpace": .controlSpace, "controlShiftSpace": .controlShiftSpace,
+        "commandShiftSpace": .commandShiftSpace, "off": .off,
+    ]
+    static let allCases: [Self] = [.controlSpace, .controlShiftSpace, .commandShiftSpace, .off]
     case controlSpace, controlShiftSpace, commandShiftSpace, off
 
     static let defaultsKey = "skyfall.typeShortcut"
 
     static func saved(in defaults: UserDefaults = .standard) -> TypeShortcut {
-        defaults.string(forKey: defaultsKey).flatMap(Self.init) ?? .controlSpace
+        if let name = defaults.string(forKey: defaultsKey) { return presets[name] ?? .controlSpace }
+        guard let value = defaults.dictionary(forKey: defaultsKey),
+              let code = value["code"] as? UInt16, let flags = value["flags"] as? UInt,
+              let key = value["key"] as? String else { return .controlSpace }
+        return recorded(code: code, flags: .init(rawValue: flags), key: key) ?? .controlSpace
     }
 
-    func save(in defaults: UserDefaults = .standard) { defaults.set(rawValue, forKey: Self.defaultsKey) }
+    func save(in defaults: UserDefaults = .standard) {
+        if case let .custom(code, flags, key) = self {
+            defaults.set(["code": code, "flags": flags, "key": key] as [String: Any],
+                         forKey: Self.defaultsKey)
+        } else {
+            defaults.set(Self.presets.first { $0.value == self }?.key, forKey: Self.defaultsKey)
+        }
+    }
+
+    static func recorded(code: UInt16, flags: NSEvent.ModifierFlags, key: String) -> Self? {
+        let modifiers = flags.intersection([.command, .option, .control, .shift])
+        guard !modifiers.isDisjoint(with: [.command, .option, .control]) else { return nil }
+        if code == kVK_Space {
+            guard modifiers != .option else { return nil }
+            return allCases.first { $0.menuModifiers == modifiers }
+                ?? .custom(code: code, flags: modifiers.rawValue, key: " ")
+        }
+        guard code < 128, code != kVK_Escape, key.count == 1,
+              key.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0)
+                  && !CharacterSet.whitespacesAndNewlines.contains($0)
+                  && !(0xF700...0xF8FF).contains($0.value) }) else { return nil }
+        return .custom(code: code, flags: modifiers.rawValue, key: key)
+    }
+
+    @MainActor static func record(l10n: L10n) -> Self? {
+        let alert = NSAlert()
+        alert.messageText = l10n.string("shortcuts.record", table: .settings)
+        alert.informativeText = l10n.string("shortcuts.instructions", table: .settings)
+        alert.addButton(withTitle: l10n.string("cancel", table: .settings))
+        var result: Self?
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window === alert.window else { return event }
+            if event.keyCode == kVK_Escape {
+                NSApp.abortModal()
+            } else if !event.isARepeat, let key = event.characters(byApplyingModifiers: []),
+                      let shortcut = recorded(code: event.keyCode, flags: event.modifierFlags, key: key) {
+                result = shortcut
+                NSApp.stopModal()
+            } else {
+                NSSound.beep()
+            }
+            return nil
+        }
+        defer { if let monitor { NSEvent.removeMonitor(monitor) } }
+        alert.runModal()
+        return result
+    }
+
+    var menuKey: String {
+        switch self {
+        case let .custom(_, _, key): key
+        case .off: ""
+        default: " "
+        }
+    }
 
     var title: String { title(l10n: .english) }
 
     func title(l10n: L10n) -> String {
         switch self {
+        case let .custom(_, _, key):
+            (menuModifiers.contains(.control) ? "⌃" : "") + (menuModifiers.contains(.option) ? "⌥" : "")
+                + (menuModifiers.contains(.shift) ? "⇧" : "") + (menuModifiers.contains(.command) ? "⌘" : "")
+                + (key == " " ? l10n.string("shortcuts.space", table: .settings) : key.uppercased())
         case .controlSpace: l10n.string("shortcuts.control", table: .settings)
         case .controlShiftSpace: l10n.string("shortcuts.controlShift", table: .settings)
         case .commandShiftSpace: l10n.string("shortcuts.commandShift", table: .settings)
@@ -28,6 +97,7 @@ enum TypeShortcut: String, CaseIterable {
 
     var menuModifiers: NSEvent.ModifierFlags {
         switch self {
+        case let .custom(_, flags, _): .init(rawValue: flags)
         case .controlSpace: .control
         case .controlShiftSpace: [.control, .shift]
         case .commandShiftSpace: [.command, .shift]
@@ -38,15 +108,16 @@ enum TypeShortcut: String, CaseIterable {
     @MainActor func hotKey(
         l10n: L10n = .english, released: (() -> Void)? = nil, _ pressed: @escaping () -> Void
     ) -> GlobalHotKey? {
-        let modifiers: Int
-        switch self {
-        case .controlSpace: modifiers = controlKey
-        case .controlShiftSpace: modifiers = controlKey | shiftKey
-        case .commandShiftSpace: modifiers = cmdKey | shiftKey
-        case .off: return nil
-        }
+        guard self != .off else { return nil }
+        var code = UInt32(kVK_Space)
+        if case let .custom(keyCode, _, _) = self { code = UInt32(keyCode) }
+        var modifiers = 0
+        if menuModifiers.contains(.control) { modifiers |= controlKey }
+        if menuModifiers.contains(.option) { modifiers |= optionKey }
+        if menuModifiers.contains(.command) { modifiers |= cmdKey }
+        if menuModifiers.contains(.shift) { modifiers |= shiftKey }
         return GlobalHotKey(
-            keyCode: UInt32(kVK_Space), modifiers: UInt32(modifiers),
+            keyCode: code, modifiers: UInt32(modifiers),
             l10n: l10n, released: released, pressed: pressed
         )
     }

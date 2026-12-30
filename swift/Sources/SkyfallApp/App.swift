@@ -1218,7 +1218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.showsIdleBar = nil
             self.renderPanels(snapshot: self.store.snapshot)
         }
-        settings.onTypeShortcutChange = { [weak self] _ in self?.installTypeShortcut() }
+        settings.onTypeShortcutChange = { [weak self] in self?.installTypeShortcut($0) ?? false }
         settings.onVoiceEngineChange = { [weak self] _ in
             guard let self, !self.demo else { return }
             self.startSession(demo: false)
@@ -1255,7 +1255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         installOnboarding()
         installMenuBar()
-        installTypeShortcut()
+        _ = installTypeShortcut(settings.typeShortcut)
         installUpdates()
 
         // --onboarding-autopilot: walk the onboarding steps without a user
@@ -2085,14 +2085,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The shortcut from Settings, in every app and in the menu.
-    private func installTypeShortcut() {
-        guard !focusTest else { return }
-        let shortcut = settings.typeShortcut
-        // The old one goes first, or the new one may be refused.
-        typeHotKey = nil
-        typeHotKey = shortcut.hotKey { [weak self] in self?.typeOverAnything() }
-        typeMenuItem?.keyEquivalent = shortcut == .off ? "" : " "
+    private func installTypeShortcut(_ shortcut: TypeShortcut) -> Bool {
+        guard !focusTest else { return true }
+        let replacement = shortcut.hotKey { [weak self] in self?.typeOverAnything() }
+        guard shortcut == .off || replacement != nil else { return false }
+        typeHotKey = replacement
+        typeMenuItem?.keyEquivalent = shortcut.menuKey
         typeMenuItem?.keyEquivalentModifierMask = shortcut.menuModifiers
+        return true
     }
 
     /// Registering a Carbon hot key captures both edges before the front app

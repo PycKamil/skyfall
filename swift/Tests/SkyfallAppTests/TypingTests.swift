@@ -303,6 +303,33 @@ import Testing
         #expect(TypeShortcut.commandShiftSpace.hotKey {} != nil)
     }
 
+    @Test func customTypingShortcutRoundTrips() throws {
+        let suite = "skyfall.custom.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let shortcut = try #require(TypeShortcut.recorded(
+            code: UInt16(kVK_ANSI_K), flags: [.command, .option, .capsLock], key: "k"
+        ))
+        #expect(shortcut.menuModifiers == [.command, .option])
+        _ = NSApplication.shared
+        #expect(shortcut.hotKey {} != nil)
+        #expect(shortcut.menuKey == "k")
+        #expect(shortcut.title == "⌥⌘K")
+        shortcut.save(in: defaults)
+        #expect(TypeShortcut.saved(in: defaults) == shortcut)
+        TypeShortcut.off.save(in: defaults)
+        #expect(defaults.string(forKey: TypeShortcut.defaultsKey) == "off")
+    }
+
+    @Test func recordingProtectsTypingAndVoiceShortcuts() {
+        let space = UInt16(kVK_Space)
+        #expect(TypeShortcut.recorded(code: space, flags: .control, key: " ") == .controlSpace)
+        #expect(TypeShortcut.recorded(code: space, flags: .option, key: " ") == nil)
+        #expect(TypeShortcut.recorded(code: UInt16(kVK_Escape), flags: [.command, .shift], key: "") == nil)
+        #expect(TypeShortcut.recorded(code: 0, flags: .shift, key: "a") == nil)
+        #expect(TypeShortcut.recorded(code: 0, flags: [], key: "a") == nil)
+    }
+
     // MARK: What the field covers
 
     @Test func anErrorUnderTheFieldShowsInItAndOnTheCard() {
