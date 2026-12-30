@@ -179,8 +179,18 @@ public struct AppIndex: Sendable {
         self.defaultBrowser = defaultBrowser
         localNames = installed.localNames
         var byBundle = installed.byBundle
-        for app in running where byBundle[app.bundleId] == nil {
-            byBundle[app.bundleId] = app
+        for app in running {
+            if let existing = byBundle[app.bundleId] {
+                if app.name != existing.name {
+                    var names = localNames[app.bundleId] ?? []
+                    if !names.contains(app.name) {
+                        names.append(app.name)
+                        localNames[app.bundleId] = names
+                    }
+                }
+            } else {
+                byBundle[app.bundleId] = app
+            }
         }
         apps = byBundle.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         // Build after merging running apps, whether the scan was cached or fresh.
@@ -214,6 +224,15 @@ public struct AppIndex: Sendable {
         return AppRef(bundleId: bundleId, name: name, url: url.path)
     }
 
+    /// macOS bundles store Chinese under region/script tags (`zh_CN`, `zh-Hans`,
+    /// `zh_TW`, `zh_HK`, `zh-Hant`) rather than bare `zh`.
+    static let localNameCodes: [String] = Language.translated.flatMap { code in
+        switch code {
+        case "zh": ["zh", "zh_CN", "zh-Hans", "zh_TW", "zh_HK", "zh-Hant"]
+        default: [code]
+        }
+    }
+
     /// The translated names of an app: from one table for all languages, as Apple's apps have
     /// it, or from a file for each.
     private static func readLocalNames(_ url: URL) -> [String] {
@@ -222,9 +241,12 @@ public struct AppIndex: Sendable {
             return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         }
         let table = dictionary("InfoPlist.loctable")
-        return Language.translated.compactMap { code in
+        var seen: Set<String> = []
+        return localNameCodes.compactMap { code in
             let strings = table?[code] as? [String: Any] ?? dictionary("\(code).lproj/InfoPlist.strings")
-            return (strings?["CFBundleDisplayName"] ?? strings?["CFBundleName"]) as? String
+            guard let name = (strings?["CFBundleDisplayName"] ?? strings?["CFBundleName"]) as? String,
+                  seen.insert(name).inserted else { return nil }
+            return name
         }
     }
 
@@ -242,8 +264,8 @@ public struct AppIndex: Sendable {
               let json = JSON.parseOptional(text),
               let recorded = json.get("dirs")?.arrayValue,
               let appsValue = json.get("apps")?.arrayValue,
-              // Written before there was another language.
-              json.get("languages")?.arrayValue?.compactMap(\.stringValue) == Language.translated
+              // Written before there was another language or locale mapping.
+              json.get("languages")?.arrayValue?.compactMap(\.stringValue) == localNameCodes
         else { return nil }
         var mtimes: [String: Double] = [:]
         for entry in recorded {
@@ -287,7 +309,7 @@ public struct AppIndex: Sendable {
             ])
         }
         let text = JSON.stringify(.object([
-            ("languages", .array(Language.translated.map { .string($0) })),
+            ("languages", .array(localNameCodes.map { .string($0) })),
             ("dirs", .array(dirEntries)), ("apps", .array(appEntries)),
         ]))
         let directory = cacheURL.deletingLastPathComponent()

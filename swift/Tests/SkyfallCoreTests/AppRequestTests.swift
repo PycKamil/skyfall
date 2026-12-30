@@ -501,3 +501,109 @@ import Testing
         }
     }
 }
+
+@Suite struct ChineseLocalizedAppNameTests {
+    private func makeBundle(
+        in dir: URL,
+        fileName: String,
+        bundleId: String,
+        name: String,
+        loctable: [String: [String: String]]? = nil,
+        lproj: [String: [String: String]] = [:]
+    ) throws {
+        let app = dir.appendingPathComponent(fileName)
+        let contents = app.appendingPathComponent("Contents")
+        let resources = contents.appendingPathComponent("Resources")
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+
+        let info: [String: Any] = ["CFBundleIdentifier": bundleId, "CFBundleName": name]
+        let infoData = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try infoData.write(to: contents.appendingPathComponent("Info.plist"))
+
+        if let loctable {
+            let data = try PropertyListSerialization.data(fromPropertyList: loctable, format: .xml, options: 0)
+            try data.write(to: resources.appendingPathComponent("InfoPlist.loctable"))
+        }
+
+        for (code, entries) in lproj {
+            let folder = resources.appendingPathComponent("\(code).lproj")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let data = try PropertyListSerialization.data(fromPropertyList: entries, format: .xml, options: 0)
+            try data.write(to: folder.appendingPathComponent("InfoPlist.strings"))
+        }
+    }
+
+    @Test("Reads zh_CN/zh_TW/zh_HK from InfoPlist.loctable and zh-Hans/zh-Hant from .lproj")
+    func chineseBundleLocalNames() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .resolvingSymlinksInPath()
+            .appendingPathComponent("skyfall-zh-apps-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        try makeBundle(
+            in: dir,
+            fileName: "Notes.app",
+            bundleId: "com.fake.Notes",
+            name: "Notes",
+            loctable: [
+                "zh_CN": ["CFBundleDisplayName": "备忘录"],
+                "zh_TW": ["CFBundleDisplayName": "備忘錄"],
+            ]
+        )
+        try makeBundle(
+            in: dir,
+            fileName: "WeChat.app",
+            bundleId: "com.fake.WeChat",
+            name: "WeChat",
+            lproj: [
+                "zh-Hans": ["CFBundleDisplayName": "微信"],
+                "zh-Hant": ["CFBundleDisplayName": "微信"],
+            ]
+        )
+
+        let index = AppIndex(scanDirs: [dir], running: [])
+        if case .found(let notes) = index.resolve("备忘录") {
+            #expect(notes.bundleId == "com.fake.Notes")
+            #expect(notes.name == "Notes")
+        } else {
+            Issue.record("Expected Notes for 备忘录")
+        }
+        if case .found(let notesTw) = index.resolve("備忘錄") {
+            #expect(notesTw.bundleId == "com.fake.Notes")
+        } else {
+            Issue.record("Expected Notes for 備忘錄")
+        }
+        if case .found(let wechat) = index.resolve("微信") {
+            #expect(wechat.bundleId == "com.fake.WeChat")
+            #expect(wechat.name == "WeChat")
+        } else {
+            Issue.record("Expected WeChat for 微信")
+        }
+    }
+
+    @Test("Indexes a running app's localizedName even when already installed under its English name")
+    func runningLocalizedNameIndexedForInstalledApp() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .resolvingSymlinksInPath()
+            .appendingPathComponent("skyfall-running-zh-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        try makeBundle(in: dir, fileName: "Calculator.app", bundleId: "com.fake.Calculator", name: "Calculator")
+        let running = [AppRef(bundleId: "com.fake.Calculator", name: "计算器", url: dir.appendingPathComponent("Calculator.app").path)]
+        let index = AppIndex(scanDirs: [dir], running: running)
+
+        if case .found(let calcZh) = index.resolve("计算器") {
+            #expect(calcZh.bundleId == "com.fake.Calculator")
+            #expect(calcZh.name == "Calculator")
+        } else {
+            Issue.record("Expected Calculator for 计算器")
+        }
+        if case .found(let calcEn) = index.resolve("Calculator") {
+            #expect(calcEn.bundleId == "com.fake.Calculator")
+        } else {
+            Issue.record("Expected Calculator for Calculator")
+        }
+    }
+}

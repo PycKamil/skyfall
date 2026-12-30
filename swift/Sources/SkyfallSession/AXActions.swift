@@ -58,6 +58,23 @@ public enum AXActions {
         }
     }
 
+    /// Only the verified AX element can receive this action. Never send
+    /// keystrokes to the focus or a click at the old coordinates.
+    static func performRequiredControl(_ action: PlannedAction, pid: pid_t) -> Bool {
+        guard pid > 0, let target = action.targetElement, let ref = target.ref, AXIsProcessTrusted() else { return false }
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(ref.element, &owner) == .success, owner == pid else { return false }
+        switch action {
+        case .click:
+            return press(ref.element)
+        case .type(let text, _):
+            guard !isDeniedTypedText(text) else { return false }
+            return insert(text, into: ref.element, requiredRole: target.role)
+        default:
+            return false
+        }
+    }
+
     /// Focus `field` and insert `text` through AXSelectedText, falling back to
     /// AXValue only on a non-secure field that is confirmed empty or has its
     /// entire value selected.
@@ -67,10 +84,15 @@ public enum AXActions {
             at: CGPoint(x: field.center.x, y: field.center.y), pid: pid, label: field.label
         )
         guard let hit = found else { return false }
+        return insert(text, into: hit)
+    }
+
+    private static func insert(_ text: String, into hit: AXUIElement, requiredRole: String? = nil) -> Bool {
         AXUIElementSetMessagingTimeout(hit, messagingTimeout)
         let role = string(hit, kAXRoleAttribute as String) ?? ""
         let subrole = string(hit, kAXSubroleAttribute as String)
         let secure = isSecureField(role: role, subrole: subrole)
+        if let requiredRole, role != requiredRole || !isTextField(role) || secure { return false }
         let wasFocused = isTrue(hit, kAXFocusedAttribute as String)
         _ = AXUIElementSetAttributeValue(hit, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         // Safari selects all of a page's field when it gets the focus. Nobody

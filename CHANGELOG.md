@@ -5,6 +5,8 @@
 - **Vietnamese:** Settings › General › Interface Language has Vietnamese, and Skyfall
   follows macOS there. Requests, instant commands and the check for risky buttons
   know Vietnamese too.
+- **Fix:** "Make this window half as wide" says that Skyfall can't resize a window by an
+  amount, instead of clicking the zoom button, which made it full screen.
 
 ## 0.4.1 — 2026-12-29
 

@@ -127,6 +127,8 @@ public struct Decision: Sendable {
     /// Only the person can resolve this choice. A generic router miss can
     /// still go to the planner for the first step of a longer request.
     public private(set) var requiresAnswer = false
+    /// A rule that can act only on the control it selected.
+    public internal(set) var requiredControl: ControlRequest?
     /// Two picks disagreed about `element`. The planner may take another first
     /// step ("forward the flight email" opens the email), but not click this.
     public private(set) var isDisputed = false
@@ -135,6 +137,12 @@ public struct Decision: Sendable {
         actions = [.ask(question: question)]
         self.requiresAnswer = requiresAnswer
         self.isDisputed = isDisputed
+    }
+
+    /// Says why not, and leaves the planner nothing to try instead.
+    mutating func refuse(_ reason: String) {
+        actions = [.decline(reason: reason)]
+        requiresAnswer = true
     }
 
     /// Whether `step` clicks the control the picks disagreed about, or one
@@ -212,6 +220,8 @@ public struct ActArgs {
     public var overflow: [Element] = []
     /// Gets an answer while it is written: the whole text so far each time.
     public var answerProgress: ReplyProgress?
+    /// The control that has the focus, read only for a rule that types there.
+    public var focused: (() -> Element?)?
     /// Last live scroll, so "more" / "again" can repeat it.
     public var lastScroll: (direction: Direction, amount: Int)?
 
@@ -288,6 +298,7 @@ struct InstantPlan {
     /// close-window plan presses ⌘W without confirming ("false"). `nil`
     /// keeps the first-action check.
     var confirmation: Bool? = nil
+    var requiredControl: ControlRequest?
 }
 
 /// One command -> its steps. Keymap commands decline when the frontmost app
@@ -303,14 +314,7 @@ func instantStep(_ command: Command, elements: [Element], keymap: Keymap?, front
     case .type(let text):
         // A fully quoted payload ("type \"hello world\"") types its inner
         // text; the quotes are delimiters, not content.
-        let trimmedText = text.trimmingCharacters(in: .whitespaces)
-        var payload = text
-        for (open, close) in [("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}")]
-        where trimmedText.count >= 2 && trimmedText.hasPrefix(open) && trimmedText.hasSuffix(close) {
-            payload = String(trimmedText.dropFirst().dropLast())
-            break
-        }
-        return [.type(text: payload, into: fieldTarget(elements, task: ""))]
+        return [.type(text: withoutQuotesAround(text), into: fieldTarget(elements, task: ""))]
     case .closeWindow(let name):
         if let name {
             guard let frontApp,
@@ -451,7 +455,9 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
         elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
         return nil
     }
-    guard let parse = parseRequest(args.task) else { return nil }
+    guard let parse = parseRequest(args.task) else {
+        return controlPlan(args, elements: elements, frontApp: frontApp, keymap: keymap)
+    }
     switch parse {
     case .single(let command):
         if case .repeatLast = command {
@@ -702,6 +708,20 @@ public func quotedString(_ task: String) -> String? {
         if !inner.isEmpty { return inner }
     }
     return nil
+}
+
+/// Text to type without the quotes, when they are around all of it.
+func withoutQuotesAround(_ text: String) -> String {
+    let trimmed = text.trimmingCharacters(in: .whitespaces)
+    for (open, close) in [("\"", "\""), ("'", "'"), ("\u{201C}", "\u{201D}")]
+    where trimmed.count >= 2 && trimmed.hasPrefix(open) && trimmed.hasSuffix(close) {
+        return String(trimmed.dropFirst().dropLast())
+    }
+    // French sets a space inside its own.
+    if trimmed.count >= 2, trimmed.hasPrefix("«"), trimmed.hasSuffix("»") {
+        return trimmed.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+    }
+    return text
 }
 
 /// Lowercase, strip punctuation, strip one leading verb and the stop words.
@@ -1332,6 +1352,8 @@ let ADDRESS_BAR_LABELS: Set<String> = [
     "search google or enter address",
     "search with google or enter address", "address bar", "search or type a url",
     "search or type url", "search or enter website name",
+    "barre d adresse et de recherche", "barre d adresse", "champ de recherche intelligente",
+    "recherche ou adresse", "rechercher ou saisir une adresse", "rechercher ou saisir une url",
 ]
 
 /// Words that mark a site's search box, across the languages sites use.
@@ -1342,11 +1364,13 @@ let SEARCH_FIELD_WORDS: Set<String> = [
 ]
 
 /// True when the label names a browser address bar, including Firefox's
-/// "Search with <Engine> or enter address" phrasing for any default engine.
+/// "Search with <Engine> or enter address" phrasing for any default engine, in
+/// English and in French.
 func isAddressBarLabel(_ label: String) -> Bool {
     let plain = plainText(label)
     if ADDRESS_BAR_LABELS.contains(plain) { return true }
     return plain.hasPrefix("search ") && plain.hasSuffix(" or enter address")
+        || plain.hasPrefix("rechercher ") && plain.hasSuffix(" ou saisir une adresse")
 }
 
 /// The page's own search box: the first enabled text field that is not the
@@ -1587,6 +1611,7 @@ private func ruleStages(
             timings: timings, note: plan.note
         )
         decision.actions = plan.steps
+        decision.requiredControl = plan.requiredControl
         decision.continues = plan.continues
         if case .click(let element, let x, let y)? = plan.steps.first {
             decision.element = element

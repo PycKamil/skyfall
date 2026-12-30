@@ -24,6 +24,8 @@ public enum NextStep: Sendable {
     case complete
     /// The request leaves something open that only the person can say.
     case ask(String)
+    /// The request asks for something Skyfall cannot do.
+    case refuse(String)
     /// It is not, or nobody can tell, and no step stands out.
     case stuck
 }
@@ -580,6 +582,9 @@ public func planNextStep(
         if let command = menuCommand(part, screen: elements, menus: menus),
             windowCommand(part) != nil || !hasClicked(command.label, done) {
             return PlannedStep(step: .click(command))
+        }
+        if refusesWindowSize(part, screen: usable, menus: menus) {
+            return PlannedStep(step: .refuse(windowSizeRefusal))
         }
         let (offered, overflow) = screenCandidates(
             windowCommand(part) == nil ? usable
