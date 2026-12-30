@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SkyfallL10n
 import SkyfallSession
 import SwiftUI
@@ -7,12 +8,12 @@ import SwiftUI
 // Settings › Agents: adding Skyfall to an agent's own settings.
 //
 // Claude Code and Codex have a command for it, so Skyfall never writes their
-// files. Cursor has none: its file gets one entry, and is left alone when the
-// result would differ in anything else.
+// files. Cursor and Antigravity edit one JSON file, and leave it alone when
+// the result would differ in anything else.
 // ---------------------------------------------------------------------------
 
 enum AgentClient: String, CaseIterable, Identifiable, Sendable {
-    case claudeCode, codex, cursor
+    case claudeCode, codex, cursor, antigravity
 
     var id: Self { self }
 
@@ -21,26 +22,40 @@ enum AgentClient: String, CaseIterable, Identifiable, Sendable {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .cursor: "Cursor"
+        case .antigravity: "Antigravity"
+        }
+    }
+
+    var editsFile: Bool {
+        switch self {
+        case .cursor, .antigravity: true
+        case .claudeCode, .codex: false
         }
     }
 
     /// Whether an agent that gives itself this name is this one ("claude-code",
-    /// "codex-mcp-client", "cursor-vscode").
+    /// "codex-mcp-client", "cursor-vscode", "antigravity-client").
     func isNamed(_ client: String) -> Bool {
         let name = client.lowercased()
         return switch self {
         case .claudeCode: name.hasPrefix("claude") && name.contains("code")
         case .codex: name.hasPrefix("codex")
         case .cursor: name.hasPrefix("cursor")
+        case .antigravity:
+            name == "antigravity"
+                || name == "antigravity-client"
+                || name == "antigravity-cli"
+                || name == "antigravity-ide"
+                || name == "antigravity acp server"
         }
     }
 
-    /// What the person can run in Terminal instead; nil for Cursor.
+    /// What the person can run in Terminal instead; nil for file-based clients.
     func command(executable: String) -> String? {
         switch self {
         case .claudeCode: AgentSetup.claudeCode.text(executable: executable)
         case .codex: AgentSetup.codex.text(executable: executable)
-        case .cursor: nil
+        case .cursor, .antigravity: nil
         }
     }
 }
@@ -65,17 +80,53 @@ struct AgentInstaller: Sendable {
     var cursorApp: @Sendable () -> URL? = {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.todesktop.230313mzl4w4u92")
     }
+    var antigravityApp: @Sendable () -> URL? = {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity")
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.antigravity-ide")
+    }
     var timeout: TimeInterval = 30
 
+    func app(for client: AgentClient) -> URL? {
+        switch client {
+        case .cursor: cursorApp()
+        case .antigravity: antigravityApp()
+        case .claudeCode, .codex: nil
+        }
+    }
+
     func state(of client: AgentClient, executable: String) -> AgentConnection {
-        guard client == .cursor ? cursorApp() != nil : tool(client) != nil else { return .missing }
+        guard isInstalled(client) else { return .missing }
         return entry(of: client) == Entry(command: executable, servesAgents: true) ? .added : .found
+    }
+
+    private func isInstalled(_ client: AgentClient) -> Bool {
+        switch client {
+        case .claudeCode, .codex: tool(client) != nil
+        case .cursor: cursorApp() != nil
+        case .antigravity: antigravityApp() != nil || tool(.antigravity) != nil || hasAntigravityFiles
+        }
+    }
+
+    private var hasAntigravityFiles: Bool {
+        let files = FileManager.default
+        return [
+            ".gemini/antigravity",
+            ".gemini/antigravity-cli",
+            ".gemini/antigravity-ide",
+        ].contains { relative in
+            let path = home.appending(path: relative).path
+            var isDir: ObjCBool = false
+            guard files.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { return false }
+            return ((try? files.contentsOfDirectory(atPath: path))?.isEmpty) == false
+        }
     }
 
     /// Adds Skyfall, in place of an old entry.
     func connect(_ client: AgentClient, executable: String) throws {
-        if client == .cursor {
-            try editCursor { try MCPFile.adding(command: executable, to: $0) }
+        if client.editsFile {
+            try editJSON(client) {
+                try MCPFile.adding(command: executable, to: $0, checksDisabled: client == .antigravity)
+            }
         } else {
             if entry(of: client) != nil { try run(client, removal(client)) }
             try run(client, addition(client, executable: executable))
@@ -84,9 +135,11 @@ struct AgentInstaller: Sendable {
         guard state(of: client, executable: executable) == .added else { throw AgentConnectError() }
     }
 
-    func remove(_ client: AgentClient) throws {
-        if client == .cursor {
-            try editCursor { try $0.map(MCPFile.removing) }
+    func remove(_ client: AgentClient, expectedCommand: String? = nil) throws {
+        if client.editsFile {
+            try editJSON(client) {
+                try $0.map { try MCPFile.removing(from: $0, expectedCommand: expectedCommand) }
+            }
         } else {
             try run(client, removal(client))
         }
@@ -104,9 +157,23 @@ struct AgentInstaller: Sendable {
     // MARK: Commands
 
     private func tool(_ client: AgentClient) -> URL? {
-        let name = client == .codex ? "codex" : "claude"
-        return (folders ?? usualFolders).lazy.map { $0.appending(path: name) }
-            .first { FileManager.default.isExecutableFile(atPath: $0.path) }
+        let names: [String]
+        switch client {
+        case .claudeCode: names = ["claude"]
+        case .codex: names = ["codex"]
+        case .antigravity: names = ["agy", "antigravity"]
+        case .cursor: return nil
+        }
+        let search = folders ?? usualFolders
+        for name in names {
+            if let found = search.lazy.map({ $0.appending(path: name) }).first(where: { url in
+                var st = stat()
+                return stat(url.path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFREG && access(url.path, X_OK) == 0
+            }) {
+                return found
+            }
+        }
+        return nil
     }
 
     private var usualFolders: [URL] {
@@ -159,11 +226,16 @@ struct AgentInstaller: Sendable {
     struct Entry: Equatable {
         var command: String
         var servesAgents: Bool
+        var disabled = false
     }
 
     private func entry(of client: AgentClient) -> Entry? {
-        guard let data = try? Data(contentsOf: file(of: client)) else { return nil }
-        return client == .codex ? Self.codexEntry(String(decoding: data, as: UTF8.self)) : MCPFile.entry(in: data)
+        let path = file(of: client)
+        guard let target = client.editsFile ? (try? Self.resolveJSONTarget(path)) : path else { return nil }
+        guard let data = try? Data(contentsOf: target) else { return nil }
+        return client == .codex
+            ? Self.codexEntry(String(decoding: data, as: UTF8.self))
+            : MCPFile.entry(in: data, checksDisabled: client == .antigravity)
     }
 
     private func file(of client: AgentClient) -> URL {
@@ -174,6 +246,7 @@ struct AgentInstaller: Sendable {
         case .claudeCode: (folder("CLAUDE_CONFIG_DIR") ?? home).appending(path: ".claude.json")
         case .codex: (folder("CODEX_HOME") ?? home.appending(path: ".codex")).appending(path: "config.toml")
         case .cursor: home.appending(path: ".cursor/mcp.json")
+        case .antigravity: home.appending(path: ".gemini/config/mcp_config.json")
         }
     }
 
@@ -198,14 +271,39 @@ struct AgentInstaller: Sendable {
         return inside ? Entry(command: command ?? "", servesAgents: servesAgents) : nil
     }
 
-    private func editCursor(_ edit: (Data?) throws -> Data?) throws {
-        // A link stays a link: what it points to is written.
-        let file = file(of: .cursor).resolvingSymlinksInPath()
+    /// Resolves `url` without replacing dangling symlinks or non-regular files.
+    private static func resolveJSONTarget(_ url: URL) throws -> URL {
+        var lst = stat()
+        if lstat(url.path, &lst) != 0 {
+            if errno == ENOENT { return url }
+            throw AgentConnectError()
+        }
+        let kind = lst.st_mode & S_IFMT
+        if kind == S_IFREG { return url }
+        if kind == S_IFLNK {
+            var targetSt = stat()
+            guard stat(url.path, &targetSt) == 0, (targetSt.st_mode & S_IFMT) == S_IFREG else {
+                throw AgentConnectError()
+            }
+            return url.resolvingSymlinksInPath()
+        }
+        throw AgentConnectError()
+    }
+
+    private func editJSON(_ client: AgentClient, _ edit: (Data?) throws -> Data?) throws {
+        // A link stays a link: what it points to is written. Dangling links are refused.
+        let file = try Self.resolveJSONTarget(file(of: client))
         let files = FileManager.default
         let old = files.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
         guard let new = try edit(old), new != old else { return }
-        // The file can hold keys of other servers.
-        let mode = try old.map { _ in try files.attributesOfItem(atPath: file.path)[.posixPermissions] } ?? 0o600
+        // The file can hold keys of other servers. Use 0600 for new files and empty
+        // Antigravity placeholders; preserve permissions on established files.
+        let isBlank = old.map(MCPFile.isBlankJSON) ?? true
+        let mode = if old != nil, !(client == .antigravity && isBlank) {
+            try files.attributesOfItem(atPath: file.path)[.posixPermissions]
+        } else {
+            0o600
+        }
         try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try new.write(to: file, options: .atomic)
         try files.setAttributes([.posixPermissions: mode ?? 0o600], ofItemAtPath: file.path)
@@ -215,51 +313,133 @@ struct AgentInstaller: Sendable {
 /// Skyfall's entry in a file with "mcpServers". Edits the text, so that the
 /// order and the layout of everything else stay as they are.
 enum MCPFile {
-    static func entry(in data: Data) -> AgentInstaller.Entry? {
-        guard let entry = servers(of: try? object(data))["skyfall"] else { return nil }
-        let fields = entry as? [String: Any]
+    private static let remoteKeyNames: Set<String> = ["url", "serverurl", "httpurl", "sseurl"]
+
+    private static func isStdioEntry(_ fields: [String: Any]) -> Bool {
+        if fields.keys.contains(where: { remoteKeyNames.contains($0.lowercased()) }) { return false }
+        for key in ["type", "transport"] {
+            if let value = fields[key] {
+                guard let text = value as? String, text.lowercased() == "stdio" else { return false }
+            }
+        }
+        return true
+    }
+
+    static func isBlankJSON(_ data: Data) -> Bool {
+        stripBOM(data).allSatisfy { [9, 10, 13, 32].contains($0) }
+    }
+
+    private static func isJSONBool(_ value: Any) -> Bool {
+        guard let number = value as? NSNumber else { return false }
+        return CFGetTypeID(number) == CFBooleanGetTypeID()
+    }
+
+    private static func isMCPArgs(_ value: Any?) -> Bool {
+        guard let list = value as? [Any], !list.isEmpty, let strings = list as? [String] else { return false }
+        return strings.first == "--mcp"
+    }
+
+    static func entry(in data: Data, checksDisabled: Bool = true) -> AgentInstaller.Entry? {
+        guard let root = try? object(data),
+            let entry = servers(of: root)["skyfall"],
+            let fields = entry as? [String: Any],
+            isStdioEntry(fields),
+            let command = fields["command"] as? String
+        else { return nil }
+        let disabled: Bool
+        if checksDisabled, let raw = fields["disabled"] {
+            guard isJSONBool(raw) else { return nil }
+            disabled = (raw as? Bool) == true
+        } else {
+            disabled = false
+        }
         return AgentInstaller.Entry(
-            command: fields?["command"] as? String ?? "",
-            servesAgents: (fields?["args"] as? [Any])?.contains { $0 as? String == "--mcp" } == true
+            command: command, servesAgents: isMCPArgs(fields["args"]), disabled: disabled
         )
     }
 
-    static func adding(command: String, to data: Data?) throws -> Data {
-        let fields: [String: Any] = ["command": command, "args": ["--mcp"]]
+    static func adding(command: String, to data: Data?, checksDisabled: Bool = true) throws -> Data {
         let quoted = String(decoding: try JSONSerialization.data(
             withJSONObject: command, options: [.fragmentsAllowed, .withoutEscapingSlashes]), as: UTF8.self)
-        let entry = "{ \"command\": \(quoted), \"args\": [\"--mcp\"] }"
-        let data = data.flatMap { $0.allSatisfy { [9, 10, 13, 32].contains($0) } ? nil : $0 } ?? Data("{}\n".utf8)
+        let freshEntry = "{ \"command\": \(quoted), \"args\": [\"--mcp\"] }"
+        let stripped = data.map(stripBOM)
+        let isEmpty = data.map(isBlankJSON) ?? true
+        let source = isEmpty ? Data("{}\n".utf8) : (stripped ?? Data("{}\n".utf8))
+        let bom = isEmpty ? Data() : (data.map { Data($0.prefix($0.count - (stripped?.count ?? $0.count))) } ?? Data())
 
-        var wanted = try object(data)
+        var wanted = try object(source)
         var all = servers(of: wanted)
         guard wanted["mcpServers"] == nil || wanted["mcpServers"] is [String: Any] else { throw AgentConnectError() }
-        all["skyfall"] = fields
-        wanted["mcpServers"] = all
 
-        var bytes = [UInt8](data)
+        var bytes = [UInt8](source)
         let root = try members(bytes, from: 0)
         if let list = root.members.last(where: { $0.key == "mcpServers" }) {
             let inner = try members(bytes, from: list.value.lowerBound)
             if let old = inner.members.last(where: { $0.key == "skyfall" }) {
-                bytes.replaceSubrange(old.value, with: Array(entry.utf8))
+                guard var oldFields = all["skyfall"] as? [String: Any], isStdioEntry(oldFields)
+                else { throw AgentConnectError() }
+                if checksDisabled, let raw = oldFields["disabled"], !isJSONBool(raw) { throw AgentConnectError() }
+                let entryObj = try members(bytes, from: old.value.lowerBound)
+                var replacements: [(Range<Int>, String)] = []
+                var insertions: [String] = []
+
+                oldFields["command"] = command
+                if let cmdMember = entryObj.members.first(where: { $0.key == "command" }) {
+                    replacements.append((cmdMember.value, quoted))
+                } else {
+                    insertions.append("\"command\": \(quoted)")
+                }
+                if !isMCPArgs(oldFields["args"]) {
+                    oldFields["args"] = ["--mcp"]
+                    if let argsMember = entryObj.members.first(where: { $0.key == "args" }) {
+                        replacements.append((argsMember.value, "[\"--mcp\"]"))
+                    } else {
+                        insertions.append("\"args\": [\"--mcp\"]")
+                    }
+                }
+                if checksDisabled, (oldFields["disabled"] as? Bool) == true {
+                    oldFields["disabled"] = false
+                    if let disabledMember = entryObj.members.first(where: { $0.key == "disabled" }) {
+                        replacements.append((disabledMember.value, "false"))
+                    }
+                }
+
+                for (range, value) in replacements.sorted(by: { $0.0.lowerBound > $1.0.lowerBound }) {
+                    bytes.replaceSubrange(range, with: Array(value.utf8))
+                }
+                for item in insertions.reversed() {
+                    let updatedObj = try members(bytes, from: old.value.lowerBound)
+                    insert(item, into: &bytes, updatedObj, indent: "      ", closing: "    ")
+                }
+                all["skyfall"] = oldFields
             } else {
-                insert("\"skyfall\": \(entry)", into: &bytes, inner, indent: "    ", closing: "  ")
+                all["skyfall"] = ["command": command, "args": ["--mcp"]]
+                insert("\"skyfall\": \(freshEntry)", into: &bytes, inner, indent: "    ", closing: "  ")
             }
         } else {
+            all["skyfall"] = ["command": command, "args": ["--mcp"]]
             insert(
-                "\"mcpServers\": {\n    \"skyfall\": \(entry)\n  }", into: &bytes, root, indent: "  ", closing: "")
+                "\"mcpServers\": {\n    \"skyfall\": \(freshEntry)\n  }", into: &bytes, root, indent: "  ", closing: "")
         }
-        return try checked(bytes, wanted)
+        wanted["mcpServers"] = all
+        return try checked([UInt8](bom) + bytes, wanted)
     }
 
-    static func removing(from data: Data) throws -> Data {
-        var wanted = try object(data)
+    static func removing(from data: Data, expectedCommand: String? = nil) throws -> Data {
+        let stripped = stripBOM(data)
+        let bom = Data(data.prefix(data.count - stripped.count))
+        var wanted = try object(stripped)
         var all = servers(of: wanted)
-        guard all.removeValue(forKey: "skyfall") != nil else { return data }
+        guard let existing = all["skyfall"] else { return data }
+        guard let fields = existing as? [String: Any],
+            isStdioEntry(fields),
+            let command = fields["command"] as? String,
+            expectedCommand == nil || command == expectedCommand
+        else { throw AgentConnectError() }
+        all.removeValue(forKey: "skyfall")
         wanted["mcpServers"] = all
 
-        var bytes = [UInt8](data)
+        var bytes = [UInt8](stripped)
         guard let list = try members(bytes, from: 0).members.last(where: { $0.key == "mcpServers" })
         else { throw AgentConnectError() }
         let inner = try members(bytes, from: list.value.lowerBound).members
@@ -271,12 +451,17 @@ enum MCPFile {
         } else {
             bytes.removeSubrange(inner[index].start..<inner[index].value.upperBound)
         }
-        return try checked(bytes, wanted)
+        return try checked([UInt8](bom) + bytes, wanted)
+    }
+
+    private static func stripBOM(_ data: Data) -> Data {
+        data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
     }
 
     private static func object(_ data: Data) throws -> [String: Any] {
-        guard String(data: data, encoding: .utf8) != nil,
-            let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let body = stripBOM(data)
+        guard String(data: body, encoding: .utf8) != nil,
+            let object = try JSONSerialization.jsonObject(with: body) as? [String: Any]
         else { throw AgentConnectError() }
         return object
     }
@@ -365,6 +550,7 @@ enum MCPFile {
 @MainActor
 final class AgentConnector: ObservableObject {
     @Published private(set) var states: [AgentClient: AgentConnection] = [:]
+    @Published private(set) var appURLs: [AgentClient: URL] = [:]
     @Published private(set) var busy: Set<AgentClient> = []
     @Published private(set) var failed: Set<AgentClient> = []
     let executable: String
@@ -388,11 +574,19 @@ final class AgentConnector: ObservableObject {
     func refresh() async {
         guard let installer else { return }
         let executable = executable
-        let found = await Self.offMain {
-            Dictionary(uniqueKeysWithValues: AgentClient.allCases.map {
-                ($0, installer.state(of: $0, executable: executable))
-            })
+        let (found, apps) = await Self.offMain {
+            var states: [AgentClient: AgentConnection] = [:]
+            var apps: [AgentClient: URL] = [:]
+            for client in AgentClient.allCases {
+                let state = installer.state(of: client, executable: executable)
+                states[client] = state
+                if state != .missing, let url = installer.app(for: client) {
+                    apps[client] = url
+                }
+            }
+            return (states, apps)
         }
+        if appURLs != apps { appURLs = apps }
         // A change under way tells its own result.
         for (client, state) in found where !busy.contains(client) {
             if states[client] != state { failed.remove(client) }
@@ -406,7 +600,8 @@ final class AgentConnector: ObservableObject {
     }
 
     func remove(_ client: AgentClient) async {
-        await change(client) { try $0.remove(client) }
+        let executable = executable
+        await change(client) { try $0.remove(client, expectedCommand: executable) }
     }
 
     private func change(
@@ -639,7 +834,7 @@ struct AgentListSection: View {
     private func detail(_ client: AgentClient, _ state: AgentConnection?, _ agent: AgentPresence) -> String {
         if connector.busy.contains(client) { return text("agents.changing") }
         if connector.failed.contains(client) {
-            return text(client == .cursor ? "agents.failed.file" : "agents.failed.command")
+            return text(client.editsFile ? "agents.failed.file" : "agents.failed.command")
         }
         if let detail = agent.detail(l10n: l10n), agent.isLive || state == .added { return detail }
         switch state {
@@ -652,7 +847,7 @@ struct AgentListSection: View {
 
     @ViewBuilder
     private func icon(_ client: AgentClient) -> some View {
-        if client == .cursor, connector.states[client] != .missing, let app = AgentInstaller().cursorApp() {
+        if client.editsFile, connector.states[client] != .missing, let app = connector.appURLs[client] {
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
                 .resizable().frame(width: 26, height: 26).accessibilityHidden(true)
         } else {
@@ -660,6 +855,7 @@ struct AgentListSection: View {
             case .claudeCode: ("terminal.fill", .orange)
             case .codex: ("chevron.left.forwardslash.chevron.right", .indigo)
             case .cursor: ("cursorarrow", .gray)
+            case .antigravity: ("sparkles", .blue)
             }
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .semibold))
