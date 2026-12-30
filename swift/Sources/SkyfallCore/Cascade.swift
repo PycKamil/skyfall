@@ -124,6 +124,8 @@ public struct Decision: Sendable {
     public var isFirstPart: Bool = false
     /// About the control under the mouse: there is nothing left to look for.
     public var isPointed: Bool = false
+    /// An unanswered location request with no label matches. A tie stays a question.
+    package var needsPointLookup = false
     /// Only the person can resolve this choice. A generic router miss can
     /// still go to the planner for the first step of a longer request.
     public private(set) var requiresAnswer = false
@@ -299,6 +301,7 @@ struct InstantPlan {
     /// keeps the first-action check.
     var confirmation: Bool? = nil
     var requiredControl: ControlRequest?
+    var pointMiss = false
 }
 
 /// One command -> its steps. Keymap commands decline when the frontmost app
@@ -646,7 +649,7 @@ func guidancePlan(target: String, elements: [Element], highlight: Bool) -> Insta
         if fuzzy.isEmpty {
             return InstantPlan(
                 steps: [.ask(question: "I could not find \(target) on this screen.")],
-                continues: false, note: "point miss"
+                continues: false, note: "point miss", pointMiss: true
             )
         }
         return InstantPlan(
@@ -661,6 +664,47 @@ func guidancePlan(target: String, elements: [Element], highlight: Bool) -> Insta
         )],
         continues: false, note: "point"
     )
+}
+
+/// Try the existing element picker once. A miss or a model error keeps the
+/// original question and never enters the command router.
+package func resolvePointMiss(
+    _ decision: Decision, args: ActArgs, elements: [Element], model: inout (any Model)?,
+    timings: inout Timings, totalStarted: DispatchTime
+) -> Decision {
+    guard decision.needsPointLookup else { return decision }
+    var result = decision
+    result.needsPointLookup = false
+    if model == nil {
+        model = try? spawnModel(model: args.model, litertLib: args.litertLib, dispatchDir: args.dispatchDir)
+    }
+    let options = elements.map { ModelElement(role: $0.role, label: $0.label) }
+    let pick = try? model?.decide(options, task: decision.task, shortlist: args.shortlist)
+    timings.prepareMs = pick?.prefillMs
+    timings.decideMs = pick?.decideMs
+    timings.totalMs = elapsedMsPublic(totalStarted)
+    result.timings = timings
+    guard let pick, let index = pick.index, elements.indices.contains(index), pick.p >= args.threshold else { return result }
+    let element = elements[index]
+    let all = elements + args.overflow
+    let label = element.label.trimmingCharacters(in: .whitespacesAndNewlines)
+    let matches = all.lazy.filter {
+        $0.label.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(label) == .orderedSame
+    }
+    guard element.enabled, !label.isEmpty, element.menu == nil,
+        !["AXWindow", "AXWebArea", "AXOutline", "AXOpaqueProviderGroup"].contains(element.role),
+        matches.prefix(2).count == 1
+    else { return result }
+    let window = all.first { $0.role == "AXWindow" }.map {
+        CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height)
+    }
+    guard let frame = visibleFrame(of: element, window: element.role == "AXMenuBarItem" ? nil : window) else { return result }
+    result.stage = .model
+    result.note = "point by description"
+    result.p = pick.p
+    result.element = element
+    result.actions = [.point(element: element, x: frame.midX, y: frame.midY, target: label)]
+    return result
 }
 
 /// The instant plan's confirmation override: a plan carrying ⌘Q confirms by
@@ -1584,7 +1628,10 @@ public func cascadeRun(_ args: ActArgs, model: inout (any Model)?) throws -> Dec
     if let pid = liveFront?.pid {
         if let decision = cascadeRules(
             args, elements: elements, frontApp: frontApp, timings: &timings, totalStarted: totalStarted
-        ) { return decision }
+        ) {
+            return resolvePointMiss(decision, args: args, elements: elements, model: &model,
+                                    timings: &timings, totalStarted: totalStarted)
+        }
         if let decision = menuDecision(
             args.task, screen: walked, frontApp: frontApp, timings: timings, totalStarted: totalStarted,
             menus: { closedMenuCommands(pid: pid) }
@@ -1634,6 +1681,9 @@ private func ruleStages(
         )
         decision.actions = plan.steps
         decision.requiredControl = plan.requiredControl
+        // Keep localized, label-only commands on their existing path.
+        decision.needsPointLookup = plan.pointMiss && !elements.isEmpty && asksOnlyWhere(args.task)
+            && Language.pointTarget(withoutPoliteOpening(args.task)) == nil
         decision.continues = plan.continues
         if case .click(let element, let x, let y)? = plan.steps.first {
             decision.element = element
@@ -1837,7 +1887,8 @@ private func decideStages(
         args, phrase: phrase, elements: elements, frontApp: frontApp, keymap: keymap,
         note: &note, timings: &timings, totalStarted: totalStarted
     ) {
-        return decision
+        return resolvePointMiss(decision, args: args, elements: elements, model: &model,
+                                timings: &timings, totalStarted: totalStarted)
     }
     let modelElements = elements.map { ModelElement(role: $0.role, label: $0.label) }
 

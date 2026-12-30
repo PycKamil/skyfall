@@ -472,6 +472,19 @@ import Testing
         #expect(!harness.postedAnything())
     }
 
+    @Test("A descriptive point goes straight to the picker once and posts no input")
+    func pointByDescription() async throws {
+        let (harness, model) = try harness(first: "Share")
+        let task = "Point to the button for sending someone a copy"
+        _ = try await run(harness, task)
+        let action = harness.collector.all.lastProposedAction()
+        #expect(action?.kind == .point)
+        #expect(action?.label == "Share")
+        #expect(model.tasks == [task])
+        #expect(model.verifiedLabels.isEmpty && model.generatedPrompts.isEmpty)
+        #expect(!harness.postedAnything())
+    }
+
     @Test("A where-question that finds nothing is not turned into a click")
     func whereStaysAQuestion() async throws {
         // The planner would pick Share; the request only asked where it is.

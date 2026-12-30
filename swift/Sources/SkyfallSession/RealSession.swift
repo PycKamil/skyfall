@@ -1642,9 +1642,16 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         var args = actArgs(task, noVision: noVision, overflow: screen.overflow, followUp: followUp)
         args.answerProgress = answerProgress
         args.focused = { [self] in focusedControl(pid: pid ?? 0) }
-        if let decision = cascadeRules(
+        if var decision = cascadeRules(
             args, elements: screen.top, frontApp: frontApp, timings: &timings, totalStarted: started
         ) {
+            if decision.needsPointLookup, let ready = await readyModel() {
+                var model: (any Model)? = ready
+                decision = modelWork.withLock {
+                    resolvePointMiss(decision, args: args, elements: screen.top, model: &model,
+                                     timings: &timings, totalStarted: started)
+                }
+            }
             publish?(decision)
             return decision
         }
@@ -2635,8 +2642,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // gets to look for a first step before the person is asked.
         // "Where is Recents" that found none, or several, stays a question:
         // the planner can only act, and would click what was to be shown.
-        if canAct, !active.previewOnly, active.choice == nil, !decision.isPointed,
-            !asksOnlyWhere(active.info.text),
+        let guidanceOnly = asksOnlyWhere(active.info.text)
+        if canAct, !active.previewOnly, !guidanceOnly, active.choice == nil, !decision.isPointed,
             let step = await firstPlannedStep(active, after: decision, target: target) {
             decision = step
         }
@@ -2718,7 +2725,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         send(.progress(0.75))
         send(.statusText(actionSummary(first)))
 
-        if canAct, !active.previewOnly,
+        // A model-picked point is the whole answer. The live loop would
+        // otherwise ask the planner for another step after showing it.
+        if canAct, !active.previewOnly, !guidanceOnly,
            let first = decision.actions.first, !isConversational(first) {
             // No question about an app that is off limits anyway.
             if let reason = blockedReason(first, expectedName: target.appName, expectedPid: target.pid) {
