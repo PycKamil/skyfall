@@ -183,8 +183,10 @@ func isFinished(part: String, payload: String?, done: [String], appName: String?
 }
 
 private func wantsCreation(_ part: String) -> Bool {
-    words(part).contains(where: creationWords.contains)
-        || CREATION_VERBS.contains(words(part).first ?? "")
+    // "Schedule a meeting" makes an event; "show my schedule" does not.
+    let verb = words(withoutPoliteOpening(part)).first ?? ""
+    return words(part).contains(where: creationWords.contains)
+        || CREATION_VERBS.contains(verb) || verb == "schedule"
 }
 
 /// A control that makes something new, going by its label.
@@ -595,8 +597,8 @@ public func planNextStep(
         )
         guard !offered.isEmpty else { continue }
         for task in phrasings(of: part, done: done, appName: appName) {
-            let pick = try model.decide(
-                offered.map { ModelElement(role: $0.role, label: $0.label) }, task: task, shortlist: nil
+            let pick = try decideClick(
+                model, offered.map { ModelElement($0) }, task: task, threshold: threshold
             )
             weakest = pick.p
             guard let index = pick.index, index < offered.count, pick.p >= threshold else { continue }

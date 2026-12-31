@@ -100,10 +100,19 @@ final class AgentsModel: ObservableObject {
         return reply
     }
 
+    /// The agent said its name, or another one, after it connected.
+    private func rename(_ call: AgentCall) -> AgentReply {
+        guard let session = call.session, let index = connected.firstIndex(where: { $0.session == session })
+        else { return AgentReply("Not connected.", isError: true) }
+        connected[index].client = AgentCall.shownName(call.client)
+        return AgentReply("")
+    }
+
     func handle(
         _ call: AgentCall, answer: @MainActor (AgentCall) async -> AgentReply
     ) async -> AgentReply {
         if call.tool == .connect { return await stay(call, answer: answer) }
+        if call.tool == .rename { return rename(call) }
         if let session = call.session, let index = connected.firstIndex(where: { $0.session == session }) {
             connected[index].requests += 1
             connected[index].lastRequest = Date()
@@ -138,7 +147,7 @@ final class AgentsModel: ObservableObject {
                 call.app.map { String($0.prefix(40)) } ?? l10n.string("agents.front", table: .settings)
             )
         case .open: l10n.format("agents.open", table: .settings, String((call.app ?? call.url ?? "").prefix(60)))
-        case .stop, .connect: ""
+        case .stop, .connect, .rename: ""
         }
     }
 }

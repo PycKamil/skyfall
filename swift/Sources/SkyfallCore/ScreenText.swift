@@ -59,14 +59,20 @@ private let textReader = ImpatientRunner()
 /// takes some 50 ms, but macOS prepares its text model on the very first use,
 /// for as long as 25 s. The vision model answers meanwhile.
 public func readScreenText(_ path: URL, limitMs: Int = 400) -> [ScreenLine] {
+    readScreenTextResult(path, limitMs: limitMs) ?? []
+}
+
+/// Same as `readScreenText(_:limitMs:)`, returning `nil` on read failure or
+/// timeout so callers can avoid caching transient timeouts as empty screens.
+func readScreenTextResult(_ path: URL, limitMs: Int = 400) -> [ScreenLine]? {
     // Loaded here: the caller may delete the file as soon as this returns.
-    guard let data = try? Data(contentsOf: path) else { return [] }
+    guard let data = try? Data(contentsOf: path) else { return nil }
     return textReader.run(limitMs: limitMs) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-        else { return [] }
+        else { return nil }
         return recognizeLines(image)
-    } ?? []
+    } ?? nil
 }
 
 /// Every line in one part of a display, `area` from 0 to 1, with frames on the
@@ -78,7 +84,7 @@ func readScreenText(on display: DisplayGeometry, area: CGRect, limitMs: Int = 60
         x: part.minX * display.width, y: part.minY * display.height,
         width: part.width * display.width, height: part.height * display.height
     )) else { return nil }
-    return textReader.run(limitMs: limitMs) { recognizeLines(image).map { placed($0, in: part) } }
+    return textReader.run(limitMs: limitMs) { recognizeLines(image)?.map { placed($0, in: part) } } ?? nil
 }
 
 /// A line read from one part of an image, where it is on the whole of it.
@@ -102,13 +108,14 @@ private let cachedRecognitionLanguages: [String] = {
     return preferred.contains("en-US") ? preferred : preferred + ["en-US"]
 }()
 
-private func recognizeLines(_ image: CGImage) -> [ScreenLine] {
+/// nil when the reading failed, which is not the same as no text.
+private func recognizeLines(_ image: CGImage) -> [ScreenLine]? {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     // Names of controls are not sentences: a "corrected" one is another one.
     request.usesLanguageCorrection = false
     request.recognitionLanguages = cachedRecognitionLanguages
-    try? VNImageRequestHandler(cgImage: image).perform([request])
+    guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return nil }
     return (request.results ?? []).compactMap { line in
         guard let text = line.topCandidates(1).first?.string else { return nil }
         let box = line.boundingBox

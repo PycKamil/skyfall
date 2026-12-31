@@ -28,10 +28,10 @@
 "voice.qwen3ASR" = "mô hình giọng nói Qwen3-ASR";
 "voice.peelListen" = "mô hình giọng nói Peel Listen";
 "voice.detector" = "bộ phát hiện giọng nói";
-"voice.missing" = "Giọng nói đã tắt: %@ chưa được cài đặt. Tải xuống trong Cài đặt › Mô hình";
+"voice.missing" = "Giọng nói đã tắt: %@ chưa được cài đặt. Tải xuống trong Cài đặt › Model";
 "voice.microphone" = "micro";
-"voice.lidClosed" = "Không có âm thanh: %@ đã tắt khi nắp máy đóng. Chọn một micro khác trong Cài đặt › Giọng nói.";
-"voice.silence" = "Không có âm thanh từ %@. Kiểm tra trong Cài đặt › Giọng nói.";
+"voice.lidClosed" = "Không có âm thanh: %@ đã tắt khi nắp máy đóng. Chọn một micro khác trong Cài đặt › Giọng.";
+"voice.silence" = "Không có âm thanh từ %@. Kiểm tra trong Cài đặt › Giọng.";
 
 // Another copy
 "copy.title" = "Skyfall đã đang chạy";

@@ -241,6 +241,21 @@ final class SilentModel: Model, @unchecked Sendable {
             appName: "Mail", model: model
         ).step else { Issue.record("sent it"); return }
     }
+
+    @Test("Scheduling something makes it; a schedule that is only named does not", arguments: [
+        ("Schedule a meeting", true), ("Please schedule lunch with Priya on Friday", true),
+        ("Show my work schedule", false),
+    ])
+    func scheduling(goal: String, creates: Bool) throws {
+        let model = SilentModel()
+        model.pick = "Add Event"
+        let step = try planNextStep(
+            goal: goal, done: [], elements: [item("Inbox"), item("Add Event")], appName: "Calendar", model: model
+        ).step
+        var clicked = false
+        if case .click(let element) = step { clicked = element.label == "Add Event" }
+        #expect(clicked == creates)
+    }
 }
 
 @Suite struct ClickCompletionTests {

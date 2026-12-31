@@ -25,6 +25,15 @@ public struct AgentLimits: Codable, Equatable, Sendable {
 
     public var isEmpty: Bool { self == AgentLimits() }
 
+    /// What both let through.
+    func narrowed(by other: AgentLimits) -> AgentLimits {
+        AgentLimits(
+            readsOnly: readsOnly || other.readsOnly,
+            apps: apps.map { mine in other.apps.map { its in mine.filter { its[$0.key] != nil } } ?? mine } ?? other.apps,
+            until: [until, other.until].compactMap { $0 }.min()
+        )
+    }
+
     public func hasEnded(at now: Date = Date()) -> Bool { until.map { $0 <= now } ?? false }
 
     /// An app that cannot be told apart is not on the list.

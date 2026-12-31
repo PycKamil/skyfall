@@ -34,6 +34,12 @@ import Testing
         #expect(parseRequest(said) == .single(command))
     }
 
+    @Test("The lists say each thing once")
+    func lists() {
+        let commands = Language.vietnamese.commands
+        #expect(commands.repeated.isEmpty, "\(commands.repeated)")
+    }
+
     @Test("A key by its Vietnamese name, or its English one", arguments: [
         ("nhấn Enter", "return"), ("nhấn phím Escape", "escape"), ("nhấn phím cách", "space"),
         ("nhấn mũi tên xuống", "down"), ("nhấn cmd+t", "cmd+t"), ("nhấn 7", "7"),

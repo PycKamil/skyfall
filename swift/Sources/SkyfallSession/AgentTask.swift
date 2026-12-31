@@ -37,6 +37,13 @@ public struct AgentSettings: Equatable, Sendable {
         limits[AgentCall.shownName(client)] ?? AgentLimits()
     }
 
+    /// For a call without a name also those of the last one, so that leaving
+    /// the name out never allows more.
+    func limits(for client: String, last: String?) -> AgentLimits {
+        let own = limits(for: client)
+        return last.map { own.narrowed(by: limits(for: $0)) } ?? own
+    }
+
     public mutating func setLimits(_ new: AgentLimits, for client: String) {
         limits[AgentCall.shownName(client)] = new.isEmpty ? nil : new
     }
@@ -96,6 +103,7 @@ public struct AgentSettings: Equatable, Sendable {
 /// A step for an agent, and what it leads to, for the agent that waits.
 final class AgentTask: @unchecked Sendable {
     let client: String
+    let lastClient: String?
     let asksForEachApp: Bool
     let limits: AgentLimits
     let asksSecondOpinion: Bool
@@ -115,7 +123,7 @@ final class AgentTask: @unchecked Sendable {
     private var early: AgentReply?
 
     init(
-        client: String, asksForEachApp: Bool, limits: AgentLimits, asksSecondOpinion: Bool, title: String, plan: [PlannedAction], target: TargetInfo,
+        client: String, lastClient: String?, asksForEachApp: Bool, limits: AgentLimits, asksSecondOpinion: Bool, title: String, plan: [PlannedAction], target: TargetInfo,
         memory: AgentMemory
     ) {
         self.title = title
@@ -123,6 +131,7 @@ final class AgentTask: @unchecked Sendable {
         self.target = target
         self.memory = memory
         self.client = client
+        self.lastClient = lastClient
         self.limits = limits
         self.asksSecondOpinion = asksSecondOpinion
         self.asksForEachApp = asksForEachApp
@@ -225,7 +234,7 @@ extension RealSession {
     public func answer(_ call: AgentCall, settings: AgentSettings) async -> AgentReply {
         guard settings.isOn else { return AgentReply("Coding agents are turned off in Skyfall.", isError: true) }
         let memory = agentMemories.memory(of: call.session)
-        let limits = settings.limits(for: call.client)
+        let limits = settings.limits(for: call.client, last: call.lastClient)
         if limits.hasEnded(), call.tool != .connect, call.tool != .stop {
             return AgentReply(AgentLimits.endedMessage, isError: true)
         }
@@ -235,6 +244,9 @@ extension RealSession {
             memory.connected = true
             while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
             agentMemories.forget(call.session, memory)
+            return AgentReply("")
+        case .rename:
+            // For the list in Settings, which is not kept here.
             return AgentReply("")
         case .stop:
             return AgentReply(stopAgentTask() ? "Stopped." : "Nothing was running for a coding agent.")
@@ -297,7 +309,7 @@ extension RealSession {
     /// What a call asks for, as steps on controls the agent was shown.
     private func step(for call: AgentCall, settings: AgentSettings, memory: AgentMemory) async throws -> AgentTask {
         let front = await agentTarget()
-        let limits = settings.limits(for: call.client)
+        let limits = settings.limits(for: call.client, last: call.lastClient)
         func inFront(_ place: AgentMemory.Place) throws {
             guard place.pid == front.pid else {
                 throw Refusal("\(place.app) is not in front, \(mayName(front.appName, pid: front.pid, to: limits) ? front.appName : "another app") is. Use `open` to go to \(place.app).")
@@ -368,11 +380,12 @@ extension RealSession {
             plan = [.drag(lines: lines, on: element)]
         case .open:
             (title, plan) = try opening(call)
-        case .look, .screenshot, .stop, .connect:
+        case .look, .screenshot, .stop, .connect, .rename:
             throw Refusal("Nothing to do.")
         }
         return AgentTask(
-            client: AgentCall.shownName(call.client), asksForEachApp: settings.asksForEachApp, limits: limits,
+            client: AgentCall.shownName(call.client), lastClient: call.lastClient,
+            asksForEachApp: settings.asksForEachApp, limits: limits,
             asksSecondOpinion: settings.asksSecondOpinion, title: title, plan: plan, target: front, memory: memory
         )
     }

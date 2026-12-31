@@ -610,5 +610,9 @@ public func liveTree(excludePid: Int32? = nil, frontPid: pid_t? = nil) throws ->
     }
 
     let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
-    return LiveTree(app: appName, elements: walk.elements, walkMs: elapsed, webArea: walk.webArea)
+    let bundleId = appName.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier }
+    return LiveTree(
+        app: appName, elements: ControlHints.adding(to: walk.elements, bundleId: bundleId),
+        walkMs: elapsed, webArea: walk.webArea
+    )
 }

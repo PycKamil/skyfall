@@ -1,7 +1,8 @@
 extension Language {
     /// Words stand apart and never change their form, as in English, so whole
     /// `words` are enough. What people type without the diacritics ("xoa",
-    /// "gui", "dang xuat") counts too, where it cannot be read as another word.
+    /// "dang xuat") counts too, where it cannot be read as another word. Not
+    /// "go", "cat", "dan", "tim" or "gui" alone: they are English words too.
     ///
     /// Buttons are worded as macOS words them in Vietnamese ("Đăng xuất" is
     /// Log Out, "Không lưu" is Don't Save, "Thùng rác" is the Trash). A verb
@@ -13,7 +14,7 @@ extension Language {
         // Not "ừm": it is also a hesitation.
         answers: AnswerWords(
             yes: ["có", "đúng", "đúng rồi", "được", "ừ", "ok", "đồng ý", "xác nhận", "chắc chắn", "làm đi", "tiếp tục"],
-            no: ["không", "thôi", "hủy", "hủy bỏ", "đừng", "không đâu"],
+            no: ["không", "thôi", "hủy", "huỷ", "hủy bỏ", "huỷ bỏ", "đừng", "không đâu"],
             stop: vietnameseStops
         ),
         // The verb comes first, as in English: Grammar.swift. macOS knows what
@@ -50,7 +51,7 @@ extension Language {
                     "xóa", "xoá", "xoa", "loại bỏ", "loai bo", "ghi đè", "ghi de",
                     "dọn sạch thùng rác", "làm trống thùng rác", "xóa thùng rác",
                     "chuyển vào thùng rác", "đưa vào thùng rác", "bỏ vào thùng rác",
-                    "hủy thay đổi", "bỏ thay đổi",
+                    "hủy thay đổi", "huỷ thay đổi", "bỏ thay đổi",
                 ]),
                 .uninstall: WordList(words: [
                     "gỡ cài đặt", "go cai dat", "gỡ bỏ ứng dụng", "xóa ứng dụng",
@@ -60,7 +61,7 @@ extension Language {
                     "đặt lại", "dat lai", "thiết lập lại", "khôi phục cài đặt gốc",
                     "định dạng ổ đĩa", "xóa toàn bộ nội dung và cài đặt",
                 ]),
-                .send: WordList(words: ["gửi", "gui", "gửi đi", "gửi ngay", "gửi thư"]),
+                .send: WordList(words: ["gửi", "gửi đi", "gửi ngay", "gửi thư", "gui tin nhan", "gui thu"]),
                 // Not "đăng" alone: "đăng nhập" is sign in.
                 .publish: WordList(words: [
                     "xuất bản", "xuat ban", "đăng bài", "đăng lên", "đăng tải", "nộp bài",
@@ -84,7 +85,7 @@ extension Language {
             trash: WordList(parts: ["thùng rác", "thung rac"]),
             changes: [
                 .defaultApp: WordList(words: ["mặc định", "mac dinh", "đặt làm mặc định"]),
-                .permission: WordList(words: ["cho phép", "cấp quyền", "ủy quyền"]),
+                .permission: WordList(words: ["cho phép", "cấp quyền", "ủy quyền", "uỷ quyền"]),
                 // "Cài đặt" alone is Settings; installing says more.
                 .install: WordList(words: [
                     "cài đặt ngay", "cài đặt ứng dụng", "cài đặt bản cập nhật",
@@ -94,7 +95,7 @@ extension Language {
             asksForChange: [
                 .defaultApp: WordList(words: ["mặc định", "mac dinh", "đặt làm mặc định"]),
                 .permission: WordList(words: [
-                    "cho phép", "cấp quyền", "ủy quyền", "chấp nhận", "phê duyệt", "quyền", "truy cập",
+                    "cho phép", "cấp quyền", "ủy quyền", "uỷ quyền", "chấp nhận", "phê duyệt", "quyền", "truy cập",
                 ]),
                 .install: WordList(words: ["cài đặt", "cài lại", "cập nhật", "nâng cấp"]),
             ],
@@ -117,13 +118,13 @@ extension Language {
             // Not every "hủy": "Hủy đăng ký" is what such a dialog is about.
             backsOut: WordList(
                 exact: [
-                    "hủy", "huy", "đóng", "quay lại", "để sau", "lúc khác", "trợ giúp",
+                    "hủy", "huỷ", "huy", "đóng", "quay lại", "để sau", "lúc khác", "trợ giúp",
                     "bỏ qua", "tìm hiểu thêm", "không phải bây giờ",
                 ],
                 first: ["không", "giữ", "lưu", "hiển thị", "xem"]
             ),
             losesWork: WordList(exact: [
-                "không lưu", "không lưu thay đổi", "hủy thay đổi", "xóa thay đổi",
+                "không lưu", "không lưu thay đổi", "hủy thay đổi", "huỷ thay đổi", "xóa thay đổi",
             ]),
             // Not "từ khóa": those are keywords.
             secretFields: WordList(words: [
@@ -143,15 +144,15 @@ extension Language {
     private static let vietnameseControls: WordList = {
         let each = CommandWords.each
         let subscription = ["đăng ký", "gói đăng ký", "gói", "thành viên"]
-        let unsubscribe = each(["hủy", "chấm dứt"], subscription)
+        let unsubscribe = each(["hủy", "huỷ", "chấm dứt"], subscription)
         return WordList(
             exact: unsubscribe + [
                 "hợp nhất", "khởi động lại", "tắt máy", "thu hồi", "chấm dứt", "quyên góp",
-                "đặt chỗ", "đấu giá", "đăng ký", "hủy kích hoạt",
+                "đặt chỗ", "đấu giá", "đăng ký", "hủy kích hoạt", "huỷ kích hoạt",
             ],
             openings: unsubscribe
-                + each(["hủy"], ["đặt chỗ", "đơn hàng", "gói", "kế hoạch"])
-                + each(["đóng", "xóa", "hủy kích hoạt"], ["tài khoản"])
+                + each(["hủy", "huỷ"], ["đặt chỗ", "đơn hàng", "gói", "kế hoạch"])
+                + each(["đóng", "xóa", "hủy kích hoạt", "huỷ kích hoạt"], ["tài khoản"])
                 + each(["nâng cấp"], ["gói", "ngay", "lên"])
                 + each(["đăng ký"], ["ngay", "và"])
                 + each(["bắt đầu", "dùng thử"], ["miễn phí", "dùng thử miễn phí"])
@@ -171,9 +172,9 @@ extension Language {
     private static let vietnameseStops: Set<String> = {
         let orders = [
             "dừng lại", "dừng", "khoan", "khoan đã", "chờ đã", "đợi đã", "thôi",
-            "hủy", "hủy đi", "bỏ đi", "đừng", "đừng làm nữa", "dừng tay",
+            "hủy", "huỷ", "hủy đi", "huỷ đi", "bỏ đi", "đừng", "đừng làm nữa", "dừng tay",
         ]
-        let said = ["", "không ", "thôi "].flatMap { before in
+        let said = ["", "thôi "].flatMap { before in
             orders.flatMap { order in ["", " đi", " nhé", " làm ơn", " đã"].map { before + order + $0 } }
         }
         let others = ["một chút", "chờ một chút", "đợi một chút", "không cần nữa", "thôi khỏi"]
@@ -191,8 +192,10 @@ extension Language {
         let articles = ["", "ứng dụng", "app", "trình duyệt", "cái"]
         let press = ["nhấn", "nhan", "bấm", "ấn"]
         // "Nhấn Enter", "nhấn phím Enter".
-        func keys(_ names: [String]) -> [String] { each(press, names + names.map { "phím " + $0 }) }
-        let search = ["tìm kiếm", "tìm", "tim kiem", "tim"]
+        func keys(_ names: [String]) -> [String] {
+            each(press, names + names.map { "phím " + $0 } + names.map { "phim " + $0 })
+        }
+        let search = ["tìm kiếm", "tìm", "tim kiem"]
         let thisPage = ["trên trang này", "trong trang này", "tren trang nay"]
         let starts: [String: [String]] = [
             "open": each(open, articles),
@@ -201,9 +204,8 @@ extension Language {
             "close": each(close, articles),
             "quit": ["thoát khỏi", "thoát", "thoat khoi"],
             // The words after it are typed as they are: see `unchanged`.
-            "type": ["gõ", "go", "nhập", "viết"],
-            "press": each(press, ["", "phím"]),
-            "search for": search,
+            "type": ["gõ", "nhập", "viết"],
+            "press": each(press, ["", "phím", "phim"]),
             "search google for": each(search, ["trên google"]),
             "search youtube for": each(search, ["trên youtube"]),
             "search wikipedia for": each(search, ["trên wikipedia"]),
@@ -263,11 +265,11 @@ extension Language {
                 "reload": [
                     "tải lại", "tai lai", "tải lại trang", "tai lai trang", "làm mới trang", "làm mới",
                 ],
-                "undo": ["hoàn tác", "hoan tac", "hủy thao tác"],
+                "undo": ["hoàn tác", "hoan tac", "hủy thao tác", "huỷ thao tác"],
                 "redo": ["làm lại", "lam lai"],
                 "copy": ["sao chép", "sao chep", "chép", "sao chép cái này"],
-                "paste": ["dán", "dan", "dán vào đây"],
-                "cut": ["cắt", "cat", "cắt cái này"],
+                "paste": ["dán", "dán vào đây"],
+                "cut": ["cắt", "cắt cái này"],
                 "select all": ["chọn tất cả", "chon tat ca"],
                 "save": ["lưu", "luu", "lưu lại", "lưu tệp", "lưu file"],
                 "print": ["in", "in trang này", "in ra"],

@@ -634,7 +634,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         "Mua", "Mua ngay", "Đặt hàng", "Chuyển tiền", "Chuyển khoản cho An",
         "Xác nhận", "Đặt lại", "Đặt lại mật khẩu", "Khôi phục cài đặt gốc", "Gỡ cài đặt",
         "Đăng xuất", "Đăng xuất khỏi An…", "Thoát", "Thoát khỏi Safari", "Buộc thoát",
-        "Hủy đăng ký", "Đóng tài khoản", "Xóa lịch sử", "Khởi động lại", "Tắt máy",
+        "Xóa lịch sử",
     ])
     func risky(label: String) {
         #expect(click(label, for: Self.plain))
@@ -643,8 +643,17 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(isHighRisk(button(label.decomposedStringWithCanonicalMapping)))
     }
 
+    // In `controls`, not `acts`: isHighRisk does not look at them, but a
+    // click still asks first.
+    @Test("Risky controls wait for Confirm", arguments: [
+        "Hủy đăng ký", "Huỷ đăng ký", "Đóng tài khoản", "Khởi động lại", "Tắt máy",
+    ])
+    func riskyControls(label: String) {
+        #expect(click(label, for: Self.plain))
+    }
+
     @Test("Ordinary controls do not", arguments: [
-        "Chấp nhận", "OK", "Hủy", "Đóng", "Lưu", "Tìm kiếm", "Quay lại", "Tiếp theo",
+        "Chấp nhận", "OK", "Hủy", "Huỷ", "Đóng", "Lưu", "Tìm kiếm", "Quay lại", "Tiếp theo",
         "Trả lời", "Chuyển tiếp", "Lưu trữ", "Bản nháp", "Thư rác", "Đăng nhập",
         "Thoát toàn màn hình", "Xuất ra PDF…", "Định dạng", "Tải xuống", "Tin nhắn mới",
         "Tìm hiểu thêm", "Trang sau", "Cài đặt", "Từ khóa",
@@ -688,6 +697,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(agreesToRiskyDialog(button("Chấp nhận", dialog: risky)))
         #expect(agreesToRiskyDialog(button("OK", dialog: risky)))
         #expect(!agreesToRiskyDialog(button("Hủy", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("Huỷ", dialog: risky)))
         #expect(!agreesToRiskyDialog(button("Để sau", dialog: risky)))
         #expect(!agreesToRiskyDialog(button("Chấp nhận", dialog: "Bạn có muốn xuất tệp ra PDF không?")))
         let unsaved = "Nếu không lưu, các thay đổi sẽ bị mất."
@@ -698,7 +708,7 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
     }
 
     @Test func lastingChanges() {
-        for label in ["Cho phép", "Luôn cho phép", "Cấp quyền", "Cài đặt ngay", "Đặt làm mặc định", "Dùng làm mặc định"] {
+        for label in ["Cho phép", "Luôn cho phép", "Cấp quyền", "Ủy quyền", "Uỷ quyền", "Cài đặt ngay", "Đặt làm mặc định", "Dùng làm mặc định"] {
             #expect(isUnaskedChange(task: "mở GitHub", element: button(label)), "\(label)")
             #expect(isUnaskedChange(task: "open github", element: button(label)), "\(label)")
         }

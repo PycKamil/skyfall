@@ -17,6 +17,7 @@
 "actions.detail" = "Các hành động có thể không hoàn tác được luôn cần xác nhận, gồm xóa, gửi, mua hoặc đăng. Việc đổi mặc định, cấp quyền hay cài đặt thứ không được yêu cầu cũng vậy.";
 "actions.disabled" = "Tắt, vì Skyfall đang được đặt là không bao giờ hỏi.";
 "actions.neverAsk" = "Không bao giờ hỏi, kể cả trước khi gửi hay xóa";
+"actions.neverAsk.agents" = "Chỉ áp dụng cho yêu cầu của chính bạn. Agent lập trình vẫn hỏi trước các bước rủi ro. Xem thêm trong Cài đặt › Agent.";
 "actions.pause" = "Di chuyển chuột hoặc nhấn một phím để tạm dừng Skyfall. ⇧⌘Esc sẽ dừng hẳn.";
 "actions.routine" = "Nhấp, nhập và cuộn thông thường";
 "actions.showOnly" = "Chỉ hiển thị";
@@ -143,15 +144,15 @@
 "suggestions.hint" = "Giá trị cao hơn khiến Skyfall hỏi lại hoặc chuyển cách khác thường xuyên hơn.";
 "suggestions.title" = "Đề xuất";
 "suggestions.value" = "%.2f";
-"tab.about" = "Giới thiệu";
+"tab.about" = "Info";
 "tab.actions" = "Hành động";
 "tab.agents" = "Agent";
 "tab.cursor" = "Con trỏ";
 "tab.general" = "Chung";
-"tab.models" = "Mô hình";
-"tab.pointing" = "Chỉ điểm";
+"tab.models" = "Model";
+"tab.pointing" = "Trỏ";
 "tab.privacy" = "Riêng tư";
-"tab.voice" = "Giọng nói";
+"tab.voice" = "Giọng";
 "voice.apple" = "Apple SpeechAnalyzer";
 "voice.apple.detail" = "Giỏi nhất với tên ứng dụng, chạy trên Mac này, không cần thêm mô hình";
 "voice.engine" = "Công cụ nhận dạng giọng nói";
@@ -249,7 +250,7 @@
 "voice.language.parakeet" = "Parakeet tự nhận diện ngôn ngữ. Parakeet không hiểu tiếng Trung, tiếng Nhật hay tiếng Hàn.";
 "voice.language.qwen3ASR" = "Qwen3-ASR tự nhận diện tiếng Quan Thoại, tiếng Anh và lời nói pha trộn.";
 "voice.language.peelListen" = "Peel Listen chỉ hiểu tiếng Anh.";
-"voice.language.detail" = "macOS tải xuống một ngôn ngữ vào lần đầu tiên. Phần kiểm tra nút rủi ro của Skyfall biết tiếng Anh, tiếng Hàn, tiếng Trung, tiếng Tây Ban Nha, tiếng Ba Lan, tiếng Pháp và tiếng Việt; các lệnh tức thì biết tiếng Anh, tiếng Tây Ban Nha, tiếng Ba Lan, tiếng Việt và một chút tiếng Hàn.";
+"voice.language.detail" = "macOS tải xuống một ngôn ngữ vào lần đầu tiên. Phần kiểm tra nút rủi ro của Skyfall biết tiếng Anh, tiếng Hàn, tiếng Trung, tiếng Tây Ban Nha, tiếng Ba Lan, tiếng Pháp và tiếng Việt; các lệnh tức thì biết tiếng Anh, tiếng Trung, tiếng Tây Ban Nha, tiếng Ba Lan, tiếng Pháp, tiếng Việt và một chút tiếng Hàn.";
 "voice.level" = "Mức đầu vào";
 "voice.off" = "Không nghe";
 "voice.ignoreMac" = "Bỏ qua âm thanh từ Mac này";

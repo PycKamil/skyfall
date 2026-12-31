@@ -32,10 +32,17 @@ public let DISPATCH_DYLIB_NAME = "libLiteRtDispatch_AppleCoreAI.dylib"
 public struct ModelElement {
     public var role: String
     public var label: String
+    /// What the control does; the decide prompt says it after the label.
+    public var hint: String?
 
-    public init(role: String, label: String) {
+    public init(role: String, label: String, hint: String? = nil) {
         self.role = role
         self.label = label
+        self.hint = hint
+    }
+
+    public init(_ element: Element) {
+        self.init(role: element.role, label: element.label, hint: element.hint)
     }
 
     public init(json: JSONValue) {
@@ -244,9 +251,16 @@ public func selection(
     return (indices, candidates)
 }
 
-/// One prompt row per candidate: `A AXButton "Search"`.
-public func prefixLines(_ candidates: [(id: String, role: String, label: String)]) -> String {
-    candidates.map { "\($0.id) \($0.role) \"\($0.label)\"" }.joined(separator: "\n")
+/// One prompt row per candidate: `A AXButton "Search"`, and what the control
+/// does in brackets when `hints` (one per candidate) has it.
+public func prefixLines(
+    _ candidates: [(id: String, role: String, label: String)], hints: [String?] = []
+) -> String {
+    candidates.enumerated().map { position, candidate in
+        let row = "\(candidate.id) \(candidate.role) \"\(candidate.label)\""
+        guard position < hints.count, let hint = hints[position] else { return row }
+        return "\(row) (\(hint))"
+    }.joined(separator: "\n")
 }
 
 public func prefixText(_ lines: String) -> String {
@@ -783,7 +797,7 @@ func preparedSelection(
 ) -> (key: String, lines: String, indices: [Int], candidates: [(id: String, role: String, label: String)]) {
     let effectiveTask = shortlist == nil ? "" : task
     let (indices, candidates) = selection(elements, task: effectiveTask, shortlist: shortlist)
-    let lines = prefixLines(candidates)
+    let lines = prefixLines(candidates, hints: indices.map { elements[$0].hint })
     let key = cacheKey(lines)
     return (key, lines, indices, candidates)
 }

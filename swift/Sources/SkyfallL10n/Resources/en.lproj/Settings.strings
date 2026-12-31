@@ -17,6 +17,7 @@
 "actions.detail" = "Potentially irreversible actions always require confirmation, including deleting, sending, buying, or publishing. So do changing a default, giving a permission, or installing something you did not ask for.";
 "actions.disabled" = "Off, because Skyfall is set to never ask.";
 "actions.neverAsk" = "Never ask, not even before sending or deleting";
+"actions.neverAsk.agents" = "This is only for your own requests. Coding agents still ask before risky steps. More about them in Settings › Agents.";
 "actions.pause" = "Move the mouse or press a key to pause Skyfall. ⇧⌘Esc stops it.";
 "actions.routine" = "Routine clicks, typing, and scrolling";
 "actions.showOnly" = "Only show me";
@@ -249,7 +250,7 @@
 "voice.language.parakeet" = "Parakeet detects the language by itself. It does not understand Chinese, Japanese or Korean.";
 "voice.language.qwen3ASR" = "Qwen3-ASR detects Mandarin, English and mixed speech automatically.";
 "voice.language.peelListen" = "Peel Listen understands English only.";
-"voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean, Chinese, Spanish, Polish, French and Vietnamese; its instant commands know English, Spanish, Polish, Vietnamese and a little Korean.";
+"voice.language.detail" = "macOS downloads a language the first time. Skyfall's check for risky buttons knows English, Korean, Chinese, Spanish, Polish, French and Vietnamese; its instant commands know English, Chinese, Spanish, Polish, French, Vietnamese and a little Korean.";
 "voice.level" = "Input level";
 "voice.off" = "Not listening";
 "voice.ignoreMac" = "Ignore sound from this Mac";

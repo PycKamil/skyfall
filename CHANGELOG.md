@@ -7,6 +7,10 @@
   know Vietnamese too.
 - **Fix:** "Make this window half as wide" says that Skyfall can't resize a window by an
   amount, instead of clicking the zoom button, which made it full screen.
+- **Finds more controls in Finder, Notes, System Settings, Calendar and Freeform:** Skyfall
+  now knows what their common controls do, so "change the screen resolution" finds Displays
+  and "attach a photo" finds Media, although the request does not use the control's name.
+- **Fix:** "Schedule a meeting" in Calendar clicks Add Event, not Inbox.
 
 ## 0.4.1 — 2026-12-29
 

@@ -17,6 +17,7 @@
 "actions.detail" = "삭제, 보내기, 구매, 게시처럼 되돌리지 못할 수 있는 동작은 항상 확인을 받습니다. 요청하지 않은 기본값 변경, 권한 허용, 설치도 마찬가지입니다.";
 "actions.disabled" = "묻지 않도록 설정되어 있어 꺼져 있습니다.";
 "actions.neverAsk" = "보내기나 삭제 전에도 물어보지 않기";
+"actions.neverAsk.agents" = "사용자가 직접 요청한 작업에만 적용됩니다. 코딩 에이전트는 위험한 단계 전에 여전히 먼저 물어봅니다. 자세한 내용은 설정 › 에이전트에서 확인하세요.";
 "actions.pause" = "마우스를 움직이거나 키를 누르면 Skyfall이 일시 정지합니다. ⇧⌘Esc를 누르면 중지합니다.";
 "actions.routine" = "일반적인 클릭, 입력, 스크롤";
 "actions.showOnly" = "보여주기만 하기";
@@ -249,7 +250,7 @@
 "voice.language.parakeet" = "Parakeet은 언어를 자동으로 감지합니다. 한국어, 중국어, 일본어는 인식하지 못합니다.";
 "voice.language.qwen3ASR" = "Qwen3-ASR은 중국어(표준어), 영어, 두 언어를 섞은 말을 자동으로 감지합니다.";
 "voice.language.peelListen" = "Peel Listen은 영어만 인식합니다.";
-"voice.language.detail" = "언어를 처음 선택하면 macOS가 다운로드합니다. 위험한 버튼 확인은 영어, 한국어, 중국어, 스페인어, 폴란드어, 프랑스어를 지원합니다. 즉시 실행되는 명령은 영어, 스페인어, 폴란드어와 일부 한국어를 지원합니다.";
+"voice.language.detail" = "언어를 처음 선택하면 macOS가 다운로드합니다. 위험한 버튼 확인은 영어, 한국어, 중국어, 스페인어, 폴란드어, 프랑스어를 지원합니다. 즉시 실행되는 명령은 영어, 중국어, 스페인어, 폴란드어, 프랑스어와 일부 한국어를 지원합니다.";
 "voice.level" = "입력 레벨";
 "voice.off" = "듣고 있지 않음";
 "voice.ignoreMac" = "이 Mac에서 나는 소리 무시";
