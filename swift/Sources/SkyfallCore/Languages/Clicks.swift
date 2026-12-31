@@ -27,7 +27,7 @@ struct ClickWords: Sendable {
     /// What the request asks to click, or nil when it does not ask for one.
     func target(in request: String) -> String? {
         var text = request.precomposedStringWithCanonicalMapping.lowercased()
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".!?¡¿。！？")))
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".!?¡¿。！？।")))
         for opening in openings where text.hasPrefix(opening) {
             text = trimmed(text.dropFirst(opening.count))
         }

@@ -49,7 +49,7 @@ extension Language {
     }
 
     private func appRequest(in task: String) -> AppRequest? {
-        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?~。！？"))
+        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".,!?~。！？।"))
         var rest = task.precomposedStringWithCanonicalMapping.trimmingCharacters(in: edges)
         var head = rest
         while let opening = apps.openings.filter({

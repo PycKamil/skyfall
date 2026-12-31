@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Hindi and Telugu commands:** "नोट्स खोलो", "Notes close చెయ్యి" and "नीचे स्क्रॉल करो" run at once,
+  also with English words or in Latin letters ("notes band karo"). Risky buttons and requests in
+  both languages wait for Confirm.
 - **Fix:** "Make this window half as wide" says that Skyfall can't resize a window by an
   amount, instead of clicking the zoom button, which made it full screen.
 - **Finds more controls in Finder, Notes, System Settings, Calendar and Freeform:** Skyfall
