@@ -624,6 +624,8 @@ public struct SkyfallCardView: View {
     @Environment(\.l10n) private var l10n
     public var snapshot: SessionSnapshot
     public var confirm: () -> Void = {}
+    /// Confirm, and have the agent no longer ask in this app.
+    public var confirmQuietly: () -> Void = {}
     public var permit: (PermissionAnswer) -> Void = { _ in }
     public var answer: (Bool) -> Void = { _ in }
     public var cancel: () -> Void = {}
@@ -634,7 +636,7 @@ public struct SkyfallCardView: View {
     var typing = false
 
     public init(
-        snapshot: SessionSnapshot, confirm: @escaping () -> Void = {},
+        snapshot: SessionSnapshot, confirm: @escaping () -> Void = {}, confirmQuietly: @escaping () -> Void = {},
         permit: @escaping (PermissionAnswer) -> Void = { _ in },
         answer: @escaping (Bool) -> Void = { _ in },
         cancel: @escaping () -> Void = {}, undo: @escaping () -> Void = {},
@@ -643,6 +645,7 @@ public struct SkyfallCardView: View {
         self.snapshot = snapshot
         self.onClose = onClose
         self.confirm = confirm
+        self.confirmQuietly = confirmQuietly
         self.permit = permit
         self.answer = answer
         self.cancel = cancel
@@ -776,7 +779,7 @@ public struct SkyfallCardView: View {
                 } else if snapshot.confirming {
                     ConfirmStripView(
                         action: snapshot.proposedAction, details: snapshot.confirmDetails,
-                        confirm: confirm, cancel: cancel
+                        confirm: confirm, confirmQuietly: confirmQuietly, cancel: cancel
                     )
                 } else if snapshot.shownOnly {
                     ActionBodyRow(
@@ -1006,6 +1009,7 @@ struct ConfirmStripView: View {
     var action: ProposedAction?
     var details: ConfirmationDetails?
     var confirm: () -> Void
+    var confirmQuietly: () -> Void
     var cancel: () -> Void
 
     private var confirmTitle: String {
@@ -1025,6 +1029,36 @@ struct ConfirmStripView: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            question
+            if let app = details?.quietApp { quietly(app) }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+    }
+
+    /// Says what it allows: the same click could send the next message.
+    private func quietly(_ app: String) -> some View {
+        HStack(spacing: 10) {
+            Text(l10n.format("confirm.quiet.detail", table: .session, app))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            HardwareConfirmControl(
+                title: l10n.string("confirm.quiet", table: .session),
+                label: l10n.format("confirm.quietIn", table: .session, app),
+                prominent: false, action: confirmQuietly
+            )
+            .frame(width: 130, height: 24)
+        }
+    }
+
+    private var question: some View {
         HStack(spacing: 10) {
             Image(systemName: "lock.fill")
                 .font(.system(size: 11, weight: .semibold))
@@ -1052,12 +1086,6 @@ struct ConfirmStripView: View {
             )
             .frame(width: 78, height: 24)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(0.05))
-        )
     }
 }
 

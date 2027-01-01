@@ -62,6 +62,9 @@
 "confirm.summary" = "%@ %@ in %@";
 "confirm.front" = "the front app";
 "confirm.page" = "the page";
+"confirm.quiet" = "Don’t Ask Again";
+"confirm.quiet.detail" = "“Don’t Ask Again” also covers sending, deleting and buying in %@, until the agent disconnects.";
+"confirm.quietIn" = "Confirm, and don’t ask again in %@";
 "confirm.request" = "the request";
 "confirm.in" = "in \"%@\"";
 "confirm.scrollAmount" = "Scroll %@ %@";

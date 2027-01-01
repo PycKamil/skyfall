@@ -20,6 +20,16 @@ private let validTLDs: Set<String> = [
     "tv", "xyz", "me",
 ]
 
+/// Endings of files that are no top-level domains: "open report.pdf" is about a
+/// file. Those that are both ("md", "zip", "sh") stay addresses.
+private let fileEndings: Set<String> = [
+    "pdf", "txt", "rtf", "doc", "docx", "xls", "xlsx", "csv", "tsv", "ppt", "pptx", "odt", "ods", "odp",
+    "numbers", "epub", "png", "jpg", "jpeg", "gif", "heic", "webp", "svg", "tiff", "bmp", "psd", "mp3",
+    "mp4", "m4a", "m4v", "wav", "aiff", "flac", "avi", "mkv", "webm", "dmg", "pkg", "tar", "gz", "rar",
+    "7z", "json", "xml", "yaml", "yml", "toml", "plist", "html", "htm", "css", "js", "jsx", "ts", "tsx",
+    "swift", "java", "kt", "cpp", "rb", "go", "ipynb", "sql", "log", "bak", "ics", "eml", "xcodeproj",
+]
+
 private let wellKnownSites: [String: String] = [
     "github": "https://github.com",
     "my github": "https://github.com",
@@ -69,7 +79,8 @@ private func isValidHost(_ host: String) -> Bool {
     guard labels.count >= 2 else { return false }
     if labels.count == 4, labels.allSatisfy({ UInt8($0) != nil }) { return true }
     let tld = labels.last!.lowercased()
-    guard Int(tld) == nil else { return false }
+    // All numbers is no address ("2.10"), except for the IP addresses above.
+    guard Int(tld) == nil, !fileEndings.contains(tld) else { return false }
     guard validTLDs.contains(tld) || tld.count >= 2 else { return false }
     return labels.allSatisfy { label in
         !label.isEmpty && label.count <= 63
@@ -118,27 +129,29 @@ public func addressQuestion(_ text: String) -> String? {
     return "Is it \u{201C}\(glued.address)\u{201D} or \u{201C}\(glued.verb)\(glued.address)\u{201D}? Say \u{201C}open\u{201D} and then the address."
 }
 
-/// Turn a spoken request into an https URL when it names a site or a search.
+/// Turn a spoken request into a URL when it names a site or a search.
+/// Words are matched in any case, but a path keeps its own: "/AbC" and "/abc"
+/// can be two pages.
 public func parseOpenURL(_ text: String) -> OpenURLRequest? {
-    var lowered = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    while lowered.hasSuffix(".") { lowered = String(lowered.dropLast()).trimmingCharacters(in: .whitespaces) }
-    lowered = lowered.replacingOccurrences(of: " dot ", with: ".")
-    if let glued = gluedAddress(lowered) {
-        guard glued.clear else { return nil }
-        lowered = "open " + lowered.dropFirst(glued.verb.count)
-    }
+    var said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    while said.hasSuffix(".") { said = String(said.dropLast()).trimmingCharacters(in: .whitespaces) }
 
     var browser: String?
-    if let range = lowered.range(of: " in ") ?? lowered.range(of: " on ") ?? lowered.range(of: " using ") {
-        let tail = String(lowered[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-        if ["safari", "chrome", "google chrome", "firefox", "brave", "edge", "arc", "ardia"].contains(tail) {
-            browser = tail == "google chrome" ? "chrome" : tail
-            lowered = String(lowered[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
-        }
+    if let range = said.range(of: browserEnding, options: [.regularExpression, .caseInsensitive]) {
+        let name = said[range].lowercased().split(separator: " ").dropFirst().joined(separator: " ")
+        browser = name == "google chrome" ? "chrome" : name
+        said = String(said[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
     }
 
-    if let search = parseSearch(lowered) {
+    if let search = parseSearch(said) {
         return OpenURLRequest(url: search, browser: browser)
+    }
+
+    // Only now: "search for dot product" is no address.
+    said = said.replacingOccurrences(of: " dot ", with: ".", options: .caseInsensitive)
+    if let glued = gluedAddress(said) {
+        guard glued.clear else { return nil }
+        said = "open " + said.dropFirst(glued.verb.count)
     }
 
     let verbs = [
@@ -146,64 +159,78 @@ public func parseOpenURL(_ text: String) -> OpenURLRequest? {
         "pull up ", "take me to ",
         "打开", "打開", "访问", "訪問", "进入", "進入", "前往", "浏览", "瀏覽",
     ]
-    var rest = lowered
+    var rest = said
     var hadVerb = false
-    for verb in verbs where rest.hasPrefix(verb) {
-        rest = String(rest.dropFirst(verb.count)).trimmingCharacters(in: .whitespaces)
+    for verb in verbs {
+        guard let after = dropping(prefix: verb, from: rest) else { continue }
+        rest = after.trimmingCharacters(in: .whitespaces)
         hadVerb = true
         break
     }
-    for prefix in ["the ", "my "] where rest.hasPrefix(prefix) {
-        rest = String(rest.dropFirst(prefix.count))
-    }
+    for prefix in ["the ", "my "] { rest = dropping(prefix: prefix, from: rest) ?? rest }
     for suffix in [
         " website", " site", " homepage", " page",
         "官方网站", "官方網站", "官网", "官網", "网站", "網站", "主页", "主頁", "首页", "首頁",
-    ] where rest.hasSuffix(suffix) {
-        rest = String(rest.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+    ] {
+        guard let range = rest.range(of: suffix, options: [.caseInsensitive, .anchored, .backwards]) else { continue }
+        rest = String(rest[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
     }
+    let isLocal = rest.range(of: localAddress, options: [.regularExpression, .caseInsensitive]) != nil
     guard hadVerb || rest.contains(".") else { return nil }
-    if let known = wellKnownSites[rest], let url = validateHTTPURL(known) {
+    if let known = wellKnownSites[rest.lowercased()], let url = validateHTTPURL(known) {
         return OpenURLRequest(url: url, browser: browser)
     }
-    if rest.contains("."), let url = validateHTTPURL(rest) {
+    // A router or a server on this Mac seldom has a certificate.
+    if isLocal, let url = validateHTTPURL("http://" + withLowercasedHost(rest)) {
+        return OpenURLRequest(url: url, browser: browser)
+    }
+    if rest.contains("."), let url = validateHTTPURL(withLowercasedHost(rest)) {
         return OpenURLRequest(url: url, browser: browser)
     }
     return nil
 }
 
-private func parseSearch(_ lowered: String) -> String? {
-    let prefixes = [
-        "search for ", "search ", "look up ", "find ",
-    ]
-    var rest = lowered
-    var matched = false
-    for prefix in prefixes where rest.hasPrefix(prefix) {
-        rest = String(rest.dropFirst(prefix.count))
-        matched = true
-        break
-    }
-    guard matched else { return nil }
+private let browserEnding = #"\s(?:in|on|using)\s+(?:google chrome|safari|chrome|firefox|brave|edge|arc|ardia)$"#
+/// "localhost:3000/a" or "192.168.1.1", without a scheme.
+private let localAddress = #"^(?:localhost|\d{1,3}(?:\.\d{1,3}){3})(?=$|[:/?#])"#
+
+private func dropping(prefix: String, from text: String) -> String? {
+    guard let range = text.range(of: prefix, options: [.caseInsensitive, .anchored]) else { return nil }
+    return String(text[range.upperBound...])
+}
+
+/// Only the scheme and the host are the same in any case.
+private func withLowercasedHost(_ address: String) -> String {
+    let hostStart = address.range(of: "://")?.upperBound ?? address.startIndex
+    let hostEnd = address[hostStart...].firstIndex { "/?#".contains($0) } ?? address.endIndex
+    return address[..<hostEnd].lowercased() + address[hostEnd...]
+}
+
+/// A word of a search as part of a query: "&", "+" and "=" mean something
+/// there, so they are escaped too.
+private func queryEscaped(_ query: String) -> String {
+    let plain = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+    return query.addingPercentEncoding(withAllowedCharacters: plain) ?? query
+}
+
+private func parseSearch(_ said: String) -> String? {
+    guard let rest = ["search for ", "search ", "look up ", "find "].lazy
+        .compactMap({ dropping(prefix: $0, from: said) }).first
+    else { return nil }
     for (names, template) in searchTemplates {
         for name in names {
-            let markers = [" on \(name)", " in \(name)", " \(name) for "]
-            for marker in markers {
-                if let range = rest.range(of: marker) {
-                    var query = String(rest[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
-                    if marker.hasSuffix(" for ") {
-                        query = String(rest[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-                    }
-                    if query.hasPrefix("for ") { query = String(query.dropFirst(4)) }
-                    guard !query.isEmpty else { return nil }
-                    let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-                    return String(format: template, encoded)
-                }
-            }
-            if rest.hasPrefix("\(name) for ") {
-                let query = String(rest.dropFirst("\(name) for ".count)).trimmingCharacters(in: .whitespaces)
+            for marker in [" on \(name)", " in \(name)", " \(name) for "] {
+                guard let range = rest.range(of: marker, options: .caseInsensitive) else { continue }
+                var query = (marker.hasSuffix(" for ") ? rest[range.upperBound...] : rest[..<range.lowerBound])
+                    .trimmingCharacters(in: .whitespaces)
+                query = dropping(prefix: "for ", from: query) ?? query
                 guard !query.isEmpty else { return nil }
-                let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-                return String(format: template, encoded)
+                return String(format: template, queryEscaped(query))
+            }
+            if let after = dropping(prefix: "\(name) for ", from: rest) {
+                let query = after.trimmingCharacters(in: .whitespaces)
+                guard !query.isEmpty else { return nil }
+                return String(format: template, queryEscaped(query))
             }
         }
     }

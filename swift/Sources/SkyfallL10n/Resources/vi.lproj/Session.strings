@@ -62,6 +62,9 @@
 "confirm.summary" = "%@ %@ trong %@";
 "confirm.front" = "ứng dụng phía trước";
 "confirm.page" = "trang";
+"confirm.quiet" = "Đừng Hỏi Lại";
+"confirm.quiet.detail" = "“Đừng Hỏi Lại” cũng áp dụng cho gửi, xóa và mua trong %@, cho đến khi agent ngắt kết nối.";
+"confirm.quietIn" = "Xác nhận, và đừng hỏi lại trong %@";
 "confirm.request" = "yêu cầu";
 "confirm.in" = "trong \"%@\"";
 "confirm.scrollAmount" = "Cuộn %@ %@";

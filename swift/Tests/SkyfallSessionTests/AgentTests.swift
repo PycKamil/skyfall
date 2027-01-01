@@ -313,6 +313,16 @@ private func stateless(_ id: Int, _ method: String, _ params: String = "", clien
     }
 }
 
+private final class Sessions: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: String?
+
+    var last: String? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}
+
 @Suite struct AgentTaskTests {
     /// Relay, socket and session together, over the fixture window.
     private final class Setup {
@@ -322,6 +332,9 @@ private func stateless(_ id: Int, _ method: String, _ params: String = "", clien
         let lines: Lines
         let socket: URL
         let model = FakeModel()
+        private let sessions = Sessions()
+        /// What the last call carried.
+        var lastSession: String? { sessions.last }
 
         init(_ settings: AgentSettings = AgentSettings(isOn: true), policy: ActingPolicy = .always) throws {
             let url = SkyfallCore.repoRoot().appendingPathComponent("tests/fixtures/skyfall_fixture_tree.txt")
@@ -330,7 +343,11 @@ private func stateless(_ id: Int, _ method: String, _ params: String = "", clien
             self.harness = harness
             socket = socketURL()
             let driver = harness.driver
-            server = AgentServer(url: socket) { await driver.answer($0, settings: settings) }
+            let sessions = sessions
+            server = AgentServer(url: socket) { call in
+                sessions.last = call.session
+                return await driver.answer(call, settings: settings)
+            }
             try #require(server.start())
             (relay, lines) = makeRelay(socket)
         }
@@ -944,6 +961,158 @@ private func stateless(_ id: Int, _ method: String, _ params: String = "", clien
         try await setup.harness.collector.waitUntil { $0.filter(Self.isPermission).count == 2 }
         setup.harness.driver.globalStop()
         #expect(try await otherLines.answer(5).isError)
+    }
+
+    /// The person clicks "Don't Ask Again" on the question that waits.
+    private static func stopAsking(_ setup: Setup) {
+        setup.click()
+        #expect(setup.harness.driver.confirmAndStopAsking())
+    }
+
+    private static func confirms(_ setup: Setup) -> Int {
+        setup.harness.collector.all.filter(isConfirm).count
+    }
+
+    @Test("After Don't Ask Again an agent is not asked about in that app, and another agent is")
+    func quietApp() async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        // Every step would be doubted.
+        setup.model.doubt = 1
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        #expect(setup.harness.session.snapshot.confirmDetails?.quietApp == "Skyfall Fixture")
+        // Neither a voice nor a program can end the questions.
+        #expect(!setup.harness.driver.confirmAndStopAsking())
+        #expect(!setup.harness.postedAnything())
+        Self.stopAsking(setup)
+        #expect(try await !setup.lines.answer(1).isError)
+
+        // Neither the rules, the second opinion nor the app's own question.
+        for (request, name) in [(2, "Move to Trash"), (3, "Search")] {
+            try await setup.click(request, name)
+            let answer = try await setup.lines.answer(request)
+            #expect(!answer.isError, "\(answer.text)")
+        }
+        #expect(Self.confirms(setup) == 1)
+        #expect(!setup.harness.collector.all.contains(where: Self.isPermission))
+
+        // The same name on another connection has to ask.
+        let (other, otherLines) = makeRelay(setup.socket)
+        defer { other.stopAll() }
+        other.receive(call(4, "look"))
+        let text = try await otherLines.answer(4).text
+        let line = try #require(text.split(separator: "\n").first { $0.contains("Move to Trash") })
+        let id = try #require(line.split(separator: "[").last?.split(separator: "]").first)
+        other.receive(call(5, "click", "{\"id\":\"\(id)\"}"))
+        try await setup.harness.collector.waitUntil { $0.filter(Self.isConfirm).count == 2 }
+        setup.harness.driver.globalStop()
+        #expect(try await otherLines.answer(5).isError)
+    }
+
+    @Test("Don't Ask Again ends when the person takes it back, and when the agent goes", arguments: [true, false])
+    func quietAppEnds(takenBack: Bool) async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        Self.stopAsking(setup)
+        #expect(try await !setup.lines.answer(1).isError)
+        let session = try #require(setup.lastSession)
+        #expect(setup.harness.driver.quietApps(session: session) == ["test.fixture": "Skyfall Fixture"])
+        guard takenBack else {
+            setup.relay.stopAll()
+            for _ in 0..<500 where !setup.harness.driver.quietApps(session: session).isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(setup.harness.driver.quietApps(session: session).isEmpty)
+            return
+        }
+        setup.harness.driver.askAgain(session: session, app: "test.fixture")
+        #expect(setup.harness.driver.quietApps(session: session).isEmpty)
+        try await setup.click(2, "Move to Trash")
+        try await setup.harness.collector.waitUntil { $0.filter(Self.isConfirm).count == 2 }
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(2).isError)
+        // The app itself is asked for again too.
+        try await setup.click(3, "Search")
+        try await setup.wait(for: Self.isPermission)
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(3).isError)
+    }
+
+    @Test("Browsers, code editors and an app without an identifier are asked about each time", arguments: [
+        "com.apple.Safari", "com.google.Chrome.canary", "com.microsoft.VSCode", nil,
+    ])
+    func neverQuiet(bundleId: String?) async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { _ in bundleId }
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        let details = try #require(setup.harness.session.snapshot.confirmDetails)
+        #expect(details.quietApp == nil)
+        setup.click()
+        #expect(!setup.harness.driver.confirmAndStopAsking())
+        #expect(!setup.harness.postedAnything())
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(1).isError)
+    }
+
+    @Test("A button that gives a permission asks after Don't Ask Again too", arguments: ["Allow", "Zezwól", "허용", "允许"])
+    func quietAppPermission(label: String) async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        let tree = FileManager.default.temporaryDirectory.appendingPathComponent("sf-\(UUID().uuidString).txt")
+        try "AXButton|Move to Trash|220|80|120|28\nAXButton|\(label)|40|80|80|28\n".write(to: tree, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tree) }
+        setup.harness.driver.treeFileOverride = tree
+        setup.harness.probe.setElements(try parseTreeFile(tree))
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        Self.stopAsking(setup)
+        #expect(try await !setup.lines.answer(1).isError)
+        try await setup.click(2, label)
+        try await setup.harness.collector.waitUntil { $0.filter(Self.isConfirm).count == 2 }
+        #expect(setup.harness.session.snapshot.confirmDetails?.quietApp == nil)
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(2).isError)
+    }
+
+    @Test("Off-limits and blocked apps and an agent's limits stand above Don't Ask Again", arguments: ["blocked", "terminal", "limits"])
+    func quietAppLimits(by what: String) async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        Self.stopAsking(setup)
+        #expect(try await !setup.lines.answer(1).isError)
+        let done = setup.harness.poster.events.count
+        switch what {
+        case "blocked":
+            let defaults = try #require(UserDefaults(suiteName: setup.harness.defaultsSuite))
+            LiveSettings(defaults: defaults).blockApp(bundleId: "test.fixture", name: "Skyfall Fixture")
+        case "terminal":
+            setup.harness.driver.appIdentifierProvider = { _ in "com.apple.Terminal" }
+        default:
+            // The same connection, now held to reading.
+            var settings = AgentSettings(isOn: true)
+            settings.setLimits(AgentLimits(readsOnly: true), for: "test-agent")
+            var click = AgentCall(tool: .click, client: "test-agent", session: setup.lastSession)
+            click.id = try await setup.id("Move to Trash")
+            let answer = await setup.harness.driver.answer(click, settings: settings)
+            #expect(answer.isError && answer.text.contains("read the screen only"), "\(answer.text)")
+            #expect(setup.harness.poster.events.count == done)
+            return
+        }
+        try await setup.click(2, "Move to Trash")
+        #expect(try await setup.lines.answer(2).isError)
+        #expect(setup.harness.poster.events.count == done)
     }
 
     @Test("An id means one control: when that is gone, another of its name is not clicked")

@@ -228,6 +228,7 @@ final class PanelController {
         let cardView = SkyfallCardView(
             snapshot: SessionSnapshot(),
             confirm: { PanelController.confirmRequested?() },
+            confirmQuietly: { PanelController.quietConfirmRequested?() },
             permit: { PanelController.permissionAnswered?($0) },
             answer: { PanelController.answerRequested?($0) },
             cancel: { PanelController.cancelRequested?() },
@@ -290,6 +291,7 @@ final class PanelController {
     static var stopRequested: (() -> Void)?
     static var revealRequested: (() -> Void)?
     static var confirmRequested: (() -> Void)?
+    static var quietConfirmRequested: (() -> Void)?
     static var permissionAnswered: ((PermissionAnswer) -> Void)?
     static var answerRequested: ((Bool) -> Void)?
     static var cancelRequested: (() -> Void)?
@@ -1150,6 +1152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PanelController.stopRequested = { [weak self] in self?.stopRequest() }
         PanelController.revealRequested = { [weak self] in self?.revealTarget() }
         PanelController.confirmRequested = { [weak self] in self?.confirmAction() }
+        PanelController.quietConfirmRequested = { [weak self] in self?.confirmAndStopAsking() }
         HardwareConfirmNSView.clicked = { [weak self] in
             (self?.driver as? RealSession)?.reportConfirmingClick($0)
         }
@@ -1341,6 +1344,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Listen for coding agents, or stop.
     private func applyAgentSettings() {
         (driver as? RealSession)?.stopAgentTask(unlessAllowedBy: settings.agents)
+        settings.agentsModel.quietApps = { [weak self] in (self?.driver as? RealSession)?.quietApps(session: $0) ?? [:] }
+        settings.agentsModel.endQuiet = { [weak self] in (self?.driver as? RealSession)?.askAgain(session: $0, app: $1) }
         settings.agentsModel.apply(settings.agents) { [weak self] call in
             guard let self, let real = self.driver as? RealSession else {
                 return AgentReply("Skyfall is still starting.", isError: true)
@@ -1565,6 +1570,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = session?.confirmPendingRequest()
     }
 
+    private func confirmAndStopAsking() {
+        backToRequest()
+        _ = session?.confirmAndStopAsking()
+        settings.agentsModel.refreshQuietApps()
+    }
+
     private func answerPermission(_ answer: PermissionAnswer) {
         backToRequest()
         _ = session?.answerPermission(answer)
@@ -1629,6 +1640,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var card = SkyfallCardView(
             snapshot: snapshot,
             confirm: { [weak self] in self?.confirmAction() },
+            confirmQuietly: { [weak self] in self?.confirmAndStopAsking() },
             permit: { [weak self] in self?.answerPermission($0) },
             answer: { [weak self] in self?.answerQuestion(yes: $0) },
             cancel: { [weak self] in self?.cancelRequest() },

@@ -384,6 +384,8 @@ public struct ConfirmationDetails: Sendable, Equatable, Codable {
     public var app: String
     /// Why this is asked, when no rule did but the second opinion.
     public var doubt: String?
+    /// The app the agent can stop asking in; nil where each step is asked.
+    public var quietApp: String?
     /// One-line rendering of all three, for accessibility and tests.
     public var summary: String
 

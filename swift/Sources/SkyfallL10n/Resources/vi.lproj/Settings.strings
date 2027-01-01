@@ -298,7 +298,7 @@
 "agents.missing" = "Không tìm thấy trên Mac này";
 "agents.more" = "Thêm tùy chọn cho %@";
 "agents.move" = "Di chuyển Skyfall vào thư mục Ứng dụng và mở tại đó. Sau đó có thể kết nối agent.";
-"agents.note" = "Agent không thể phê duyệt bất cứ điều gì: các bước rủi ro luôn chờ một cú nhấp. Terminal, Cài đặt hệ thống và ứng dụng mật khẩu là vùng cấm.";
+"agents.note" = "Agent không thể phê duyệt bất cứ điều gì: các bước rủi ro chờ một cú nhấp, trừ khi bạn chọn “Đừng Hỏi Lại” cho một ứng dụng. Terminal, Cài đặt hệ thống và ứng dụng mật khẩu là vùng cấm.";
 "agents.off" = "Gửi, xóa, mua và cấp quyền luôn chờ một cú nhấp. Nội dung agent đọc sẽ đến agent đó, thường là đến một mô hình lưu trữ trên máy chủ.";
 "agents.open" = "Mở %@";
 "agents.other" = "Agent khác";
@@ -306,6 +306,10 @@
 "agents.pictures.detail" = "Nếu không, agent chỉ nhận văn bản. Hình ảnh thường đến một mô hình lưu trữ trên máy chủ.";
 "agents.press" = "Nhấn một phím";
 "agents.read" = "Đọc %@";
+"agents.quiet" = "Ứng dụng mà agent không hỏi";
+"agents.quiet.end" = "Hỏi Lại";
+"agents.quiet.endIn" = "Hỏi lại trong %@";
+"agents.quiet.note" = "Cho đến khi agent ngắt kết nối. Các nút cấp quyền vẫn hỏi.";
 "agents.recent" = "Gần đây";
 "agents.remove.label" = "Gỡ Skyfall khỏi %@";
 "agents.request" = "%ld yêu cầu, lần cuối lúc %@";

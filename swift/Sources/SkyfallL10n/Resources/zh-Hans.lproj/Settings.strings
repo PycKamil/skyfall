@@ -298,7 +298,7 @@
 "agents.missing" = "未在此 Mac 上找到";
 "agents.more" = "%@ 的更多选项";
 "agents.move" = "请将 Skyfall 移到“应用程序”文件夹并从那里打开，然后即可连接智能体。";
-"agents.note" = "智能体无法批准任何操作：有风险的步骤始终需要你点按确认。智能体无法访问终端、“系统设置”和密码管理 App。";
+"agents.note" = "智能体无法批准任何操作：除非你为某个 App 选择“不再询问”，否则有风险的步骤都需要你点按确认。智能体无法访问终端、“系统设置”和密码管理 App。";
 "agents.off" = "发送、删除、购买和授予权限始终需要你点按确认。智能体读取的内容会发送给该智能体，通常是云端模型。";
 "agents.open" = "打开 %@";
 "agents.other" = "其他智能体";
@@ -306,6 +306,10 @@
 "agents.pictures.detail" = "关闭后，智能体只能获取文字。截图通常会发送到云端模型。";
 "agents.press" = "按键";
 "agents.read" = "读取%@";
+"agents.quiet" = "智能体不再询问的 App";
+"agents.quiet.end" = "恢复询问";
+"agents.quiet.endIn" = "在“%@”中恢复询问";
+"agents.quiet.note" = "持续到智能体断开连接。授予权限的按钮仍会先询问你。";
 "agents.recent" = "最近的操作";
 "agents.remove.label" = "从 %@ 中移除 Skyfall";
 "agents.request" = "%ld 次请求，最近一次在 %@";

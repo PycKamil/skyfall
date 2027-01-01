@@ -25,6 +25,10 @@ public protocol SessionDriver: AnyObject {
     /// permission question this is "allow once".
     @discardableResult
     func confirmPendingRequest() -> Bool
+    /// The same, and the agent that asked does the rest of its steps in this
+    /// app without a question until it disconnects.
+    @discardableResult
+    func confirmAndStopAsking() -> Bool
     /// Voice "yes": confirms reversible confirmations only. Irreversible ones
     /// are refused.
     @discardableResult
@@ -49,6 +53,8 @@ public protocol SessionDriver: AnyObject {
 public extension SessionDriver {
     @discardableResult
     func confirmPendingRequest() -> Bool { false }
+    @discardableResult
+    func confirmAndStopAsking() -> Bool { false }
     @discardableResult
     func confirmPendingRequestByVoice() -> Bool { false }
     @discardableResult
@@ -131,6 +137,13 @@ public final class SkyfallSession: @unchecked Sendable {
     @discardableResult
     public func confirmPendingRequest() -> Bool {
         driver?.confirmPendingRequest() ?? false
+    }
+
+    /// Confirm an agent's step, and the next ones in the same app (hardware
+    /// only).
+    @discardableResult
+    public func confirmAndStopAsking() -> Bool {
+        driver?.confirmAndStopAsking() ?? false
     }
 
     /// Voice confirmation: reversible actions only.
