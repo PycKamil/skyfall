@@ -119,12 +119,15 @@ enum Snapshots {
         for dark in [false, true] {
             let agentsModel = AgentsModel(l10n: l10n, connector: AgentConnector(
                 installer: nil, executable: "/Applications/Skyfall.app/Contents/MacOS/Skyfall",
-                states: dark ? [.claudeCode: .added, .codex: .found, .cursor: .added]
-                    : [.claudeCode: .found, .codex: .missing, .cursor: .found]
+                states: dark ? [.claudeCode: .added, .codex: .found, .cursor: .added, .t3Code: .added]
+                    : [.claudeCode: .found, .codex: .missing, .cursor: .found, .t3Code: .found]
             ))
             if dark {
                 agentsModel.connected = [
-                    ConnectedAgent(client: "Claude Code", folder: "skyfall", requests: 9, lastRequest: Date()),
+                    ConnectedAgent(
+                        client: "Claude Code", folder: "skyfall", requests: 9, lastRequest: Date(),
+                        quietApps: ["com.apple.mail": "Mail"]
+                    ),
                     ConnectedAgent(client: "Claude Code", folder: "website"),
                     ConnectedAgent(client: "Zed"),
                 ]
@@ -150,7 +153,7 @@ enum Snapshots {
                         agents: .constant(agents), model: agentsModel
                     )
                 }.formStyle(.grouped),
-                size: NSSize(width: SettingsTab.width, height: dark ? 1010 : 830), dark: dark,
+                size: NSSize(width: SettingsTab.width, height: dark ? 1200 : 880), dark: dark,
                 l10n: l10n, to: dir, name: "settings-agents-example-\(dark ? "dark" : "light")"
             )
         }
@@ -261,6 +264,15 @@ enum Snapshots {
         try renderInWindow(
             barAndCard(doubtSnapshot), size: NSSize(width: 860, height: 400), dark: true, l10n: l10n, to: dir,
             name: "confirm-doubt"
+        )
+        // Not a browser: an agent can be told to stop asking there.
+        doubtful = ConfirmationDetails(action: sessionText("verb.click"), target: sample("sample.proceed"), app: "Mail")
+        doubtful.doubt = sessionText("reason.doubt")
+        doubtful.quietApp = "Mail"
+        doubtSnapshot.apply(.confirmDetails(doubtful))
+        try renderInWindow(
+            barAndCard(doubtSnapshot), size: NSSize(width: 860, height: 440), dark: true, l10n: l10n, to: dir,
+            name: "confirm-quiet"
         )
         var shownSnapshot = modelSnapshot
         shownSnapshot.apply(.shownOnly)

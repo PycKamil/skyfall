@@ -16,6 +16,7 @@ private let editorBundleIds: Set<String> = [
     "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "com.google.antigravity", "dev.kiro.desktop",
     "dev.zed.zed", "dev.zed.zed-preview", "com.google.android.studio", "com.panic.nova",
     "com.rstudio.desktop", "org.rstudio.rstudio", "com.rstudio.positron", "org.gnu.emacs", "org.vim.macvim",
+    "com.t3tools.t3code",
 ]
 /// For copies whose identifier is another one. Whole names only: "Code" and
 /// "Cursor" are part of many others.
@@ -24,6 +25,7 @@ private let editorNames: Set<String> = [
     "cursor", "windsurf", "antigravity", "kiro", "trae", "zed", "zed preview", "android studio", "nova",
     "rstudio", "positron", "emacs", "macvim", "intellij idea", "intellij idea ce", "pycharm", "pycharm ce",
     "webstorm", "goland", "clion", "rider", "rubymine", "phpstorm", "rustrover", "datagrip", "dataspell", "fleet",
+    "t3 code", "t3 code (beta)",
 ]
 
 /// True for an editor through which text becomes a running program. An agent

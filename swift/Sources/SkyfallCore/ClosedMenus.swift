@@ -33,7 +33,8 @@ extension Element {
 }
 
 /// Every command the app's menus offer now. The Apple menu is left out: it
-/// belongs to the system. Empty when the menus cannot be read in time.
+/// belongs to the system. Empty when the menus cannot be read in time, or an
+/// item does not answer.
 public func closedMenuCommands(pid: pid_t) -> [Element] {
     guard pid > 0, AXIsProcessTrusted() else { return [] }
     let app = AXUIElementCreateApplication(pid)
@@ -44,7 +45,7 @@ public func closedMenuCommands(pid: pid_t) -> [Element] {
     let deadline = WebAccessibility.nowMs() + menuBudgetMs
     var commands: [Element] = []
 
-    /// False when the time ran out.
+    /// False when the time ran out or an item did not answer.
     func read(_ menu: AXUIElement, path: [String], frame: CGRect, depth: Int) -> Bool {
         guard depth < 5, let children = axCopyAttribute(menu, "AXChildren").0 else { return true }
         let items = cfArrayElements(children).compactMap(axElement(of:))
@@ -52,6 +53,7 @@ public func closedMenuCommands(pid: pid_t) -> [Element] {
         for item in items {
             guard WebAccessibility.nowMs() < deadline else { return false }
             let attrs = axCopyAttributes(item, menuItemAttributes)
+            guard !attrs.isEmpty else { return false }
             guard cfToString(attrs["AXRole"]) == "AXMenuItem", let title = cfToString(attrs["AXTitle"]),
                 !title.isEmpty
             else { continue }
@@ -74,6 +76,7 @@ public func closedMenuCommands(pid: pid_t) -> [Element] {
 
     for title in cfArrayElements(titles).compactMap(axElement(of:)).dropFirst() {
         let attrs = axCopyAttributes(title, ["AXTitle", "AXPosition", "AXSize", "AXChildren"])
+        guard !attrs.isEmpty else { return [] }
         guard let name = cfToString(attrs["AXTitle"]), let position = axPoint(attrs["AXPosition"]),
             let size = axSize(attrs["AXSize"]),
             let menu = attrs["AXChildren"].map(cfArrayElements)?.first.flatMap(axElement(of:))
@@ -133,6 +136,7 @@ private let windowPlaces: [[String]: String] = [
 /// "snap" or "tile": "snap this to the left" can be about a shape in a
 /// drawing. Any other word leaves it to the model.
 func windowCommand(_ request: String) -> (menu: String, label: String)? {
+    if undoesWindowChange(request) { return ("Move & Resize", "Return to Previous Size") }
     let said = words(withoutPoliteEnding(withoutPoliteOpening(request)))
     guard let verb = said.first else { return nil }
     // "Put this at the top of the window" and "the left window" are not it.
@@ -164,6 +168,53 @@ func windowCommand(_ request: String) -> (menu: String, label: String)? {
     default:
         return nil
     }
+}
+
+/// The command that ends full screen, where there is no previous size to return to.
+let fullScreenExit = "Exit Full Screen"
+
+private let undoWords: [[String]] = [["undo"], ["undo", "that"], ["undo", "it"], ["undo", "this"]]
+/// What was done to the window, in "undo the window change".
+private let windowChanges: Set<String> = ["change", "move", "resize", "resizing", "full", "fullscreen"]
+/// Words that say what happened to the window: "oops, you made it full screen".
+private let changeFillers: Set<String> = [
+    "oops", "no", "wait", "you", "ve", "it", "s", "this", "that", "the", "my", "a", "window", "screen", "just",
+    "have", "has", "is", "was", "now", "made", "turned", "went", "got", "gone", "moved", "resized", "changed",
+    "into", "to", "too", "all", "full", "fullscreen", "big", "bigger", "small", "smaller", "wrong", "size",
+]
+
+/// True for "you made it full screen, can you undo that?" and "undo the window
+/// resize". ⌘Z would undo something in the document instead. The window or
+/// full screen has to be named, and any other word leaves it to the model.
+func undoesWindowChange(_ request: String) -> Bool {
+    func namesWindow(_ said: [String]) -> Bool {
+        said.contains("window") || said.contains("fullscreen")
+            || zip(said, said.dropFirst()).contains { $0 == "full" && $1 == "screen" }
+    }
+    var clauses = withoutPoliteEnding(request).split(whereSeparator: { ",.;!?".contains($0) })
+        .map { words(withoutPoliteEnding(withoutPoliteOpening(String($0)))) }.filter { !$0.isEmpty }
+    guard let last = clauses.popLast(), last.first == "undo" else { return false }
+    if clauses.isEmpty {
+        let rest = last.dropFirst()
+        return namesWindow(last) && rest.contains(where: windowChanges.contains)
+            && rest.allSatisfy { windowChanges.contains($0) || ["the", "that", "this", "my", "window", "screen"].contains($0) }
+    }
+    let told = clauses.flatMap { $0 }
+    return undoWords.contains(last) && namesWindow(told) && told.allSatisfy(changeFillers.contains)
+}
+
+/// What is said when there is no window change that macOS can undo.
+let windowUndoRefusal = "I can't undo that window change. I can move the window to one half of the screen, "
+    + "fill the screen with it or center it."
+
+/// What to say to a request about the window that no command does, instead of
+/// a guess at the nearest control; nil for every other request.
+func windowRefusal(_ request: String, screen: [Element], menus: () -> [Element]) -> String? {
+    if undoesWindowChange(request) {
+        // A video has its own button for it.
+        return screen.contains { $0.enabled && words($0.label) == words(fullScreenExit) } ? nil : windowUndoRefusal
+    }
+    return refusesWindowSize(request, screen: screen, menus: menus) ? windowSizeRefusal : nil
 }
 
 /// Verbs that change the size of a window, and those that say how by themselves.
@@ -220,6 +271,7 @@ public func menuCommand(_ request: String, screen: [Element], menus: () -> [Elem
     if let command = windowCommand(request) {
         // The app's own "Center Window" comes before the one of macOS.
         names.append(longest.filter { !windowPointers.contains($0) })
+        if undoesWindowChange(request) { names.append(words(fullScreenExit)) }
         names.append(words(command.menu + " " + command.label))
     } else if longest.count > 8 {
         return nil
@@ -245,19 +297,19 @@ public func menuCommand(_ request: String, screen: [Element], menus: () -> [Elem
 }
 
 /// The decision for a request that says the name of a menu command, or asks
-/// for a window size, which no command gives.
+/// for a window change that no command gives.
 public func menuDecision(
     _ request: String, screen: [Element], frontApp: FrontAppInfo?, timings: Timings,
     totalStarted: DispatchTime, menus: () -> [Element]
 ) -> Decision? {
     let said = CustomWords.apply(request)
     guard let command = menuCommand(said, screen: screen, menus: menus) else {
-        guard refusesWindowSize(said, screen: screen, menus: menus) else { return nil }
+        guard let refusal = windowRefusal(said, screen: screen, menus: menus) else { return nil }
         var decision = baseDecision(
             task: request, stage: .rule, element: nil, click: nil, p: 1.0,
-            timings: timings, note: "rule: no command for a window size"
+            timings: timings, note: "rule: no command for this window change"
         )
-        decision.refuse(windowSizeRefusal)
+        decision.refuse(refusal)
         return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
     }
     let (x, y) = command.center

@@ -48,7 +48,10 @@ Irreversible words in a task or an element label (`delete`, `submit`,
 auto-acts, whatever the confidence. The app asks for a physical click before
 such an action, unless the user chose "Never ask" in Settings: that turns off
 every confirmation for the user's own requests, is off by default and is
-explained each time it is chosen. Coding agents still need a click.
+explained each time it is chosen. Coding agents still need a click. With one,
+the user can choose "Don't Ask Again" for one agent in one app: it ends when
+the agent disconnects, is not offered in browsers and code editors, and never
+covers a button that gives a permission.
 
 ## Reporting
 

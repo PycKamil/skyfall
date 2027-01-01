@@ -141,6 +141,7 @@ private func hasClicked(_ label: String, _ done: [String]) -> Bool {
 private func movesWindow(_ step: String, _ part: String) -> Bool {
     guard step.hasPrefix("click "), let wanted = windowCommand(part)?.label else { return false }
     return hasClicked(wanted, [step]) || windowCommand(String(step.dropFirst(6)))?.label == wanted
+        || (undoesWindowChange(part) && hasClicked(fullScreenExit, [step]))
         || (wanted == "Fill" && (hasClicked("Zoom", [step]) || hasClicked("Zoom Window", [step])))
         || isCovered(goal: part, done: [step], appName: nil)
 }
@@ -345,6 +346,8 @@ func goalPayload(
 /// The parts of a request, in order. A connector inside the text to type
 /// ("milk and eggs") does not split it.
 func goalParts(_ goal: String, payload: String?) -> [String] {
+    // "You made it full screen, undo that": the first half asks for nothing.
+    if undoesWindowChange(goal) { return [goal] }
     var masked = goal
     if let payload, let range = masked.range(of: payload) {
         masked.replaceSubrange(range, with: String(repeating: "\u{1}", count: payload.count))
@@ -585,8 +588,8 @@ public func planNextStep(
             windowCommand(part) != nil || !hasClicked(command.label, done) {
             return PlannedStep(step: .click(command))
         }
-        if refusesWindowSize(part, screen: usable, menus: menus) {
-            return PlannedStep(step: .refuse(windowSizeRefusal))
+        if let refusal = windowRefusal(part, screen: usable, menus: menus) {
+            return PlannedStep(step: .refuse(refusal))
         }
         let (offered, overflow) = screenCandidates(
             windowCommand(part) == nil ? usable

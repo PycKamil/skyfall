@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SkyfallL10n
 import SkyfallSession
 import SwiftUI
@@ -7,12 +8,12 @@ import SwiftUI
 // Settings › Agents: adding Skyfall to an agent's own settings.
 //
 // Claude Code and Codex have a command for it, so Skyfall never writes their
-// files. Cursor has none: its file gets one entry, and is left alone when the
-// result would differ in anything else.
+// files. Cursor and T3 Code have none: their files get one entry, and are left
+// alone when the result would differ in anything else.
 // ---------------------------------------------------------------------------
 
 enum AgentClient: String, CaseIterable, Identifiable, Sendable {
-    case claudeCode, codex, cursor
+    case claudeCode, codex, cursor, t3Code
 
     var id: Self { self }
 
@@ -21,26 +22,33 @@ enum AgentClient: String, CaseIterable, Identifiable, Sendable {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
         case .cursor: "Cursor"
+        case .t3Code: "T3 Code"
         }
     }
 
+    /// Whether Skyfall edits this agent's settings file instead of running a CLI.
+    var usesFile: Bool { self == .cursor || self == .t3Code }
+
     /// Whether an agent that gives itself this name is this one ("claude-code",
-    /// "codex-mcp-client", "cursor-vscode").
+    /// "codex-mcp-client", "cursor-vscode", "t3-code").
     func isNamed(_ client: String) -> Bool {
         let name = client.lowercased()
         return switch self {
         case .claudeCode: name.hasPrefix("claude") && name.contains("code")
         case .codex: name.hasPrefix("codex")
         case .cursor: name.hasPrefix("cursor")
+        case .t3Code:
+            name == "t3code" || name.hasPrefix("t3 code") || name.hasPrefix("t3-code")
+                || name.hasPrefix("t3code-") || name.hasPrefix("t3code_") || name.hasPrefix("t3_code")
         }
     }
 
-    /// What the person can run in Terminal instead; nil for Cursor.
+    /// What the person can run in Terminal instead; nil for file-based agents.
     func command(executable: String) -> String? {
         switch self {
         case .claudeCode: AgentSetup.claudeCode.text(executable: executable)
         case .codex: AgentSetup.codex.text(executable: executable)
-        case .cursor: nil
+        case .cursor, .t3Code: nil
         }
     }
 }
@@ -65,18 +73,29 @@ struct AgentInstaller: Sendable {
     var cursorApp: @Sendable () -> URL? = {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.todesktop.230313mzl4w4u92")
     }
+    var t3CodeApp: @Sendable () -> URL? = {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.t3tools.t3code")
+    }
     var timeout: TimeInterval = 30
 
     func state(of client: AgentClient, executable: String) -> AgentConnection {
-        guard client == .cursor ? cursorApp() != nil : tool(client) != nil else { return .missing }
+        let installed = switch client {
+        case .cursor: cursorApp() != nil
+        case .t3Code: t3CodeApp() != nil
+        case .claudeCode, .codex: tool(client) != nil
+        }
+        guard installed else { return .missing }
         return entry(of: client) == Entry(command: executable, servesAgents: true) ? .added : .found
     }
 
     /// Adds Skyfall, in place of an old entry.
     func connect(_ client: AgentClient, executable: String) throws {
-        if client == .cursor {
+        switch client {
+        case .cursor:
             try editCursor { try MCPFile.adding(command: executable, to: $0) }
-        } else {
+        case .t3Code:
+            try editT3Code(allowMissing: true) { try MCPFile.addingT3(command: executable, to: $0) }
+        case .claudeCode, .codex:
             if entry(of: client) != nil { try run(client, removal(client)) }
             try run(client, addition(client, executable: executable))
         }
@@ -84,10 +103,15 @@ struct AgentInstaller: Sendable {
         guard state(of: client, executable: executable) == .added else { throw AgentConnectError() }
     }
 
-    func remove(_ client: AgentClient) throws {
-        if client == .cursor {
+    func remove(_ client: AgentClient, executable: String? = nil) throws {
+        switch client {
+        case .cursor:
             try editCursor { try $0.map(MCPFile.removing) }
-        } else {
+        case .t3Code:
+            try editT3Code(allowMissing: false) {
+                try $0.map { try MCPFile.removingT3(from: $0, expectedCommand: executable) }
+            }
+        case .claudeCode, .codex:
             try run(client, removal(client))
         }
         guard entry(of: client) == nil else { throw AgentConnectError() }
@@ -159,10 +183,18 @@ struct AgentInstaller: Sendable {
     struct Entry: Equatable {
         var command: String
         var servesAgents: Bool
+        var enabled = true
     }
 
     private func entry(of client: AgentClient) -> Entry? {
-        guard let data = try? Data(contentsOf: file(of: client)) else { return nil }
+        let path = file(of: client)
+        if client == .t3Code {
+            guard let target = try? Self.validatedTarget(path, allowMissing: false),
+                let data = try? Data(contentsOf: target)
+            else { return nil }
+            return MCPFile.t3Entry(in: data)
+        }
+        guard let data = try? Data(contentsOf: path) else { return nil }
         return client == .codex ? Self.codexEntry(String(decoding: data, as: UTF8.self)) : MCPFile.entry(in: data)
     }
 
@@ -174,6 +206,7 @@ struct AgentInstaller: Sendable {
         case .claudeCode: (folder("CLAUDE_CONFIG_DIR") ?? home).appending(path: ".claude.json")
         case .codex: (folder("CODEX_HOME") ?? home.appending(path: ".codex")).appending(path: "config.toml")
         case .cursor: home.appending(path: ".cursor/mcp.json")
+        case .t3Code: (folder("T3CODE_HOME") ?? home.appending(path: ".t3")).appending(path: "userdata/settings.json")
         }
     }
 
@@ -209,6 +242,65 @@ struct AgentInstaller: Sendable {
         try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try new.write(to: file, options: .atomic)
         try files.setAttributes([.posixPermissions: mode ?? 0o600], ofItemAtPath: file.path)
+    }
+
+    /// Resolves symlinks while refusing dangling links, cycles and non-regular files.
+    static func validatedTarget(_ path: URL, allowMissing: Bool) throws -> URL? {
+        let files = FileManager.default
+        var current = path
+        var seen: Set<String> = []
+        var hops = 0
+        while true {
+            hops += 1
+            guard hops <= 40 else { throw AgentConnectError() }
+            var info = stat()
+            if lstat(current.path, &info) != 0 {
+                if errno == ENOENT {
+                    if hops > 1 { throw AgentConnectError() }
+                    return allowMissing ? current : nil
+                }
+                throw AgentConnectError()
+            }
+            let key = "\(info.st_dev):\(info.st_ino)"
+            guard seen.insert(key).inserted else { throw AgentConnectError() }
+            let kind = info.st_mode & S_IFMT
+            if kind == S_IFLNK {
+                let link = try files.destinationOfSymbolicLink(atPath: current.path)
+                if link.hasPrefix("/") {
+                    current = URL(filePath: link)
+                } else {
+                    // Resolve parent symlinks before applying relative `..` segments.
+                    let parent = current.deletingLastPathComponent().resolvingSymlinksInPath()
+                    current = parent.appending(path: link).standardized
+                }
+                continue
+            }
+            guard kind == S_IFREG else { throw AgentConnectError() }
+            return current
+        }
+    }
+
+    private func editT3Code(allowMissing: Bool, _ edit: (Data?) throws -> Data?) throws {
+        guard let target = try Self.validatedTarget(file(of: .t3Code), allowMissing: allowMissing) else { return }
+        let files = FileManager.default
+        var info = stat()
+        let exists = lstat(target.path, &info) == 0
+        if exists {
+            guard (info.st_mode & S_IFMT) == S_IFREG else { throw AgentConnectError() }
+        } else if errno != ENOENT {
+            throw AgentConnectError()
+        }
+        let old = exists ? try Data(contentsOf: target) : nil
+        guard let new = try edit(old), new != old else { return }
+        let isEmpty = old.map { $0.allSatisfy { [9, 10, 13, 32].contains($0) } } ?? true
+        // Preserve existing permissions; use 0600 for new or empty settings files.
+        let mode = isEmpty ? 0o600 : Int(info.st_mode & 0o777)
+        try files.createDirectory(
+            at: target.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        try new.write(to: target, options: .atomic)
+        try files.setAttributes([.posixPermissions: mode], ofItemAtPath: target.path)
     }
 }
 
@@ -272,6 +364,222 @@ enum MCPFile {
             bytes.removeSubrange(inner[index].start..<inner[index].value.upperBound)
         }
         return try checked(bytes, wanted)
+    }
+
+    static func t3Entry(in data: Data) -> AgentInstaller.Entry? {
+        let bytes = [UInt8](data)
+        guard let parsed = try? object(data),
+            let root = try? members(bytes, from: 0),
+            root.members.filter({ $0.key == "mcpServers" }).count == 1,
+            let list = root.members.first(where: { $0.key == "mcpServers" }),
+            let inner = try? members(bytes, from: list.value.lowerBound),
+            inner.members.filter({ $0.key == "skyfall" }).count == 1,
+            let raw = inner.members.first(where: { $0.key == "skyfall" }),
+            noDuplicateKeys(bytes, in: raw.value),
+            let entry = servers(of: parsed)["skyfall"] as? [String: Any],
+            entry["url"] == nil,
+            let transport = entry["transport"] as? [String: Any],
+            transport["type"] as? String == "stdio",
+            transport["url"] == nil,
+            let command = transport["command"] as? String,
+            transport["env"] == nil || transport["env"] is [Any],
+            let enabled = boolValue(entry["enabled"], defaultValue: true)
+        else { return nil }
+        return AgentInstaller.Entry(
+            command: command,
+            servesAgents: (transport["args"] as? [Any])?.contains { $0 as? String == "--mcp" } == true,
+            enabled: enabled
+        )
+    }
+
+    /// Updates or inserts `mcpServers.skyfall` in T3 Code's `settings.json`,
+    /// preserving all unrelated top-level settings and any extra fields on the
+    /// existing `skyfall` entry or its `transport`.
+    static func addingT3(command: String, to data: Data?) throws -> Data {
+        let data = data.flatMap { $0.allSatisfy { [9, 10, 13, 32].contains($0) } ? nil : $0 } ?? Data("{}\n".utf8)
+
+        var wanted = try object(data)
+        guard wanted["mcpServers"] == nil || wanted["mcpServers"] is [String: Any] else { throw AgentConnectError() }
+        var all = servers(of: wanted)
+
+        var updated: [String: Any]
+        var useCanonical = true
+        if let rawExisting = all["skyfall"] {
+            guard var existing = rawExisting as? [String: Any],
+                existing["url"] == nil,
+                var transport = existing["transport"] as? [String: Any],
+                transport["type"] as? String == "stdio",
+                transport["url"] == nil,
+                transport["command"] is String,
+                boolValue(existing["enabled"], defaultValue: true) != nil
+            else { throw AgentConnectError() }
+            if let env = transport["env"], !(env is [Any]) { throw AgentConnectError() }
+            let env = transport["env"] as? [Any] ?? []
+            transport["type"] = "stdio"
+            transport["command"] = command
+            transport["args"] = ["--mcp"]
+            transport["env"] = env
+            existing["enabled"] = true
+            existing["transport"] = transport
+            updated = existing
+            let extraEntry = Set(existing.keys).subtracting(["enabled", "transport"])
+            let extraTransport = Set(transport.keys).subtracting(["type", "command", "args", "env"])
+            useCanonical = extraEntry.isEmpty && extraTransport.isEmpty && env.isEmpty
+        } else {
+            updated = [
+                "enabled": true,
+                "transport": ["type": "stdio", "command": command, "args": ["--mcp"], "env": [Any]()],
+            ]
+        }
+        all["skyfall"] = updated
+        wanted["mcpServers"] = all
+
+        let entryText: String
+        if useCanonical {
+            let quoted = String(decoding: try JSONSerialization.data(
+                withJSONObject: command, options: [.fragmentsAllowed, .withoutEscapingSlashes]), as: UTF8.self)
+            entryText = "{ \"enabled\": true, \"transport\": { \"type\": \"stdio\", \"command\": \(quoted), \"args\": [\"--mcp\"], \"env\": [] } }"
+        } else {
+            entryText = String(decoding: try JSONSerialization.data(
+                withJSONObject: updated, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+        }
+
+        var bytes = [UInt8](data)
+        let root = try members(bytes, from: 0)
+        guard root.members.filter({ $0.key == "mcpServers" }).count <= 1 else { throw AgentConnectError() }
+        if let list = root.members.last(where: { $0.key == "mcpServers" }) {
+            let inner = try members(bytes, from: list.value.lowerBound)
+            guard inner.members.filter({ $0.key == "skyfall" }).count <= 1 else { throw AgentConnectError() }
+            if let old = inner.members.last(where: { $0.key == "skyfall" }) {
+                guard noDuplicateKeys(bytes, in: old.value) else { throw AgentConnectError() }
+                bytes.replaceSubrange(old.value, with: Array(entryText.utf8))
+            } else {
+                insert("\"skyfall\": \(entryText)", into: &bytes, inner, indent: "    ", closing: "  ")
+            }
+        } else {
+            insert(
+                "\"mcpServers\": {\n    \"skyfall\": \(entryText)\n  }", into: &bytes, root, indent: "  ", closing: "")
+        }
+        return try checked(bytes, wanted)
+    }
+
+    static func removingT3(from data: Data, expectedCommand: String? = nil) throws -> Data {
+        var wanted = try object(data)
+        guard wanted["mcpServers"] == nil || wanted["mcpServers"] is [String: Any] else { throw AgentConnectError() }
+        var bytes = [UInt8](data)
+        let root = try members(bytes, from: 0)
+        let serverMembers = root.members.filter { $0.key == "mcpServers" }
+        guard serverMembers.count <= 1 else { throw AgentConnectError() }
+        let list = serverMembers.first
+        let inner = try list.map { try members(bytes, from: $0.value.lowerBound).members } ?? []
+        guard inner.filter({ $0.key == "skyfall" }).count <= 1 else { throw AgentConnectError() }
+        var all = servers(of: wanted)
+        guard let rawExisting = all["skyfall"] else { return data }
+        guard let existing = rawExisting as? [String: Any],
+            existing["url"] == nil,
+            let transport = existing["transport"] as? [String: Any],
+            transport["type"] as? String == "stdio",
+            transport["url"] == nil,
+            let command = transport["command"] as? String,
+            !command.isEmpty,
+            transport["env"] == nil || transport["env"] is [Any],
+            boolValue(existing["enabled"], defaultValue: true) != nil
+        else { throw AgentConnectError() }
+        if let expectedCommand {
+            guard command == expectedCommand else { throw AgentConnectError() }
+        } else {
+            guard URL(filePath: command).lastPathComponent == "Skyfall" else { throw AgentConnectError() }
+        }
+        all.removeValue(forKey: "skyfall")
+        wanted["mcpServers"] = all
+
+        guard let index = inner.firstIndex(where: { $0.key == "skyfall" }),
+            noDuplicateKeys(bytes, in: inner[index].value)
+        else { throw AgentConnectError() }
+        if index + 1 < inner.count {
+            bytes.removeSubrange(inner[index].start..<inner[index + 1].start)
+        } else if index > 0 {
+            bytes.removeSubrange(inner[index - 1].value.upperBound..<inner[index].value.upperBound)
+        } else {
+            bytes.removeSubrange(inner[index].start..<inner[index].value.upperBound)
+        }
+        return try checked(bytes, wanted)
+    }
+
+    /// Reads a JSON boolean (rejecting numbers such as 0 or 1).
+    private static func boolValue(_ value: Any?, defaultValue: Bool) -> Bool? {
+        guard let value else { return defaultValue }
+        guard CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID() else { return nil }
+        return (value as? Bool)
+    }
+
+    /// Recursively ensures no JSON object inside `bytes[range]` has duplicate keys.
+    private static func noDuplicateKeys(_ bytes: [UInt8], in range: Range<Int>) -> Bool {
+        var at = range.lowerBound
+        let end = min(range.upperBound, bytes.count)
+        func skip() {
+            while at < end, [9, 10, 13, 32].contains(bytes[at]) { at += 1 }
+        }
+        func scanString() -> Range<Int>? {
+            let start = at
+            guard at < end, bytes[at] == UInt8(ascii: "\"") else { return nil }
+            at += 1
+            while at < end, bytes[at] != UInt8(ascii: "\"") {
+                at += bytes[at] == UInt8(ascii: "\\") ? 2 : 1
+            }
+            guard at < end else { return nil }
+            at += 1
+            return start..<at
+        }
+        func scanValue() -> Bool {
+            skip()
+            guard at < end else { return false }
+            switch bytes[at] {
+            case UInt8(ascii: "{"):
+                at += 1
+                var seen: Set<String> = []
+                while true {
+                    skip()
+                    guard at < end else { return false }
+                    if bytes[at] == UInt8(ascii: "}") { at += 1; return true }
+                    if !seen.isEmpty {
+                        guard bytes[at] == UInt8(ascii: ",") else { return false }
+                        at += 1
+                        skip()
+                    }
+                    guard let keyRange = scanString(),
+                        let key = try? JSONDecoder().decode(String.self, from: Data(bytes[keyRange])),
+                        seen.insert(key).inserted
+                    else { return false }
+                    skip()
+                    guard at < end, bytes[at] == UInt8(ascii: ":") else { return false }
+                    at += 1
+                    guard scanValue() else { return false }
+                }
+            case UInt8(ascii: "["):
+                at += 1
+                var first = true
+                while true {
+                    skip()
+                    guard at < end else { return false }
+                    if bytes[at] == UInt8(ascii: "]") { at += 1; return true }
+                    if !first {
+                        guard bytes[at] == UInt8(ascii: ",") else { return false }
+                        at += 1
+                    }
+                    first = false
+                    guard scanValue() else { return false }
+                }
+            case UInt8(ascii: "\""):
+                return scanString() != nil
+            default:
+                while at < end, ![9, 10, 13, 32, UInt8(ascii: ","), UInt8(ascii: "}"), UInt8(ascii: "]")].contains(bytes[at]) {
+                    at += 1
+                }
+                return true
+            }
+        }
+        return scanValue()
     }
 
     private static func object(_ data: Data) throws -> [String: Any] {
@@ -406,7 +714,8 @@ final class AgentConnector: ObservableObject {
     }
 
     func remove(_ client: AgentClient) async {
-        await change(client) { try $0.remove(client) }
+        let executable = executable
+        await change(client) { try $0.remove(client, executable: executable) }
     }
 
     private func change(
@@ -639,7 +948,7 @@ struct AgentListSection: View {
     private func detail(_ client: AgentClient, _ state: AgentConnection?, _ agent: AgentPresence) -> String {
         if connector.busy.contains(client) { return text("agents.changing") }
         if connector.failed.contains(client) {
-            return text(client == .cursor ? "agents.failed.file" : "agents.failed.command")
+            return text(client.usesFile ? "agents.failed.file" : "agents.failed.command")
         }
         if let detail = agent.detail(l10n: l10n), agent.isLive || state == .added { return detail }
         switch state {
@@ -652,7 +961,12 @@ struct AgentListSection: View {
 
     @ViewBuilder
     private func icon(_ client: AgentClient) -> some View {
-        if client == .cursor, connector.states[client] != .missing, let app = AgentInstaller().cursorApp() {
+        let app: URL? = switch client {
+        case .cursor: connector.states[client] != .missing ? AgentInstaller().cursorApp() : nil
+        case .t3Code: connector.states[client] != .missing ? AgentInstaller().t3CodeApp() : nil
+        case .claudeCode, .codex: nil
+        }
+        if let app {
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
                 .resizable().frame(width: 26, height: 26).accessibilityHidden(true)
         } else {
@@ -660,6 +974,7 @@ struct AgentListSection: View {
             case .claudeCode: ("terminal.fill", .orange)
             case .codex: ("chevron.left.forwardslash.chevron.right", .indigo)
             case .cursor: ("cursorarrow", .gray)
+            case .t3Code: ("square.stack.3d.up.fill", .teal)
             }
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .semibold))

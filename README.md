@@ -434,9 +434,10 @@ windows and work in apps through Skyfall. The agent decides what to do; Skyfall 
 exactly that step, and asks you where it matters.
 
 **Set it up.** Turn it on in Settings › Agents (it is off by default) and click Connect next
-to Claude Code, Codex or Cursor, then start a new session of the agent. Skyfall uses the
-agent's own `mcp add` command, or adds one entry to `~/.cursor/mcp.json`; the ⋯ menu takes it
-out again. If an agent is not found, you can run the command yourself, for Claude Code:
+to Claude Code, Codex, Cursor or T3 Code, then start a new session of the agent. Skyfall uses the
+agent's own `mcp add` command, or adds one entry to `~/.cursor/mcp.json` or
+`~/.t3/userdata/settings.json`; the ⋯ menu takes it out again. If an agent is not found, you can run
+the command yourself, for Claude Code:
 
 ```sh
 claude mcp add --scope user skyfall -- '/Applications/Skyfall.app/Contents/MacOS/Skyfall' --mcp
@@ -467,6 +468,11 @@ count for an agent's step.
   the agent disconnects. A setting can extend your own "always allowed" apps to agents.
 - **Each risky step.** Sending, deleting, buying, and buttons that give a permission, such
   as "Allow", wait for your click, even when Skyfall is set to never ask you.
+- **Don't Ask Again.** When an agent's step waits for your click, you can end the questions
+  for that agent in that app, also about sending, deleting and buying, until it disconnects.
+  Settings › Agents lists these apps and takes it back. It is not offered in browsers, where
+  one answer would count for every site, nor in code editors, and buttons that give a
+  permission still ask.
 - **A second opinion.** When the rules see nothing risky in a click, in typing or in a web
   address, the model on this Mac checks the step and can have you asked. It never answers
   a question, and if it is not available you are asked. Settings › Agents turns it off.

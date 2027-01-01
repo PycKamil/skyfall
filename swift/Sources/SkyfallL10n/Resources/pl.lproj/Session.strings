@@ -62,6 +62,9 @@
 "confirm.summary" = "%@ %@ w aplikacji %@";
 "confirm.front" = "na wierzchu";
 "confirm.page" = "na stronie";
+"confirm.quiet" = "Nie pytaj ponownie";
+"confirm.quiet.detail" = "„Nie pytaj ponownie” obejmuje też wysyłanie, usuwanie i zakupy w aplikacji %@, do rozłączenia agenta.";
+"confirm.quietIn" = "Potwierdź i nie pytaj ponownie w aplikacji %@";
 "confirm.request" = "polecenie";
 "confirm.in" = "w „%@”";
 "confirm.scrollAmount" = "Przewiń %@ %@×";

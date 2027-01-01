@@ -5,8 +5,8 @@ import SkyfallCore
 // AgentMemory — what Skyfall knows of one agent while it is connected
 //
 // The controls it was shown, by the ids it uses for them, the app it is
-// working in, and the apps the person allowed it. All of it is gone when the
-// agent disconnects.
+// working in, the apps the person allowed it, and those where it no longer has
+// them asked. All of it is gone when the agent disconnects.
 // ---------------------------------------------------------------------------
 
 final class AgentMemory: @unchecked Sendable {
@@ -28,6 +28,8 @@ final class AgentMemory: @unchecked Sendable {
     private var lastId = 0
     private var look = 0
     private var allowed: Set<String> = []
+    /// Names by bundle identifier.
+    private var quiet: [String: String] = [:]
     private var isConnected = false
     private var steps: [String] = []
     private var currentPlace: Place?
@@ -65,6 +67,27 @@ final class AgentMemory: @unchecked Sendable {
     /// Holds until the agent disconnects, so not for one that never connected.
     func allow(_ app: String) {
         withLock { if isConnected { _ = allowed.insert(app) } }
+    }
+
+    /// Apps where the person is no longer asked about this agent's steps.
+    var quietApps: [String: String] { withLock { isConnected ? quiet : [:] } }
+
+    /// Holds until the agent disconnects or the person takes it back. Allows
+    /// the app too, or the next step would ask for that.
+    func stopAsking(in app: String, name: String) {
+        withLock {
+            guard isConnected else { return }
+            quiet[app] = name
+            allowed.insert(app)
+        }
+    }
+
+    /// As if the person had never been asked about the app.
+    func askAgain(in app: String) {
+        withLock {
+            quiet[app] = nil
+            allowed.remove(app)
+        }
     }
 
     /// Before the controls of a window are named. Old ones go when there are
@@ -127,6 +150,13 @@ final class AgentMemories: @unchecked Sendable {
         let new = AgentMemory()
         all[session] = new
         return new
+    }
+
+    /// Without making one.
+    func known(_ session: String?) -> AgentMemory? {
+        lock.lock()
+        defer { lock.unlock() }
+        return all[session ?? ""]
     }
 
     func forget(_ session: String?, _ memory: AgentMemory) {

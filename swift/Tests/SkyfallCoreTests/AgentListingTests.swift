@@ -106,6 +106,47 @@ import Testing
         #expect(!asks(space, focused: FocusedField(role: "AXTextField", label: "Name")))
     }
 
+    @Test("What gives a permission keeps its question, in every language", arguments: [
+        ("AXButton", "Allow", true), ("AXButton", "Accept all", true), ("AXLink", "Allow cookies", true),
+        ("AXButton", "Install", true), ("AXButton", "Make default", true), ("AXButton", "Zezwól", true),
+        ("AXButton", "허용", true), ("AXButton", "允许", true), ("AXButton", "Permitir", true), ("AXButton", "Autoriser", true),
+        ("AXLink", "허용", true),
+        ("AXButton", "Send", false), ("AXButton", "Delete", false), ("AXButton", "Buy now", false), ("AXButton", "Next", false),
+    ])
+    func keepsAsking(role: String, label: String, expected: Bool) {
+        #expect(agentStepKeepsAsking(.click(element: element(role, label), x: 0, y: 0), focused: nil) == expected)
+    }
+
+    @Test("So does a step that may press such a button, and one nobody can name")
+    func keepsAskingKeys() {
+        let enter = PlannedAction.press(KeyCombo(modifiers: [], key: "return"))
+        let field = FocusedField(role: "AXTextArea", label: "Message")
+        #expect(!agentStepKeepsAsking(enter, focused: field))
+        #expect(agentStepKeepsAsking(enter, focused: field, dialog: "Zoom would like permission to use the camera"))
+        #expect(agentStepKeepsAsking(enter, focused: nil))
+        #expect(agentStepKeepsAsking(enter, focused: FocusedField(role: "AXButton")))
+        #expect(agentStepKeepsAsking(enter, focused: FocusedField(role: "AXButton", label: "Allow")))
+        #expect(!agentStepKeepsAsking(enter, focused: FocusedField(role: "AXButton", label: "Send")))
+        #expect(agentStepKeepsAsking(.type(text: "hi\n", into: nil), focused: nil))
+        #expect(!agentStepKeepsAsking(.type(text: "hi\n", into: element("AXTextArea", "Message")), focused: nil))
+        #expect(!agentStepKeepsAsking(.press(KeyCombo(modifiers: ["command"], key: "delete")), focused: nil))
+        #expect(agentStepKeepsAsking(.clickPoint(x: 0, y: 0, target: "Send"), focused: nil))
+        var ok = element("AXButton", "OK")
+        #expect(!agentStepKeepsAsking(.click(element: ok, x: 0, y: 0), focused: nil))
+        ok.dialog = "Zoom would like permission to use the camera"
+        #expect(agentStepKeepsAsking(.click(element: ok, x: 0, y: 0), focused: nil))
+    }
+
+    @Test("Apps in which every step keeps its question", arguments: [
+        ("Safari", "com.apple.Safari", true), ("Chrome Canary", "com.google.Chrome.canary", true),
+        ("Code", "com.microsoft.VSCode", true), ("Renamed", "com.jetbrains.other", true),
+        ("Terminal", "com.apple.Terminal", true), ("System Settings", "com.apple.systempreferences", true),
+        ("Mail", nil, true), ("Mail", "com.apple.mail", false), ("Notes", "com.apple.Notes", false),
+    ] as [(String, String?, Bool)])
+    func appKeepsAsking(name: String, bundleId: String?, expected: Bool) {
+        #expect(agentAppKeepsAsking(name: name, bundleId: bundleId) == expected)
+    }
+
     @Test("A line break in a chat can send, a line in a document cannot")
     func lineBreaks() {
         let field = element("AXTextArea", "Message")
