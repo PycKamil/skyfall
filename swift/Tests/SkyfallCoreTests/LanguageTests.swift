@@ -719,6 +719,19 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(!isUnaskedChange(task: "cho phép thông báo", element: button("Allow")))
         #expect(!isUnaskedChange(task: "cài đặt bản cập nhật", element: button("Cài đặt ngay")))
         #expect(!isUnaskedChange(task: "đặt Safari làm trình duyệt mặc định", element: button("Đặt làm mặc định")))
+        #expect(!isUnaskedChange(task: "cấp quyền cho Skyfall", element: button("Cho phép")))
+        #expect(!isUnaskedChange(task: "cài đặt ứng dụng này", element: button("Cài đặt ngay")))
+        // Ordinary requests that only look like asking for a change:
+        // "truy cập" is visit, "quyền riêng tư" is privacy, "Cài đặt" is
+        // Settings, and uninstalling is not installing.
+        for task in ["truy cập GitHub", "mở Quyền riêng tư", "đừng cho phép thông báo", "không cho phép"] {
+            #expect(isUnaskedChange(task: task, element: button("Cho phép")), "\(task)")
+            #expect(isUnaskedChange(task: task, element: button("Allow")), "\(task)")
+        }
+        for task in ["mở Cài đặt", "gỡ cài đặt Slack", "cập nhật tin tức"] {
+            #expect(isUnaskedChange(task: task, element: button("Cài đặt ngay")), "\(task)")
+            #expect(isUnaskedChange(task: task, element: button("Install Now")), "\(task)")
+        }
     }
 
     @Test func appsAndFields() {
@@ -728,7 +741,11 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(isTerminalApp("Terminal"))
         for label in ["Mật khẩu", "Mật khẩu mới:", "mat khau", "Mã PIN"] { #expect(isSecretField(label), "\(label)") }
         for label in ["Tên", "Từ khóa", "Mã bưu chính"] { #expect(!isSecretField(label), "\(label)") }
-        // The dialog for the default browser: Dùng "Safari".
+        // The dialog for the default browser: Dùng "Safari", Sử dụng "Safari".
         #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["dùng", "safari"]) } == ["safari"])
+        #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["sử", "dụng", "safari"]) } == ["safari"])
+        // Two-word first words: a refusal and a backs-out button.
+        #expect(Language.vietnamese.safety.refuses.matches("Từ chối"))
+        #expect(Language.vietnamese.safety.backsOut.matches("Hiển thị thêm"))
     }
 }

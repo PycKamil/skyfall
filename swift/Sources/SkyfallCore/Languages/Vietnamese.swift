@@ -41,7 +41,7 @@ extension Language {
                 ["nút", "cái", ""]
             ),
             endings: ["giúp tôi", "nhé", "đi", "cảm ơn", "làm ơn"],
-            joiners: ["và", "rồi", "sau đó", "then", "and"]
+            joiners: ["và", "rồi", "sau đó", "tiếp theo", "then", "and"]
         ),
         safety: SafetyWords(
             acts: [
@@ -94,10 +94,21 @@ extension Language {
             ],
             asksForChange: [
                 .defaultApp: WordList(words: ["mặc định", "mac dinh", "đặt làm mặc định"]),
-                .permission: WordList(words: [
-                    "cho phép", "cấp quyền", "ủy quyền", "uỷ quyền", "chấp nhận", "phê duyệt", "quyền", "truy cập",
-                ]),
-                .install: WordList(words: ["cài đặt", "cài lại", "cập nhật", "nâng cấp"]),
+                // Not "truy cập" (visit), "quyền" (in "quyền riêng tư",
+                // privacy) or "cài đặt" (Settings) alone: ordinary requests
+                // would count as asking for a change. Nor their negations.
+                .permission: WordList(
+                    words: ["cho phép", "cấp quyền", "ủy quyền", "uỷ quyền"],
+                    except: ["không cho phép", "đừng cho phép", "không cấp quyền", "đừng cấp quyền"]
+                ),
+                .install: WordList(
+                    words: [
+                        "cài đặt ứng dụng", "cài ứng dụng", "cài đặt phần mềm",
+                        "cài đặt bản cập nhật", "cài đặt cập nhật", "cập nhật ứng dụng",
+                        "cài đặt ngay", "cài ngay", "cài lại ứng dụng",
+                    ],
+                    except: ["gỡ cài đặt", "không cài đặt", "đừng cài đặt"]
+                ),
             ],
             // "Không cho phép", "Để sau". Not "không" alone in a label: it
             // starts ordinary ones too.
@@ -218,7 +229,7 @@ extension Language {
         return CommandWords(
             openings: [
                 "làm ơn", "xin", "hãy", "bạn có thể", "có thể", "tôi muốn", "mình muốn",
-                "giúp tôi", "skyfall ơi", "này skyfall", "cho tôi",
+                "giúp tôi", "skyfall ơi", "này skyfall",
             ],
             endings: ["làm ơn", "nhé", "đi", "cảm ơn", "ngay", "giúp tôi", "giúp mình"],
             whole: [
@@ -272,7 +283,8 @@ extension Language {
                 "cut": ["cắt", "cắt cái này"],
                 "select all": ["chọn tất cả", "chon tat ca"],
                 "save": ["lưu", "luu", "lưu lại", "lưu tệp", "lưu file"],
-                "print": ["in", "in trang này", "in ra"],
+                // Not bare "in": it is also the English word.
+                "print": ["in trang này", "in ra"],
                 "find": search + each(search, thisPage),
                 // A key by its Vietnamese name; one named as in English
                 // ("Escape") is under "press".

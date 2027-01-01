@@ -30,7 +30,7 @@
 "target.name" = "mục tiêu";
 "target.reveal" = "Hiện %@";
 "card.stopClose" = "Dừng và đóng";
-"card.askedBy" = "%@ đã hỏi";
+"card.askedBy" = "%@ đã yêu cầu";
 "card.quote" = "“%@”";
 "card.requestBy" = "Yêu cầu từ %@";
 "card.shownPolicy" = "Chỉ hiện ra. Để Skyfall làm thay bạn, hãy thay đổi “Khi Skyfall tìm thấy một hành động” trong Cài đặt.";

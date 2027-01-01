@@ -13,7 +13,7 @@ import Testing
         ("đóng cửa sổ", .closeWindow(name: nil)), ("quay lại", .back), ("tiến tới", .forward),
         ("tải lại trang", .reload), ("hoàn tác", .undo), ("làm lại", .redo),
         ("sao chép", .copy), ("dán", .paste), ("cắt", .cut), ("chọn tất cả", .selectAll),
-        ("lưu", .save), ("in trang này", .print), ("phóng to", .zoomIn), ("thu nhỏ", .zoomOut),
+        ("lưu", .save), ("in trang này", .print), ("in ra", .print), ("phóng to", .zoomIn), ("thu nhỏ", .zoomOut),
         ("kích thước thật", .actualSize), ("tìm hóa đơn", .find(text: "hóa đơn")),
         ("tìm hóa đơn trên trang này", .find(text: "hóa đơn")),
         ("đóng Safari", .quitApp(name: "safari")), ("thoát khỏi Safari", .quitApp(name: "safari")),
@@ -32,6 +32,23 @@ import Testing
     ])
     func bare(said: String, command: Command) {
         #expect(parseRequest(said) == .single(command))
+    }
+
+    @Test("Show me points, and English \"in\" is not Print")
+    func pointingAndEnglish() {
+        #expect(parseRequest("cho tôi xem nút Gửi") == .single(.point(target: "nút gửi")))
+        #expect(parseRequest("In.") == nil)
+        #expect(parseRequest("just in") == nil)
+    }
+
+    // A second request after a two-word joiner is left to the model, not
+    // typed as text; a two-word field name is not text to type either.
+    @Test("Two-word joiners and fields", arguments: [
+        "gõ xin chào sau đó nhấn Enter", "gõ xin chào tiếp theo nhấn Enter",
+        "gõ mật khẩu", "tìm địa chỉ",
+    ])
+    func joinersAndFields(said: String) {
+        #expect(parseRequest(said) == nil, "\(said)")
     }
 
     @Test("The lists say each thing once")

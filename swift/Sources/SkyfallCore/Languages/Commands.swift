@@ -156,21 +156,39 @@ struct CommandWords: Sendable {
         if attaches {
             guard !fields.contains(where: { rest.contains($0) }) else { return nil }
         } else {
-            guard fields.isDisjoint(with: words(String(rest))) else { return nil }
+            // A field may be two words: "địa chỉ", "mật khẩu".
+            let padded = " " + rest.lowercased() + " "
+            guard !fields.contains(where: { padded.contains(" \($0) ") }) else { return nil }
         }
         guard !asksForMore(String(rest), afterName: Self.aboutNames.contains(start.english)) else { return nil }
         return start.english + String(rest)
+    }
+
+    /// How many words the joiner starting at `index` has: "sau đó" is two.
+    private func joinerLength(at index: Int, in said: [String]) -> Int? {
+        joiners.compactMap { joiner -> Int? in
+            let words = joiner.split(separator: " ").map(String.init)
+            guard index + words.count <= said.count,
+                Array(said[index..<(index + words.count)]) == words
+            else { return nil }
+            return words.count
+        }.max()
     }
 
     /// True when a second request follows the object of a command: "… y busca
     /// gatos", "…, pulsa Intro". After a name, whatever follows "y" is one.
     private func asksForMore(_ rest: String, afterName: Bool) -> Bool {
         let said = rest.lowercased().split(separator: " ").map(String.init)
-        let spaced = zip(said, said.dropFirst()).contains { before, word in
-            let joined = joiners.contains(before)
-            if joined, afterName { return true }
-            return (joined || before.last.map { ",.;".contains($0) } == true)
-                && verbs.contains(word.trimmingCharacters(in: .punctuationCharacters))
+        let spaced = said.indices.contains { index in
+            if let length = joinerLength(at: index, in: said) {
+                if afterName { return true }
+                let next = index + length
+                return next < said.count
+                    && verbs.contains(said[next].trimmingCharacters(in: .punctuationCharacters))
+            }
+            return index + 1 < said.count
+                && said[index].last.map { ",.;".contains($0) } == true
+                && verbs.contains(said[index + 1].trimmingCharacters(in: .punctuationCharacters))
         }
         if spaced { return true }
         guard attaches else { return false }
@@ -193,9 +211,12 @@ struct CommandWords: Sendable {
         let said = rest.split(separator: " ").map(String.init)
         let plain = said.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }
         guard let end = said.indices.dropFirst().first(where: { index in
-            joiners.contains(plain[index]) || (said[index - 1].last == "," && verbs.contains(plain[index]))
-        }), let next = plain[end...].firstIndex(where: { !joiners.contains($0) })
-        else { return nil }
+            joinerLength(at: index, in: plain) != nil
+                || (said[index - 1].last == "," && verbs.contains(plain[index]))
+        }) else { return nil }
+        var next = end
+        while next < plain.count, let length = joinerLength(at: next, in: plain) { next += length }
+        guard next < plain.count else { return nil }
         let name = said[..<end].joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ", "))
         return name.isEmpty ? nil : (name, said[next...].joined(separator: " "))
     }
@@ -231,7 +252,8 @@ struct PointWords: Sendable {
         if let ending = endings.first(where: { plain.hasSuffix(" " + $0) }) {
             target = withoutPoliteEnding(String(target.dropLast(ending.count)))
         }
-        guard !target.isEmpty, joiners.isDisjoint(with: words(target)),
+        let padded = " " + target + " "
+        guard !target.isEmpty, !joiners.contains(where: { padded.contains(" \($0) ") }),
             !target.contains(where: { ",;!?".contains($0) }), !target.contains(". ")
         else { return nil }
         return target

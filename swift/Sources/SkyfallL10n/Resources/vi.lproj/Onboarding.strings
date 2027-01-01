@@ -111,11 +111,11 @@
 "prepare.failed" = "Chuẩn bị thất bại: %@";
 
 "permissions.title" = "Cấp quyền truy cập";
-"permissions.detail" = "Skyfall cần Accessibility và Screen Recording để đọc màn hình của bạn. Micro là tùy chọn: bạn có thể gõ yêu cầu thay vào đó.";
-"permissions.accessibility" = "Accessibility";
+"permissions.detail" = "Skyfall cần Trợ năng và Ghi màn hình để đọc màn hình của bạn. Micro là tùy chọn: bạn có thể gõ yêu cầu thay vào đó.";
+"permissions.accessibility" = "Trợ năng";
 "permissions.accessibility.split" = "Trong System & App Protection Override, nhấp + và chọn Skyfall. Nếu macOS hỏi mức quyền truy cập cần cấp, hãy chọn Override System Protections. Sau đó nhấp OK bên cạnh mọi mục và Cho phép. Chỉ cấp quyền cho một số ứng dụng là chưa đủ.";
 "permissions.accessibility.standard" = "macOS liệt kê mục này là Device Control and Data Access. Bật Skyfall ở đó. Nếu không thấy, nhấp + và thêm Skyfall.app; nếu đã bật mà không được phát hiện, hãy xóa bằng − và thêm lại.";
-"permissions.screen" = "Screen Recording";
+"permissions.screen" = "Ghi màn hình";
 "permissions.screen.steps" = "Bật Skyfall trong Screen & System Audio Recording (nếu không thấy, nhấp + và thêm Skyfall.app), rồi khởi động lại.";
 "permissions.microphone" = "Micro";
 "permissions.optional" = "%@ (tùy chọn)";
@@ -124,7 +124,7 @@
 "permissions.granted.label" = "%@: đã cấp quyền";
 "permissions.required.label" = "%@: bắt buộc";
 "permissions.optional.label" = "%@: tùy chọn, chưa cấp quyền";
-"permissions.relaunch" = "Screen Recording có hiệu lực sau khi khởi động lại";
+"permissions.relaunch" = "Ghi màn hình có hiệu lực sau khi khởi động lại";
 "permissions.remaining.one" = "Còn %ld quyền bắt buộc";
 "permissions.remaining.other" = "Còn %ld quyền bắt buộc";
 

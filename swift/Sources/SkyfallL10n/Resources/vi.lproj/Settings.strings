@@ -158,7 +158,7 @@
 "voice.engine" = "Công cụ nhận dạng giọng nói";
 "voice.engine.missing" = "Chưa tải xuống. Skyfall không thể nghe cho đến khi tải xong.";
 "voice.engine.more" = "Thêm công cụ";
-"voice.engine.get.label" = "Lấy thêm công cụ nhận dạng giọng nói trong Mô hình";
+"voice.engine.get.label" = "Lấy thêm công cụ nhận dạng giọng nói trong Model";
 "voice.input" = "Đầu vào giọng nói";
 "voice.parakeet.detail" = "Khuyến nghị, 25 ngôn ngữ châu Âu, gồm tiếng Anh, tiếng Tây Ban Nha, tiếng Đức, tiếng Pháp và tiếng Ba Lan";
 "voice.qwen3ASR.detail" = "Tiếng Quan Thoại, tiếng Anh và lời nói pha trộn";
@@ -219,8 +219,8 @@
 "reply.engine" = "Công cụ giọng nói";
 "reply.enhanced" = " (Nâng cao)";
 "reply.fast" = "Nhanh";
-"reply.get" = "Lấy trong Mô hình…";
-"reply.get.label" = "Lấy Kokoro trong Mô hình";
+"reply.get" = "Lấy trong Model…";
+"reply.get.label" = "Lấy Kokoro trong Model";
 "reply.kokoro" = "Kokoro Neural (zh/en)";
 "reply.kokoro.detail" = "Đọc tiếng Anh và tiếng Trung. Các ngôn ngữ khác dùng giọng hệ thống.";
 "reply.missing" = "Chưa cài đặt";
