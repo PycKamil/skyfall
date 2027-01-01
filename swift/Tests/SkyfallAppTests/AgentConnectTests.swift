@@ -46,7 +46,7 @@ import Testing
         let old = #"{"mcpServers": {"a": {}, "skyfall": {"command": "/old", "args": []}, "b": {}}}"#
         #expect(MCPFile.entry(in: Data(old.utf8)) == .init(command: "/old", servesAgents: false))
         #expect(text(try MCPFile.adding(command: "/a \"b\"", to: Data(old.utf8)))
-            == #"{"mcpServers": {"a": {}, "skyfall": { "command": "/a \"b\"", "args": ["--mcp"] }, "b": {}}}"#)
+            == #"{"mcpServers": {"a": {}, "skyfall": {"command": "/a \"b\"", "args": ["--mcp"]}, "b": {}}}"#)
         #expect(text(try MCPFile.removing(from: Data(old.utf8))) == #"{"mcpServers": {"a": {}, "b": {}}}"#)
     }
 
@@ -81,8 +81,10 @@ import Testing
         let files = FileManager.default
         let real = home.appending(path: "dotfiles.json")
         let link = home.appending(path: ".cursor/mcp.json")
-        let installer = AgentInstaller(home: home, environment: [:], folders: [], cursorApp: { home })
-        #expect(AgentInstaller(home: home, environment: [:], folders: [], cursorApp: { nil })
+        let installer = AgentInstaller(
+            home: home, environment: [:], folders: [], cursorApp: { home }, antigravityApp: { nil }
+        )
+        #expect(AgentInstaller(home: home, environment: [:], folders: [], cursorApp: { nil }, antigravityApp: { nil })
             .state(of: .cursor, executable: app) == .missing)
 
         #expect(installer.state(of: .cursor, executable: app) == .found)
@@ -113,7 +115,9 @@ import Testing
         let tool = bin.appending(path: "claude")
         try Data("#!/bin/sh\necho \"$@\" >> log\n\(body)\n".utf8).write(to: tool)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
-        return AgentInstaller(home: home, environment: [:], folders: [bin], cursorApp: { nil }, timeout: 5)
+        return AgentInstaller(
+            home: home, environment: [:], folders: [bin], cursorApp: { nil }, antigravityApp: { nil }, timeout: 5
+        )
     }
 
     @Test("Claude Code is changed with its own command, and an old entry goes first")
@@ -155,11 +159,133 @@ import Testing
         #expect(connector.states[.claudeCode] == .found)
     }
 
+    @Test("Antigravity is detected via app, CLI, or non-empty data dir")
+    func antigravityDiscovery() throws {
+        let files = FileManager.default
+        let home = try scratch()
+        defer { try? files.removeItem(at: home) }
+        #expect(AgentInstaller(home: home, environment: [:], folders: [], antigravityApp: { nil })
+            .state(of: .antigravity, executable: app) == .missing)
+
+        // Bare config file and empty leftover data dir do not count as installed.
+        let config = home.appending(path: ".gemini/config/mcp_config.json")
+        try files.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: config)
+        let dataDir = home.appending(path: ".gemini/antigravity-cli")
+        try files.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        #expect(AgentInstaller(home: home, environment: [:], folders: [], antigravityApp: { nil })
+            .state(of: .antigravity, executable: app) == .missing)
+
+        // App bundle present.
+        #expect(AgentInstaller(home: home, environment: [:], folders: [], antigravityApp: { home })
+            .state(of: .antigravity, executable: app) == .found)
+
+        // Non-empty data dir counts as installed (e.g. ACP Registry install without app/CLI).
+        try Data("{}".utf8).write(to: dataDir.appending(path: "settings.json"))
+        #expect(AgentInstaller(home: home, environment: [:], folders: [], antigravityApp: { nil })
+            .state(of: .antigravity, executable: app) == .found)
+
+        // `agy` and `antigravity` binaries count, directories do not.
+        for name in ["agy", "antigravity"] {
+            let cliHome = try scratch()
+            defer { try? files.removeItem(at: cliHome) }
+            let bin = cliHome.appending(path: "bin")
+            try files.createDirectory(at: bin.appending(path: name), withIntermediateDirectories: true)
+            #expect(AgentInstaller(home: cliHome, environment: [:], folders: [bin], antigravityApp: { nil })
+                .state(of: .antigravity, executable: app) == .missing)
+            let binary = bin.appending(path: name)
+            try files.removeItem(at: binary)
+            try Data("#!/bin/sh\nexit 0\n".utf8).write(to: binary)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+            #expect(AgentInstaller(home: cliHome, environment: [:], folders: [bin], antigravityApp: { nil })
+                .state(of: .antigravity, executable: app) == .found)
+        }
+    }
+
+    @Test("Antigravity preserves fields, respects disabled, protects symlinks, and sets 0600 on new or empty files")
+    func antigravity() throws {
+        let home = try scratch()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = FileManager.default
+        let config = home.appending(path: ".gemini/config/mcp_config.json")
+        let installer = AgentInstaller(home: home, environment: [:], folders: [], antigravityApp: { home })
+
+        // New file gets 0600.
+        try installer.connect(.antigravity, executable: app)
+        #expect(installer.state(of: .antigravity, executable: app) == .added)
+        #expect(try files.attributesOfItem(atPath: config.path)[.posixPermissions] as? Int == 0o600)
+
+        // Empty 0-byte placeholder with 0644 is tightened to 0600.
+        try Data().write(to: config)
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: config.path)
+        try installer.connect(.antigravity, executable: app)
+        #expect(try files.attributesOfItem(atPath: config.path)[.posixPermissions] as? Int == 0o600)
+
+        // Updating a disabled entry re-enables it while preserving extra fields.
+        let existing = """
+            {"mcpServers":{"skyfall":{"command":"/old","args":["--mcp"],"disabled":true,"disabledTools":["screenshot"],"env":{"LANG":"en_US.UTF-8"}}}}
+            """
+        try Data(existing.utf8).write(to: config)
+        #expect(installer.state(of: .antigravity, executable: "/old") == .found)
+        try installer.connect(.antigravity, executable: app)
+        #expect(installer.state(of: .antigravity, executable: app) == .added)
+        let root = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: config)) as? [String: Any])
+        let entry = try #require((root["mcpServers"] as? [String: Any])?["skyfall"] as? [String: Any])
+        #expect(entry["disabled"] as? Bool == false)
+        #expect(entry["disabledTools"] as? [String] == ["screenshot"])
+        #expect(entry["env"] as? [String: String] == ["LANG": "en_US.UTF-8"])
+        try installer.remove(.antigravity, expectedCommand: app)
+        #expect(installer.state(of: .antigravity, executable: app) == .found)
+
+        // Valid symlink preserves link and non-empty target permissions; dangling symlink is refused.
+        let real = home.appending(path: "dotfiles.json")
+        try files.removeItem(at: config)
+        try Data("{\"mcpServers\":{\"other\":{}}}".utf8).write(to: real)
+        try files.setAttributes([.posixPermissions: 0o640], ofItemAtPath: real.path)
+        try files.createSymbolicLink(at: config, withDestinationURL: real)
+        try installer.connect(.antigravity, executable: app)
+        #expect(try files.destinationOfSymbolicLink(atPath: config.path) == real.path)
+        #expect(try files.attributesOfItem(atPath: real.path)[.posixPermissions] as? Int == 0o640)
+
+        let missingTarget = home.appending(path: "missing.json")
+        try files.removeItem(at: config)
+        try files.createSymbolicLink(at: config, withDestinationURL: missingTarget)
+        #expect(throws: (any Error).self) { try installer.connect(.antigravity, executable: app) }
+        #expect(try files.destinationOfSymbolicLink(atPath: config.path) == missingTarget.path)
+    }
+
+    @Test("MCPFile validates args order, disabled scoping, remote entries, and expectedCommand")
+    func mcpValidation() throws {
+        let badArgs = #"{"mcpServers":{"skyfall":{"command":"/app","args":["--demo","--mcp"]}}}"#
+        #expect(MCPFile.entry(in: Data(badArgs.utf8))?.servesAgents == false)
+
+        let strDisabled = #"{"mcpServers":{"skyfall":{"command":"/app","args":["--mcp"],"disabled":"true"}}}"#
+        #expect(MCPFile.entry(in: Data(strDisabled.utf8), checksDisabled: true) == nil)
+        #expect(MCPFile.entry(in: Data(strDisabled.utf8), checksDisabled: false)?.servesAgents == true)
+        #expect(throws: (any Error).self) { try MCPFile.adding(command: app, to: Data(strDisabled.utf8)) }
+        _ = try MCPFile.adding(command: app, to: Data(strDisabled.utf8), checksDisabled: false)
+
+        for remote in [
+            #"{"mcpServers":{"skyfall":{"serverUrl":"https://example.com/mcp"}}}"#,
+            #"{"mcpServers":{"skyfall":{"command":"/app","args":["--mcp"],"type":"sse"}}}"#,
+        ] {
+            #expect(MCPFile.entry(in: Data(remote.utf8)) == nil)
+            #expect(throws: (any Error).self) { try MCPFile.adding(command: app, to: Data(remote.utf8)) }
+            #expect(throws: (any Error).self) { try MCPFile.removing(from: Data(remote.utf8)) }
+        }
+
+        let other = #"{"mcpServers":{"skyfall":{"command":"/other","args":["--mcp"]}}}"#
+        #expect(throws: (any Error).self) { try MCPFile.removing(from: Data(other.utf8), expectedCommand: app) }
+    }
+
     @Test("Agents are known by the names they give themselves")
     func names() {
         #expect(AgentClient.claudeCode.isNamed("claude-code") && AgentClient.claudeCode.isNamed("Claude Code"))
         #expect(AgentClient.codex.isNamed("codex-mcp-client") && AgentClient.cursor.isNamed("cursor-vscode"))
+        #expect(AgentClient.antigravity.isNamed("antigravity-client") && AgentClient.antigravity.isNamed("Antigravity"))
         #expect(!AgentClient.claudeCode.isNamed("claude-ai") && !AgentClient.codex.isNamed("My Codex"))
+        #expect(!AgentClient.antigravity.isNamed("antigravity-proxy") && !AgentClient.antigravity.isNamed("gravity"))
+        #expect(AgentClient.antigravity.command(executable: "/a b") == nil)
         #expect(AgentClient.codex.command(executable: "/a b") == "codex mcp add skyfall -- '/a b' --mcp")
     }
 

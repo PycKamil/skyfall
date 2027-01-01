@@ -13,7 +13,8 @@ import Foundation
 /// run what is written in them.
 private let editorBundleIds: Set<String> = [
     "com.apple.dt.xcode", "com.microsoft.vscode", "com.microsoft.vscodeinsiders", "com.vscodium",
-    "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "com.google.antigravity", "dev.kiro.desktop",
+    "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "com.google.antigravity",
+    "com.google.antigravity-ide", "dev.kiro.desktop",
     "dev.zed.zed", "dev.zed.zed-preview", "com.google.android.studio", "com.panic.nova",
     "com.rstudio.desktop", "org.rstudio.rstudio", "com.rstudio.positron", "org.gnu.emacs", "org.vim.macvim",
 ]
@@ -21,7 +22,8 @@ private let editorBundleIds: Set<String> = [
 /// "Cursor" are part of many others.
 private let editorNames: Set<String> = [
     "xcode", "code", "code - insiders", "visual studio code", "visual studio code - insiders", "vscodium",
-    "cursor", "windsurf", "antigravity", "kiro", "trae", "zed", "zed preview", "android studio", "nova",
+    "cursor", "windsurf", "antigravity", "antigravity ide", "kiro", "trae", "zed", "zed preview",
+    "android studio", "nova",
     "rstudio", "positron", "emacs", "macvim", "intellij idea", "intellij idea ce", "pycharm", "pycharm ce",
     "webstorm", "goland", "clion", "rider", "rubymine", "phpstorm", "rustrover", "datagrip", "dataspell", "fleet",
 ]

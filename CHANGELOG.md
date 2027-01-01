@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Antigravity in Settings › Agents:** Connect adds Skyfall to the shared
+  `~/.gemini/config/mcp_config.json` (used by Antigravity App, `agy` CLI, default
+  `agy acp` sessions, and Antigravity IDE builds that share that path), preserves existing
+  entry fields on reconnect, respects `disabled`, and treats `com.google.antigravity-ide` /
+  "Antigravity IDE" as a code editor.
 - **Fix:** "Make this window half as wide" says that Skyfall can't resize a window by an
   amount, instead of clicking the zoom button, which made it full screen.
 - **Finds more controls in Finder, Notes, System Settings, Calendar and Freeform:** Skyfall

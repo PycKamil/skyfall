@@ -119,8 +119,8 @@ enum Snapshots {
         for dark in [false, true] {
             let agentsModel = AgentsModel(l10n: l10n, connector: AgentConnector(
                 installer: nil, executable: "/Applications/Skyfall.app/Contents/MacOS/Skyfall",
-                states: dark ? [.claudeCode: .added, .codex: .found, .cursor: .added]
-                    : [.claudeCode: .found, .codex: .missing, .cursor: .found]
+                states: dark ? [.claudeCode: .added, .codex: .found, .cursor: .added, .antigravity: .added]
+                    : [.claudeCode: .found, .codex: .missing, .cursor: .found, .antigravity: .found]
             ))
             if dark {
                 agentsModel.connected = [
@@ -150,7 +150,7 @@ enum Snapshots {
                         agents: .constant(agents), model: agentsModel
                     )
                 }.formStyle(.grouped),
-                size: NSSize(width: SettingsTab.width, height: dark ? 1010 : 830), dark: dark,
+                size: NSSize(width: SettingsTab.width, height: dark ? 1060 : 880), dark: dark,
                 l10n: l10n, to: dir, name: "settings-agents-example-\(dark ? "dark" : "light")"
             )
         }

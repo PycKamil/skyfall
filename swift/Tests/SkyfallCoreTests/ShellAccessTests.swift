@@ -53,6 +53,8 @@ struct ShellAccessTests {
         ("Code", "com.microsoft.VSCode"), ("Cursor", "com.todesktop.230313mzl4w4u92"), ("Zed", "dev.zed.Zed"),
         ("Xcode", "com.apple.dt.Xcode"), ("RStudio", "com.rstudio.desktop"), ("IntelliJ IDEA", "com.jetbrains.intellij"),
         ("Some new IDE", "com.jetbrains.other"), ("Renamed", "com.microsoft.VSCode"), ("Cursor", nil), ("Windsurf", "unknown.id"),
+        ("Antigravity", "com.google.antigravity"),
+        ("Renamed", "com.google.antigravity-ide"), ("Antigravity IDE", nil),
     ] as [(String, String?)])
     func editors(name: String, bundleId: String?) {
         func asks(_ action: PlannedAction) -> Bool {
