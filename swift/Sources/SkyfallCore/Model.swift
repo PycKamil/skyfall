@@ -263,19 +263,27 @@ public func prefixLines(
     }.joined(separator: "\n")
 }
 
+public func decideSystemText(_ lines: String) -> String {
+    "You pick the UI element for the next step of a task. Elements of the frontmost screen, one per line as id role \"label\":\n\(lines)\nIf no listed element fits the task, answer none.\nReply with only the element id (a single letter), or none."
+}
+
 public func prefixText(_ lines: String) -> String {
-    "<|turn>system\nYou pick the UI element for the next step of a task. Elements of the frontmost screen, one per line as id role \"label\":\n\(lines)\nIf no listed element fits the task, answer none.\nReply with only the element id (a single letter), or none.<turn|>\n<|turn>user\n"
+    "<|turn>system\n\(decideSystemText(lines))<turn|>\n<|turn>user\n"
 }
 
 public func suffixText(_ task: String) -> String {
     "\(task)<turn|>\n<|turn>model\n"
 }
 
+public func verifyUserText(task: String, label: String, role: String) -> String {
+    "\(task)\n\nThe assistant proposes to click the element labelled \"\(label)\" (\(role)). Does clicking that element perform the request? Answer with one word: yes or no."
+}
+
 /// The verification turn: the request plus the proposal, asking whether the
 /// element performs it. Byte-identical to `scripts/skyfall_model.py`'s
 /// `VERIFY_SUFFIX_TEMPLATE`.
 public func verifySuffixText(task: String, label: String, role: String) -> String {
-    "\(task)\n\nThe assistant proposes to click the element labelled \"\(label)\" (\(role)). Does clicking that element perform the request? Answer with one word: yes or no.<turn|>\n<|turn>model\n"
+    "\(verifyUserText(task: task, label: label, role: role))<turn|>\n<|turn>model\n"
 }
 
 /// Cache key for a prepared prefix: the first 16 hex digits of the SHA-256 of
@@ -464,7 +472,12 @@ public let DEFAULT_LITERT_MODEL = "models/\(LITERT_MODEL_FILENAME)"
 /// Spawn the in-process FFI backend. `litertLib`/`dispatchDir` override the
 /// dylib and dispatch library locations.
 public func spawnModel(model: URL, litertLib: URL?, dispatchDir: URL?) throws -> any Model {
-    try FfiModel(model: model, libOverride: litertLib, dispatchOverride: dispatchDir)
+    if let server = try ModelServer.configured() {
+        return ServerModel(server: server) {
+            try FfiModel(model: model, libOverride: litertLib, dispatchOverride: dispatchDir)
+        }
+    }
+    return try FfiModel(model: model, libOverride: litertLib, dispatchOverride: dispatchDir)
 }
 
 // ---------------------------------------------------------------------------

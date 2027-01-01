@@ -344,6 +344,38 @@ No Python, no HTTP, no subprocess on the hot path:
   the model file; without it every process paid the full ~25 s compile. The
   folder is removed again on a clean engine close, including Ctrl-C.
 
+## Use a model server on this Mac
+
+You can run the decisions on an OpenAI-compatible server on the same Mac instead
+of the in-process model (Ollama, MLX servers, and so on). It is off by
+default; with no server set, nothing changes.
+
+- Turn it on in Settings › Models › Language model. Skyfall asks the model a test
+  question first and uses it only when it can.
+- To go back to Skyfall's own model, pick it there or in the model badge on the card.
+  Your server is remembered, so you can pick it again the same way.
+- Or set `SKYFALL_MODEL_SERVER` and `SKYFALL_MODEL_SERVER_NAME` (or the
+  `skyfall.modelServer` / `skyfall.modelServerName` defaults): the server address
+  (for example `http://127.0.0.1:11434`, or only `:11434`) and the model name the server exposes.
+  The server must be on this Mac and must return token likelihoods (`logprobs`).
+- Pick a model that runs on this Mac. Skyfall cannot tell when a server on this Mac
+  passes its requests on to another computer.
+- Pictures (grounding and screenshot questions) and the second opinion on agents'
+  steps still use the built-in model.
+- If the server is not running, the built-in model answers and Skyfall says so.
+  It uses the server again as soon as that is back.
+- The built-in model is trained for Skyfall, a model on a server usually is not, so
+  try the model you pick with `bench tasks` first. On one M3 Max, both on the same day
+  (2026-12-30, with other programs running):
+
+  | `bench tasks` | Passed | Time per task, median | 9 of 10 tasks within |
+  |---|---|---|---|
+  | Built-in model | 49 of 52 | 0.8 s | 4.9 s |
+  | `gemma4:12b` on Ollama | 50 of 52 | 4.4 s | 6.4 s |
+
+  In the last 19 tasks, when the Mac was calmer, it was 0.5 s and 4.5 s. A 2B model on
+  a server passed 31 of 52 in an earlier run.
+
 ## Voice
 
 <p align="center">

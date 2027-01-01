@@ -54,6 +54,8 @@ final class ActiveRequest: @unchecked Sendable {
     let info: RequestInfo
     let cancelled = CancelFlag()
     private let lock = NSLock()
+    /// Ends the decision made while the person still spoke.
+    var stopSpeculation: (@Sendable () -> Void)?
 
     // Confirmation.
     var pendingConfirm = false
@@ -732,6 +734,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     public func start() async {
         KeyboardLayout.shared.startObserving()
+        send(.modelInUse(.configured()))
         // Asking installs the tap when there is something to ask about: a
         // new user has not granted anything yet.
         if actingPolicy.actsEverywhere, !configureLiveTap() {
@@ -750,6 +753,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func requestStopLocked() -> ActiveRequest? {
         send(.replyStopRequested)
         request?.cancelled.set()
+        request?.withLock { $0.stopSpeculation }?()
         return request
     }
 
@@ -1163,7 +1167,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         send(.statusText("Resumed"))
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
-            let outcome = await self.executeLivePlan(active, generation: generation)
+            let outcome = await ModelStop.$isRequested.withValue({ active.cancelled.isSet }) {
+                await self.executeLivePlan(active, generation: generation)
+            }
             await self.handleLiveOutcome(outcome, active: active)
         }
     }
@@ -2228,11 +2234,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
 
         Task.detached(priority: .userInitiated) { [weak self] in
-            if let agent {
-                speculative?.task.cancel()
-                await self?.runAgentStep(active, agent)
-            } else {
-                await self?.runRequest(active, speculative: speculative)
+            // A model call under way ends when the person stops the request.
+            await ModelStop.$isRequested.withValue({ active.cancelled.isSet }) {
+                if let agent {
+                    speculative?.task.cancel()
+                    await self?.runAgentStep(active, agent)
+                } else {
+                    active.withLock { $0.stopSpeculation = { speculative?.task.cancel() } }
+                    await self?.runRequest(active, speculative: speculative)
+                }
             }
         }
         return true
@@ -3246,7 +3256,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         send(.statusText("Acting…"))
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
-            let outcome = await self.executeLivePlan(active, generation: generation)
+            let outcome = await ModelStop.$isRequested.withValue({ active.cancelled.isSet }) {
+                await self.executeLivePlan(active, generation: generation)
+            }
             await self.handleLiveOutcome(outcome, active: active)
         }
         return true
@@ -4729,7 +4741,16 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 litertLib: nil, dispatchDir: nil
             )
             guard let self else { return }
+            (loaded as? ServerModel)?.setOnUse { [weak self] in self?.report($0) }
+            report(.configured())
             withLock { self.warmedModel = loaded; self.warmingModel = false }
+        }
+    }
+
+    private func report(_ model: ModelInUse) {
+        send(.modelInUse(model))
+        if case .builtInInstead = model {
+            send(.statusText("Your model server isn\u{2019}t running. Using Skyfall\u{2019}s own model…"))
         }
     }
 

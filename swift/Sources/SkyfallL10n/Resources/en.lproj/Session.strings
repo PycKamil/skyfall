@@ -117,6 +117,12 @@
 "model.backend" = "NPU decode / GPU vision";
 "model.network" = "No network requests";
 "model.hint" = "Model file, backend, and network guarantee";
+"model.server.title" = "Your model server";
+"model.server.network" = "Requests go to %@ on this Mac.";
+"model.server.gateway" = "Skyfall can’t see whether that server passes them on.";
+"model.instead.title" = "Own model instead";
+"model.instead.detail" = "Nothing answers at %@, so Skyfall uses its own model until the server is back.";
+"model.server.hint" = "Which model answers, and where your requests go";
 "pointer.label" = "Pointer preview";
 "pointer.click" = "Proposed click on %@, nothing is clicked";
 "pointer.key" = "Proposed press %@, nothing is pressed";
@@ -170,6 +176,7 @@
 "status.voiceLoading" = "Loading voice model…";
 "status.appleSpeech" = "Starting Apple speech…";
 "status.answering" = "Answering…";
+"status.serverOff" = "Your model server isn’t running. Using Skyfall’s own model…";
 "status.password" = "Type passwords yourself; voice is not used for password fields.";
 "status.name" = "Say the name next to the one you mean.";
 "status.target" = "Finding target…";

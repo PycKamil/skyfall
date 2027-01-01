@@ -1505,6 +1505,8 @@ public let TREE_ANSWER_MIN_CHARS = 120
 /// new mistakes, on the screens compared for #29.
 public let TREE_ANSWER_MAX_OUTPUT_TOKENS = 72
 
+let TREE_ANSWER_INSTRUCTION = "Answer from the screen in at most 40 words of plain text. Nothing else.\n"
+
 /// When the first text of a reply arrived; it does so on the model's thread.
 private final class FirstTextClock: @unchecked Sendable {
     private let lock = NSLock()
@@ -1523,7 +1525,7 @@ func treeAnswerPrompt(_ elements: [Element], question: String) -> String {
     prompt += "The screen shows the user's own data.\n"
     prompt += "Screen: \(answerSummary(elements))\n"
     prompt += "Request: \(question)\n"
-    prompt += "Answer from the screen in at most 40 words of plain text. Nothing else.\n"
+    prompt += TREE_ANSWER_INSTRUCTION
     prompt += "<turn|>\n"
     return prompt
 }

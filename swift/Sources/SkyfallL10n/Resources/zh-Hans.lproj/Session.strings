@@ -117,6 +117,12 @@
 "model.backend" = "NPU 解码 / GPU 视觉处理";
 "model.network" = "不发送网络请求";
 "model.hint" = "模型文件、运行后端和网络使用说明";
+"model.server.title" = "你的模型服务器";
+"model.server.network" = "请求会发送到这台 Mac 上的 %@。";
+"model.server.gateway" = "Skyfall 无法得知该服务器是否会转发这些请求。";
+"model.instead.title" = "改用自带模型";
+"model.instead.detail" = "%@ 没有响应，在服务器恢复之前，Skyfall 会使用自带的模型。";
+"model.server.hint" = "由哪个模型回答，以及请求发送到哪里";
 "pointer.label" = "指针预览";
 "pointer.click" = "建议点按“%@”，尚未点按";
 "pointer.key" = "建议按下 %@，尚未按下";
@@ -170,6 +176,7 @@
 "status.voiceLoading" = "正在载入语音模型…";
 "status.appleSpeech" = "正在启动 Apple 语音识别…";
 "status.answering" = "正在回答…";
+"status.serverOff" = "你的模型服务器没有运行。正在使用 Skyfall 自带的模型…";
 "status.password" = "请自行输入密码。密码栏不支持语音输入。";
 "status.name" = "请说出目标控件旁的名称。";
 "status.target" = "正在查找目标…";

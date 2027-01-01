@@ -50,7 +50,7 @@ struct SessionDisplay {
         "status.released", "status.limit", "status.hold", "status.programClick", "status.hardware",
         "status.agent", "status.irreversible", "status.resumed", "status.switchBack", "status.undoTyping",
         "status.reopen", "status.putBack", "status.voiceLoading", "status.appleSpeech",
-        "status.answering", "status.password", "status.name", "status.target", "status.noAction",
+        "status.answering", "status.serverOff", "status.password", "status.name", "status.target", "status.noAction",
         "status.tap", "status.mouse", "status.noAnswer", "status.timeout", "status.acting",
         "status.continue", "status.screen", "status.organize", "status.understand", "status.review",
         "proposal.press", "proposal.type", "proposal.down", "proposal.up", "proposal.draw",

@@ -117,6 +117,12 @@
 "model.backend" = "Dekodowanie NPU / obraz GPU";
 "model.network" = "Bez zapytań sieciowych";
 "model.hint" = "Plik modelu, zaplecze i gwarancja pracy bez sieci";
+"model.server.title" = "Twój serwer modeli";
+"model.server.network" = "Zapytania trafiają na adres %@ na tym Macu.";
+"model.server.gateway" = "Skyfall nie widzi, czy ten serwer przekazuje je dalej.";
+"model.instead.title" = "Zamiast tego własny model";
+"model.instead.detail" = "Pod adresem %@ nic nie odpowiada, więc Skyfall używa własnego modelu, dopóki serwer nie wróci.";
+"model.server.hint" = "Który model odpowiada i dokąd trafiają zapytania";
 "pointer.label" = "Podgląd wskaźnika";
 "pointer.click" = "Proponowane kliknięcie: %@, nic nie jest klikane";
 "pointer.key" = "Proponowane naciśnięcie: %@, nic nie jest naciskane";
@@ -170,6 +176,7 @@
 "status.voiceLoading" = "Wczytywanie modelu mowy…";
 "status.appleSpeech" = "Uruchamianie rozpoznawania mowy Apple…";
 "status.answering" = "Odpowiadam…";
+"status.serverOff" = "Twój serwer modeli nie działa. Używam własnego modelu Skyfall…";
 "status.password" = "Hasła wpisuj samodzielnie; głos nie działa w polach haseł.";
 "status.name" = "Powiedz nazwę widoczną obok właściwego elementu.";
 "status.target" = "Szukanie celu…";

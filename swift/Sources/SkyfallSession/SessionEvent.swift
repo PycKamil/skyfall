@@ -259,6 +259,8 @@ public enum SessionEvent: Sendable {
     /// The Mac's own sound should be taken out of the microphone's signal, and
     /// this microphone can't do it.
     case echoCancellationMissing(Bool)
+    /// Which model answers: the built-in one, or one on the person's own server.
+    case modelInUse(ModelInUse)
     case transcriptPartial(String)
     case transcriptFinal(String)
     case requestStarted(id: String, text: String)

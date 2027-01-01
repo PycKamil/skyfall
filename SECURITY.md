@@ -1,18 +1,26 @@
 # Security
 
 Skyfall's security story is a boundary, not a service: one Mac, one model,
-and no network use except model downloads and update checks.
+and no network use except model downloads and update checks. The one exception
+is a model server you turn on yourself (below).
 
 ## The local-only boundary
 
 - **Inference is local.** The model runs in-process through `liblitert-lm.dylib`
-  (Apple Neural Engine decode, GPU vision encoder). There is no server, no
-  HTTP client and no subprocess on the hot path; the only network use is the
-  onboarding download of the model files and the update check below.
-- **Loopback only.** Anything that could talk to an inference endpoint is
-  pinned to loopback or in-process; a non-loopback endpoint is rejected.
-- **Nothing leaves the machine.** Screen frames, prompts, transcripts and
-  action logs stay on the Mac. The app never appears in its own screen
+  (Apple Neural Engine decode, GPU vision encoder). Unless you turn on a model
+  server, there is no server, no HTTP client and no subprocess on the hot path;
+  the only network use is the onboarding download of the model files and the
+  update check below.
+- **A model server is optional and off by default.** While one is on (Settings ›
+  Models), Skyfall sends it, over HTTP, your request and the text and button
+  names of the window in front. Pictures, and the second opinion on an agent's
+  step, stay with the built-in model. The model badge names the server's address.
+- **Loopback only.** The model server's address has to be `127.0.0.1`, `::1` or
+  `localhost`; any other is rejected. Redirects and proxies are not followed.
+- **Skyfall itself sends nothing off the machine.** Screen frames, prompts,
+  transcripts and action logs stay on the Mac. A model server or gateway of your
+  own can pass on what it gets, and Skyfall cannot see that: pick a model that
+  runs on this Mac. The app never appears in its own screen
   captures (both panels are `.sharingType .none`).
 
 ## Permissions

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Use your own model server or gateway (optional):** in Settings › Models, enter any
+  OpenAI-compatible address on this Mac, such as Ollama, and choose one of its models for
+  Skyfall's decisions. It is off by default, and only a model that passes a short test is used.
 - **Fix:** "Make this window half as wide" says that Skyfall can't resize a window by an
   amount, instead of clicking the zoom button, which made it full screen.
 - **Finds more controls in Finder, Notes, System Settings, Calendar and Freeform:** Skyfall

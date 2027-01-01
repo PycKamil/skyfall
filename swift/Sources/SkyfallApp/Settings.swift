@@ -764,6 +764,7 @@ private struct SettingsPane: View {
                 Text(l10n.string("models.demo", table: .settings)).foregroundStyle(.secondary)
             }
         }
+        if library != nil, modelGroup == .language { ModelServerSection() }
         if library == nil || modelGroup == .language { performance }
     }
 

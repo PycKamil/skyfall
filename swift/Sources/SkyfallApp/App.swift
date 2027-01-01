@@ -1239,6 +1239,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.session?.setMicEnabled(true)
         }
         settings.onOpenHistory = { [weak self] in self?.showActionLog() }
+        ModelServerChoice.shared.onChange = { [weak self] in
+            guard let real = self?.driver as? RealSession else { return }
+            // Loads again, now with or without the server.
+            Task { try? await real.exchangeModel {} }
+        }
         // Entries may have become too old while Skyfall was not running.
         Task.detached(priority: .utility) { ActionLog.shared.expire() }
 

@@ -93,8 +93,8 @@ public func routePrompt(_ route: Route, task: String, summary: String) -> String
 
 /// The router's system+user turns. `suffixText` (Cascade.swift) adds the
 /// assistant-open and the request, identical to the element-decision shape.
-public func routerPrefixText(appName: String?, summary: String, useLetters: Bool) -> String {
-    var text = "<|turn>system\n"
+public func routerSystemText(appName: String?, summary: String, useLetters: Bool) -> String {
+    var text = ""
     text += "You route one request to the Skyfall action that fulfils it.\n"
     if let appName { text += "Frontmost app: \(appName)\n" }
     if !summary.isEmpty { text += "Screen: \(summary)\n" }
@@ -109,6 +109,9 @@ public func routerPrefixText(appName: String?, summary: String, useLetters: Bool
         let words = ROUTE_ORDER.map { $0.rawValue }.joined(separator: ", ")
         text += "Answer with exactly one of: \(words).\n"
     }
-    text += "<turn|>\n"
     return text
+}
+
+public func routerPrefixText(appName: String?, summary: String, useLetters: Bool) -> String {
+    "<|turn>system\n\(routerSystemText(appName: appName, summary: summary, useLetters: useLetters))<turn|>\n"
 }

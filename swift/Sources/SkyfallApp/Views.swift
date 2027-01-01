@@ -860,7 +860,7 @@ public struct SkyfallCardView: View {
                     StopButtonView(onStop: onStop)
                 }
 
-                LocalModelBadgeView()
+                LocalModelBadgeView(model: snapshot.modelInUse)
             }
         }
         .cardPart(3)
@@ -1368,17 +1368,52 @@ private struct StepColumnView: View {
 // MARK: - Local model badge
 
 /// "Local model" badge: a popover with only true statements - the model file,
-/// the backend, and the no-network guarantee.
+/// the backend, and the no-network guarantee, or where a model server gets
+/// what Skyfall asks.
 struct LocalModelBadgeView: View {
     @Environment(\.l10n) private var l10n
     @State private var showPopover = false
+    let model: ModelInUse
+
+    private var title: String {
+        switch model {
+        case .builtIn: l10n.string("model.title", table: .session)
+        case .server: l10n.string("model.server.title", table: .session)
+        case .builtInInstead: l10n.string("model.instead.title", table: .session)
+        }
+    }
+
+    private var icon: String {
+        switch model {
+        case .builtIn: "lock.fill"
+        case .server: "server.rack"
+        case .builtInInstead: "exclamationmark.triangle.fill"
+        }
+    }
+
+    private var name: String {
+        if case .server(_, let name) = model { return name }
+        return SkyfallCore.LITERT_MODEL_FILENAME
+    }
+
+    private var details: [String] {
+        let backend = l10n.string("model.backend", table: .session)
+        return switch model {
+        case .builtIn: [backend, l10n.string("model.network", table: .session)]
+        case .server(let address, _): [
+            l10n.format("model.server.network", table: .session, address),
+            l10n.string("model.server.gateway", table: .session),
+        ]
+        case .builtInInstead(let address): [l10n.format("model.instead.detail", table: .session, address), backend]
+        }
+    }
 
     var body: some View {
         Button(action: { showPopover.toggle() }) {
             HStack(spacing: 5) {
-                Image(systemName: "lock.fill")
+                Image(systemName: icon)
                     .font(.system(size: 9, weight: .semibold))
-                Text(l10n.string("model.title", table: .session))
+                Text(title)
                     .font(.caption)
             }
             .foregroundStyle(.primary)
@@ -1392,19 +1427,21 @@ struct LocalModelBadgeView: View {
         .buttonStyle(.plain)
         .popover(isPresented: $showPopover, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(SkyfallCore.LITERT_MODEL_FILENAME)
+                Text(name)
                     .font(.caption.monospaced())
-                Text(l10n.string("model.backend", table: .session))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(l10n.string("model.network", table: .session))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                ForEach(details, id: \.self) {
+                    Text($0)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ModelServerSwitch()
             }
+            .frame(maxWidth: 280, alignment: .leading)
             .padding(12)
         }
-        .accessibilityLabel(l10n.string("model.title", table: .session))
-        .accessibilityHint(l10n.string("model.hint", table: .session))
+        .accessibilityLabel(title)
+        .accessibilityHint(l10n.string(model == .builtIn ? "model.hint" : "model.server.hint", table: .session))
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SkyfallCore
 
 // ---------------------------------------------------------------------------
 // SessionSnapshot — the current value of every event, for first render and
@@ -17,6 +18,7 @@ public struct SessionSnapshot: Sendable {
     public var inputLevel: Double = 0
     /// Sound from this Mac should be ignored, but the microphone can't do it.
     public var echoCancellationMissing = false
+    public var modelInUse = ModelInUse.builtIn
     /// Latest partial transcript (live speech).
     public var transcript: String = ""
     /// When speech meant for Skyfall was last heard.
@@ -195,6 +197,8 @@ public struct SessionSnapshot: Sendable {
             inputLevel = level
         case let .echoCancellationMissing(missing):
             echoCancellationMissing = missing
+        case let .modelInUse(model):
+            modelInUse = model
         case let .transcriptPartial(text):
             transcript = text
             heardAt = Date()
