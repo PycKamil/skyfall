@@ -187,6 +187,8 @@ final class PanelController {
     private let barSizer: NSHostingView<PanelRoot<SkyfallBarView>>
     /// The bar as last unfolded; it keeps its content while it folds.
     private var bar: SkyfallBarView
+    /// The bar of the last update: shown once the fold is over.
+    private var newestBar: SkyfallBarView
     private var barExpanded = false
     /// Folding: the panel keeps the bar's size until the orb is all that is left.
     private var foldTask: Task<Void, Never>?
@@ -265,6 +267,7 @@ final class PanelController {
             onStop: { PanelController.stopRequested?() }
         )
         bar = barView
+        newestBar = barView
         barSizer = NSHostingView(rootView: root(barView))
         let folded = FoldingBarView(
             bar: barView, expanded: false,
@@ -333,6 +336,7 @@ final class PanelController {
         bar: SkyfallBarView, card: SkyfallCardView, pointer: PointerPreviewView?,
         targetPid: Int32, hasPointer: Bool
     ) {
+        newestBar = bar
         if bar.isExpanded {
             foldTask?.cancel()
             foldTask = nil
@@ -343,6 +347,8 @@ final class PanelController {
                 try? await Task.sleep(for: Self.foldTime)
                 guard !Task.isCancelled, let self else { return }
                 self.foldTask = nil
+                // Nothing else may come to replace the bar that was kept.
+                self.bar = self.newestBar
                 self.relayout()
                 if self.hidesFolded { self.barPanel.orderOut(nil) }
                 self.releaseCardSpace()
@@ -488,6 +494,9 @@ final class PanelController {
         ripplePanel.orderFrontRegardless()
         rippleStore.addRipple(at: CGPoint(x: point.x - screen.origin.x, y: point.y - screen.origin.y))
     }
+
+    /// The bar that is on screen, folded or not.
+    var shownBar: SkyfallBarView { barHost.rootView.content.bar }
 
     var isBarUnfolded: Bool { barExpanded && barPanel.isVisible }
 

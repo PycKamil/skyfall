@@ -98,6 +98,31 @@ import Testing
         #expect(panels.barPanel.frame == unfolded)
     }
 
+    /// "Hey Skyfall", and then silence: no update comes after the one that folds.
+    @Test func theFoldedIconShowsTheLastUpdate() async throws {
+        _ = NSApplication.shared
+        let panels = PanelController()
+        func update(awaitsPhrase: Bool) {
+            var snapshot = SessionSnapshot()
+            snapshot.apply(.state(.listening))
+            snapshot.apply(.awaitsPhrase(awaitsPhrase))
+            var bar = SkyfallBarView(snapshot: snapshot)
+            bar.idle = .icon
+            bar.wakes = true
+            #expect(bar.isExpanded == !awaitsPhrase)
+            panels.update(
+                bar: bar, card: SkyfallCardView(snapshot: snapshot),
+                pointer: nil, targetPid: 0, hasPointer: false
+            )
+        }
+        update(awaitsPhrase: false)
+        update(awaitsPhrase: true)
+        // It keeps its content while it folds.
+        #expect(!panels.shownBar.snapshot.awaitsPhrase)
+        try await wait { panels.barPanel.frame.size == NSSize(width: BarMorph.orbSide, height: BarMorph.orbSide) }
+        #expect(panels.shownBar.snapshot.awaitsPhrase)
+    }
+
     @Test func theBarFoldsWhileNothingGoesOn() {
         var snapshot = SessionSnapshot()
         snapshot.apply(.awaitsPhrase(true))
