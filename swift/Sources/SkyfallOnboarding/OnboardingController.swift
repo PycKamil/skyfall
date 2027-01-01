@@ -145,7 +145,7 @@ public final class OnboardingController {
                 result += lock.qwen3ASRStack
             case .peelListen:
                 result += lock.peelListenStack
-            case .appleSpeechAnalyzer:
+            case .appleSpeechAnalyzer, .speechServer:
                 break
             }
         }
@@ -418,7 +418,7 @@ public final class OnboardingController {
                 .filter { $0.kind != package.kind && hasOwnFiles($0) }
                 .flatMap(\.artifacts)
                 .map(\.id)
-        )
+        ).union(VoiceSettings().engine == .speechServer ? detector.artifacts.map(\.id) : [])
         let removable = package.artifacts.filter { !keptIDs.contains($0.id) }
         let freed = removeFiles(of: removable)
         if package.kind == .tts { replyModelChanged?() } else { modelsRemoved?() }

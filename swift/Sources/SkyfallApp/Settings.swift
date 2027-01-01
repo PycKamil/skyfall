@@ -75,7 +75,7 @@ enum ModelGroup: String, CaseIterable, Sendable {
     func contains(_ kind: ModelPackage.Kind) -> Bool {
         switch kind {
         case .language: self == .language
-        case .voice, .qwen3ASR, .peelListen: self == .speech
+        case .voice, .qwen3ASR, .peelListen, .detector: self == .speech
         case .tts: self == .replies
         }
     }
@@ -950,6 +950,7 @@ extension VoiceEngineKind {
         case .qwen3ASR: "models.qwen3"
         case .peelListen: "models.peel"
         case .appleSpeechAnalyzer: "voice.apple"
+        case .speechServer: "speechServer.title"
         }
         return l10n.string(key, table: .settings)
     }
@@ -960,6 +961,7 @@ extension VoiceEngineKind {
         case .qwen3ASR: "voice.qwen3ASR.detail"
         case .peelListen: "voice.peelListen.detail"
         case .appleSpeechAnalyzer: "voice.apple.detail"
+        case .speechServer: "speechServer.detail"
         }
         return l10n.string(key, table: .settings)
     }
@@ -976,11 +978,17 @@ struct SpeechEngineRows: View {
     let showModels: () -> Void
 
     var body: some View {
-        let missing = VoiceEngineKind.allCases.filter { library?.isReady($0) == false }
+        // A server is no download: it is listed once it was set up in Models.
+        let listed = VoiceEngineKind.allCases.filter {
+            $0 != .speechServer || $0 == engine || library?.isReady($0) == true
+        }
+        let missing = listed.filter { library?.isReady($0) == false }
         Picker(selection: $engine) {
             // The chosen one stays listed when its files are gone.
-            ForEach(VoiceEngineKind.allCases.filter { !missing.contains($0) || $0 == engine }, id: \.self) { kind in
-                Text(kind.title(l10n: l10n)).tag(kind)
+            ForEach(listed.filter { !missing.contains($0) || $0 == engine }, id: \.self) { kind in
+                // A server goes by the name the person gave it.
+                Text((kind == .speechServer ? VoiceSettings().savedSpeechServer?.name : nil) ?? kind.title(l10n: l10n))
+                    .tag(kind)
             }
         } label: {
             Text(l10n.string("voice.engine", table: .settings))
@@ -1029,7 +1037,14 @@ private struct ModelsSections: View {
                 row(package, status: controller.status(of: package))
                 if package.kind == .language { ModelUpdateRow(updater: controller.modelUpdater, state: state) }
             }
-            if group == .speech { appleRow }
+            if group == .speech {
+                appleRow
+                SpeechServerRows(engine: $voiceEngine) {
+                    let detector = controller.detector
+                    let status = controller.status(of: detector)
+                    if status != .installed { row(detector, status: status) }
+                }
+            }
         } footer: {
             if group == .speech { SettingsFootnote(l10n.string("models.speech.detail", table: .settings)) }
         }
@@ -1236,6 +1251,7 @@ private struct ModelsSections: View {
             return l10n.string("models.gemma", table: .settings) + " " + version
         }
         if let engine = package.kind.speechEngine { return engine.title(l10n: l10n) }
+        if package.kind == .detector { return l10n.string("models.detector", table: .settings) }
         return l10n.string(package.kind == .tts ? "models.kokoro" : "models.gemma", table: .settings)
     }
 

@@ -194,6 +194,9 @@
 "status.qwen3Unavailable" = "语音组件不可用，缺少 sherpa-onnx 动态库、Qwen3-ASR 模型或 Silero VAD";
 "status.peelUnavailable" = "语音组件不可用，缺少 sherpa-onnx 动态库、Peel Listen 模型或 Silero VAD";
 "status.appleFailed" = "Apple 语音识别不可用，%@";
+"status.speechServerOff" = "你的语音服务器在 %@ 没有响应。它在运行吗？";
+"status.speechServerFailed" = "你的语音服务器没能转写刚才的话，%@";
+"status.speechServerUnavailable" = "语音服务器不可用，%@";
 "status.walkFailed" = "读取屏幕失败，%@";
 "status.cascadeFailed" = "请求处理失败，%@";
 "status.planFailed" = "无法规划下一步，%@";

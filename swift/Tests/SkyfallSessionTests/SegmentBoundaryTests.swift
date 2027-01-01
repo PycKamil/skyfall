@@ -72,7 +72,7 @@ private final class TestDetector: SegmentDetector {
             switch $0 {
             case .partial(let text, _, _, _), .final(let text, _, _, _): events.append(text)
             case .endpoint: events.append("endpoint")
-            case .activity: break
+            case .activity, .failed: break
             }
         }
         session.feeder.feed(Array(repeating: 1, count: 9600))

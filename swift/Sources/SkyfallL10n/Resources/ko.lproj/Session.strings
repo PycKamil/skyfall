@@ -194,6 +194,9 @@
 "status.qwen3Unavailable" = "음성 인식을 사용할 수 없습니다(sherpa-onnx dylib, Qwen3-ASR 모델 또는 Silero VAD 없음)";
 "status.peelUnavailable" = "음성 인식을 사용할 수 없습니다(sherpa-onnx dylib, Peel Listen 모델 또는 Silero VAD 없음)";
 "status.appleFailed" = "Apple 음성 인식을 사용할 수 없습니다(%@)";
+"status.speechServerOff" = "%@에서 내 음성 서버가 응답하지 않습니다. 실행 중인가요?";
+"status.speechServerFailed" = "내 음성 서버가 말한 내용을 받아쓰지 못했습니다(%@)";
+"status.speechServerUnavailable" = "음성 서버를 사용할 수 없습니다(%@)";
 "status.walkFailed" = "화면을 읽지 못했습니다(%@)";
 "status.cascadeFailed" = "요청을 처리하지 못했습니다(%@)";
 "status.planFailed" = "다음 단계를 정하지 못했습니다: %@";

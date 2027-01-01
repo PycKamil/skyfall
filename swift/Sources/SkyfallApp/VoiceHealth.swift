@@ -67,7 +67,7 @@ final class VoiceHealth {
             if peelListenDirectory(modelsRoot: modelsRoot) == nil {
                 missing.append(l10n.string("voice.peelListen", table: .app))
             }
-        case .appleSpeechAnalyzer:
+        case .appleSpeechAnalyzer, .speechServer:
             break
         }
         let vad = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")

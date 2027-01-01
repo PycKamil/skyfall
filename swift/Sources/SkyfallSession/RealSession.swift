@@ -555,6 +555,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private var mic: MicSource?
     /// The @MainActor voice session (Parakeet or Apple). Loaded lazily.
     private var voiceSession: UnifiedVoiceSession?
+    /// The person knows that the speech server did not answer.
+    private var speechServerFailed = false
     private var voiceFeeder: VoiceAudioFeeder?
     private var micEnabled: Bool
     private var micStarting = false
@@ -1352,6 +1354,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             return "voice stack unavailable (sherpa-onnx dylib, Peel Listen model or Silero VAD missing)"
         case .appleSpeechAnalyzer:
             return "Apple speech unavailable (\(error))"
+        case .speechServer:
+            return "speech server unavailable (\(error))"
         }
     }
 
@@ -1402,7 +1406,24 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 if let timeline { timeline.noteEndpoint(at: timeline.mark(now)) }
             }
         case .final(let text, let decodeMs, let startedAt, let spoken):
+            // It is back: the message about it goes.
+            if withLock({ speechServerFailed }) {
+                withLock { speechServerFailed = false }
+                send(.statusText("Listening…"))
+            }
             processDecodedFinal(text, decodeMs: decodeMs, started: startedAt, spoken: spoken)
+        case .failed(let error):
+            // Once, not for every word said in the room while the server is off.
+            let first = withLock {
+                defer { speechServerFailed = true }
+                return !speechServerFailed
+            }
+            guard first else { return }
+            if case .notRunning(let address) = error {
+                send(.voiceFailed("Your speech server doesn\u{2019}t answer at \(address). Is it running?"))
+            } else {
+                send(.voiceFailed("Your speech server couldn\u{2019}t write that down (\(error))"))
+            }
         }
     }
 

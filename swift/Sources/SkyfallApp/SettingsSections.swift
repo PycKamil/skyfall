@@ -319,6 +319,8 @@ struct SpeechLanguageRow: View {
                  ? l10n.string("voice.language.qwen3ASR", table: .settings)
                  : engine == .peelListen
                  ? l10n.string("voice.language.peelListen", table: .settings)
+                 : engine == .speechServer
+                 ? l10n.string("voice.language.speechServer", table: .settings)
                  : l10n.string("voice.language.parakeet", table: .settings))
         }
         .pickerStyle(.menu)

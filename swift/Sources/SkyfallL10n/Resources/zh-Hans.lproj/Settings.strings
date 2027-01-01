@@ -169,6 +169,35 @@
 "voice.speech" = "语音识别";
 "window.settings" = "设置";
 
+/* Speech server */
+"models.detector" = "语音检测器";
+"models.detector.detail" = "判断一句话从哪里开始、到哪里结束。你的语音服务器需要它。";
+"speechServer.title" = "你的语音服务器";
+"speechServer.detail" = "这台 Mac 上任何兼容 OpenAI 的语音地址";
+"speechServer.add" = "添加";
+"speechServer.add.label" = "添加语音服务器";
+"speechServer.name" = "名称";
+"speechServer.other" = "其他…";
+"speechServer.edit" = "编辑…";
+"speechServer.tip.run" = "要启动它，请在“终端”中运行：";
+"speechServer.tip.fluidVoice" = "在“终端”中运行下面的命令后，其他 App 才能使用 FluidVoice。然后退出 FluidVoice 并重新打开：";
+"speechServer.address" = "地址";
+"speechServer.find" = "查找模型";
+"speechServer.model" = "模型";
+"speechServer.model.choose" = "选择…";
+"speechServer.model.optional" = "仅在服务器要求时填写";
+"speechServer.use" = "测试并使用";
+"speechServer.privacy" = "它会收到你说话的声音。Skyfall 无法得知它是否会转发出去。";
+"speechServer.looking" = "正在查找模型…";
+"speechServer.testing" = "正在测试服务器，模型可能需要先加载…";
+"speechServer.badAddress" = "请输入这台 Mac 上的地址，例如 http://localhost:50060。";
+"speechServer.cloudModel" = "这个模型在别的电脑上运行。请选择在这台 Mac 上运行的模型。";
+"speechServer.noAnswer" = "这个地址没有响应。服务器在运行吗？";
+"speechServer.timedOut" = "服务器响应时间过长。";
+"speechServer.noSpeech" = "这个服务器不能把语音转成文字。";
+"speechServer.unreadable" = "服务器发来的回答 Skyfall 无法识别。";
+"speechServer.says" = "服务器提示：%@";
+
 /* SettingsSections */
 "actions.add" = "添加 App…";
 "actions.block" = "禁止操作";
@@ -250,6 +279,7 @@
 "voice.language.parakeet" = "Parakeet 会自动检测语言，听不懂中文、日语和韩语。";
 "voice.language.qwen3ASR" = "Qwen3-ASR 自动识别中文、英文及中英混说。";
 "voice.language.peelListen" = "Peel Listen 仅支持英语。";
+"voice.language.speechServer" = "能识别哪些语言由服务器上的模型决定。";
 "voice.language.detail" = "首次使用时，macOS 会下载相应的语言。Skyfall 的高风险按钮检测支持英语、韩语、中文、西班牙语、波兰语和法语；即时指令支持英语、中文、西班牙语、波兰语、法语和少量韩语。";
 "voice.level" = "输入电平";
 "voice.off" = "未在聆听";

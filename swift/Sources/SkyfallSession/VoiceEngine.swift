@@ -120,4 +120,22 @@ public final class VoiceEngine: @unchecked Sendable {
         )
         segmenter = SpeechSegmenter(detector: vad)
     }
+
+    /// Loads only Silero VAD, for an engine that brings its own recognizer.
+    public static func vadSegmenter(modelsRoot: URL, silenceMs: Double = 300) throws -> SpeechSegmenter {
+        guard let libraryPath = sherpaLibraryPath(modelsRoot: modelsRoot) else {
+            throw VoiceEngineError.sherpaLibraryMissing
+        }
+        setenv("DYLD_LIBRARY_PATH", sherpaLibraryDirectory(libraryPath).path, 1)
+        let library = try SherpaLibrary(path: libraryPath.path)
+        let vadModel = modelsRoot.appendingPathComponent("voice/silero_vad_v5.onnx")
+        guard FileManager.default.fileExists(atPath: vadModel.path) else {
+            throw VoiceEngineError.vadModelMissing
+        }
+        let vad = try SherpaVad(
+            library: library, vadModel: vadModel,
+            settings: VadSettings(minSilenceDuration: Float(silenceMs / 1000))
+        )
+        return SpeechSegmenter(detector: vad)
+    }
 }

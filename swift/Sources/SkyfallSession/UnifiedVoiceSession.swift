@@ -30,6 +30,8 @@ public enum VoicePipelineEvent: Sendable {
     /// A completed utterance transcript. `spoken` is when it was said: a decode
     /// waits for the ones before it, and comes later.
     case final(text: String, decodeMs: Double, startedAt: Double, spoken: ClosedRange<Double>? = nil)
+    /// What was said is lost: the speech server did not write it down.
+    case failed(SpeechServerError)
 }
 
 private struct VoiceChunk: Sendable {
@@ -118,12 +120,14 @@ public final class VoiceAudioFeeder: @unchecked Sendable {
 /// Errors from the unified voice session.
 public enum UnifiedVoiceSessionError: Error, CustomStringConvertible {
     case parakeetUnavailable(String)
+    case speechServerUnavailable(String)
     case appleUnavailable(String)
     case notStarted
 
     public var description: String {
         switch self {
         case .parakeetUnavailable(let message): return message
+        case .speechServerUnavailable(let message): return message
         case .appleUnavailable(let message): return message
         case .notStarted: return "voice session not started"
         }
@@ -166,6 +170,7 @@ public final class UnifiedVoiceSession {
     private var speechBuffered = false
     private var partialGeneration = 0
     private var partialDecoding = false
+    private var partialDecode: Task<String, Error>?
     private var audioSamplesProcessed = 0
     private var speaking = false
     private var pauseDetector = PauseDetector()
@@ -252,6 +257,26 @@ public final class UnifiedVoiceSession {
             let decoder = SherpaDecoder(loaded)
             parakeetEngine = SegmentedEngine(segmenter: loaded.segmenter) { try await decoder.decode($0) }
 
+        case .speechServer:
+            guard let modelsRoot, let server = SpeechServer.configured() else {
+                throw UnifiedVoiceSessionError.speechServerUnavailable("no address is set")
+            }
+            do {
+                parakeetEngine = try await Task.detached(priority: .userInitiated) {
+                    SegmentedEngine(
+                        segmenter: try VoiceEngine.vadSegmenter(modelsRoot: modelsRoot, silenceMs: silenceMs),
+                        transcribe: { try await server.transcribe($0) }
+                    )
+                }.value
+            } catch {
+                throw UnifiedVoiceSessionError.speechServerUnavailable("\(error)")
+            }
+            // Loads the model now, not with the first sentence. A server that
+            // starts later is fine: every sentence asks again.
+            Task { [weak self] in
+                do { try await server.test() } catch { self?.report(error) }
+            }
+
         case .appleSpeechAnalyzer:
             let engine = Self.makeAppleEngine()
             if !screenHints.isEmpty { engine.updateScreenHints(screenHints) }
@@ -284,7 +309,7 @@ public final class UnifiedVoiceSession {
     public func flush() async {
         await feeder.drain()
         switch kind {
-        case .parakeet, .qwen3ASR, .peelListen:
+        case .parakeet, .qwen3ASR, .peelListen, .speechServer:
             flushParakeet()
             await decodeTail?.value
         case .appleSpeechAnalyzer:
@@ -315,7 +340,7 @@ public final class UnifiedVoiceSession {
         decodeTail = nil
 
         switch kind {
-        case .parakeet, .qwen3ASR, .peelListen:
+        case .parakeet, .qwen3ASR, .peelListen, .speechServer:
             parakeetEngine?.segmenter.reset()
         case .appleSpeechAnalyzer:
             consumersTask?.cancel()
@@ -356,7 +381,7 @@ public final class UnifiedVoiceSession {
         defer { feeder.noteProcessed(generation: item.generation) }
         guard started, item.generation == feeder.currentGeneration else { return }
         switch kind {
-        case .parakeet, .qwen3ASR, .peelListen:
+        case .parakeet, .qwen3ASR, .peelListen, .speechServer:
             acceptParakeet(item.sound)
         case .appleSpeechAnalyzer:
             // One sound decides and is written down here: the voice alone would bring words of a video along.
@@ -424,9 +449,9 @@ public final class UnifiedVoiceSession {
         let started = uptimeMs()
         let text: String
         do {
-            text = try await Task.detached(priority: .userInitiated) {
-                try await engine.transcribe(samples)
-            }.value
+            let decode = Task.detached(priority: .userInitiated) { try await engine.transcribe(samples) }
+            partialDecode = decode
+            text = try await decode.value
         } catch {
             return
         }
@@ -454,6 +479,7 @@ public final class UnifiedVoiceSession {
                     try await engine.transcribe(samples)
                 }.value
             } catch {
+                self.report(error)
                 return
             }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -462,9 +488,16 @@ public final class UnifiedVoiceSession {
         }
     }
 
+    private func report(_ error: Error) {
+        guard started, let error = error as? SpeechServerError else { return }
+        emit(.failed(error))
+    }
+
     private func closePartialWindow() {
         // An already running partial must not arrive after its endpoint.
         partialGeneration += 1
+        // A server would still be busy with it when the whole sentence comes.
+        partialDecode?.cancel()
         lastSpeakingMs = 0
         lastPartialMs = 0
         pendingSpeech.removeAll(keepingCapacity: true)

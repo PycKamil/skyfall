@@ -14,6 +14,8 @@ import SkyfallSession
 public struct ModelPackage: Identifiable, Equatable, Sendable {
     public enum Kind: String, Sendable {
         case language, voice, qwen3ASR, peelListen, tts
+        /// What a speech server needs beside it: the runtime and the voice detector.
+        case detector
 
         /// The speech engine that runs on it.
         public var speechEngine: VoiceEngineKind? {
@@ -21,7 +23,7 @@ public struct ModelPackage: Identifiable, Equatable, Sendable {
             case .voice: .parakeet
             case .qwen3ASR: .qwen3ASR
             case .peelListen: .peelListen
-            case .language, .tts: nil
+            case .language, .tts, .detector: nil
             }
         }
     }
@@ -55,6 +57,12 @@ extension OnboardingController {
             ModelPackage(kind: .peelListen, artifacts: lock.peelListenStack),
             ModelPackage(kind: .tts, artifacts: lock.tts),
         ].filter { !$0.artifacts.isEmpty }
+    }
+
+    /// Part of every speech model, so it is no package of its own to remove.
+    public var detector: ModelPackage {
+        let shared = sharedArtifactIDs
+        return ModelPackage(kind: .detector, artifacts: lock.voice.filter { shared.contains($0.id) })
     }
 
     /// Artifact IDs shared across more than one package (for example the
@@ -125,7 +133,11 @@ extension OnboardingController {
 
     /// True when the engine can listen now: its files are here, or it is part of macOS.
     public func isReady(_ engine: VoiceEngineKind) -> Bool {
-        engine == .appleSpeechAnalyzer || package(of: engine).map(hasAllFiles) == true
+        switch engine {
+        case .appleSpeechAnalyzer: true
+        case .speechServer: SpeechServer.configured() != nil && hasAllFiles(detector)
+        default: package(of: engine).map(hasAllFiles) == true
+        }
     }
 
     /// The speech engine to use when `chosen` has no model on this Mac and

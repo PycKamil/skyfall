@@ -623,6 +623,33 @@ final class OnboardingControllerTests: XCTestCase {
         XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .peelListen), .parakeet)
     }
 
+    func testASpeechServerNeedsOnlyTheVoiceDetector() throws {
+        let settings = VoiceSettings()
+        let before = (settings.speechServer, settings.engine)
+        defer { (settings.speechServer, settings.engine) = before }
+        let artifacts = sharedVoiceArtifacts()
+        let subject = try controller(artifacts)
+        XCTAssertEqual(subject.detector.artifacts.count, 2, "the runtime and the voice detector")
+        XCTAssertEqual(subject.status(of: subject.detector), .notInstalled)
+
+        settings.speechServer = "http://127.0.0.1:50060"
+        settings.engine = .speechServer
+        XCTAssertFalse(subject.isReady(.speechServer))
+        for item in subject.detector.artifacts { try installFake(item, manager: subject.manager) }
+        XCTAssertEqual(subject.status(of: subject.detector), .installed)
+        XCTAssertTrue(subject.isReady(.speechServer))
+        XCTAssertEqual(subject.usableSpeechEngine(insteadOf: .speechServer), .speechServer)
+
+        // Removing a model leaves what the server in use still needs.
+        let parakeet = try XCTUnwrap(subject.packages.first { $0.kind == .voice })
+        for item in parakeet.artifacts { try installFake(item, manager: subject.manager) }
+        _ = subject.remove(parakeet)
+        XCTAssertEqual(subject.status(of: parakeet), .notInstalled)
+        XCTAssertTrue(subject.isReady(.speechServer))
+        settings.speechServer = nil
+        XCTAssertFalse(subject.isReady(.speechServer))
+    }
+
     /// The shared files are part of both packages, but only the one that was
     /// started may say that it downloads.
     func testDownloadingOnePackageLeavesItsSiblingAlone() async throws {

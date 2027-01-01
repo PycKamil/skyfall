@@ -169,6 +169,35 @@
 "voice.speech" = "Mowa";
 "window.settings" = "Ustawienia";
 
+/* Speech server */
+"models.detector" = "Wykrywanie głosu";
+"models.detector.detail" = "Słyszy, gdzie zaczyna się i kończy zdanie. Potrzebuje go Twój serwer mowy.";
+"speechServer.title" = "Twój serwer mowy";
+"speechServer.detail" = "Dowolny adres mowy na tym Macu zgodny z OpenAI";
+"speechServer.add" = "Dodaj";
+"speechServer.add.label" = "Dodaj serwer mowy";
+"speechServer.name" = "Nazwa";
+"speechServer.other" = "Inny…";
+"speechServer.edit" = "Edytuj…";
+"speechServer.tip.run" = "Aby go uruchomić, wpisz w Terminalu:";
+"speechServer.tip.fluidVoice" = "FluidVoice wpuszcza inne aplikacje dopiero po wpisaniu tego w Terminalu. Potem zamknij FluidVoice i otwórz ponownie:";
+"speechServer.address" = "Adres";
+"speechServer.find" = "Znajdź modele";
+"speechServer.model" = "Model";
+"speechServer.model.choose" = "Wybierz…";
+"speechServer.model.optional" = "Tylko jeśli serwer go wymaga";
+"speechServer.use" = "Sprawdź i użyj";
+"speechServer.privacy" = "Dostaje dźwięk tego, co mówisz. Skyfall nie widzi, czy serwer przekazuje go dalej.";
+"speechServer.looking" = "Szukanie modeli…";
+"speechServer.testing" = "Sprawdzanie serwera. Jego model może najpierw musieć się wczytać…";
+"speechServer.badAddress" = "Wpisz adres na tym Macu, na przykład http://localhost:50060.";
+"speechServer.cloudModel" = "Ten model działa na innym komputerze. Wybierz taki, który działa na tym Macu.";
+"speechServer.noAnswer" = "Pod tym adresem nic nie odpowiada. Czy serwer jest uruchomiony?";
+"speechServer.timedOut" = "Serwer zbyt długo nie odpowiadał.";
+"speechServer.noSpeech" = "Ten serwer nie zamienia mowy na tekst.";
+"speechServer.unreadable" = "Serwer przysłał odpowiedź, której Skyfall nie rozumie.";
+"speechServer.says" = "Serwer odpowiada: %@";
+
 /* SettingsSections */
 "actions.add" = "Dodaj aplikację…";
 "actions.block" = "Nigdy nie działaj w";
@@ -250,6 +279,7 @@
 "voice.language.parakeet" = "Parakeet sam rozpoznaje język. Nie rozumie chińskiego, japońskiego ani koreańskiego.";
 "voice.language.qwen3ASR" = "Qwen3-ASR automatycznie rozpoznaje mandaryński, angielski i mowę mieszaną.";
 "voice.language.peelListen" = "Peel Listen rozumie tylko angielski.";
+"voice.language.speechServer" = "Języki zależą od modelu na Twoim serwerze.";
 "voice.language.detail" = "macOS pobiera język przy pierwszym użyciu. Skyfall rozpoznaje ryzykowne przyciski i natychmiastowe polecenia po angielsku, chińsku, hiszpańsku, polsku, francusku i koreańsku (tylko część poleceń).";
 "voice.level" = "Poziom wejściowy";
 "voice.off" = "Nie słucha";

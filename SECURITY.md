@@ -23,6 +23,13 @@ and no network use except model downloads and update checks.
 | Screen Recording | Capture frames for vision grounding | Vision grounds nothing; the tree path still works |
 | Microphone | The voice path (optional) | Typed requests still work |
 
+## Your own speech server
+
+Optional, and off by default. If you set one in Settings, Skyfall sends it the sound
+of each sentence it hears, over HTTP. The address has to be `127.0.0.1`, `::1` or
+`localhost`; any other is refused, and redirects and proxies are not followed. The
+server can pass on what it gets, and Skyfall cannot see that. Choose one you trust.
+
 ## Model integrity
 
 - Every downloaded artifact is verified against the SHA-256 pinned in

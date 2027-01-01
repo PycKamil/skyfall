@@ -194,6 +194,9 @@
 "status.qwen3Unavailable" = "voice stack unavailable (sherpa-onnx dylib, Qwen3-ASR model or Silero VAD missing)";
 "status.peelUnavailable" = "voice stack unavailable (sherpa-onnx dylib, Peel Listen model or Silero VAD missing)";
 "status.appleFailed" = "Apple speech unavailable (%@)";
+"status.speechServerOff" = "Your speech server doesn’t answer at %@. Is it running?";
+"status.speechServerFailed" = "Your speech server couldn’t write that down (%@)";
+"status.speechServerUnavailable" = "speech server unavailable (%@)";
 "status.walkFailed" = "screen walk failed (%@)";
 "status.cascadeFailed" = "cascade failed (%@)";
 "status.planFailed" = "Could not plan the next step: %@";

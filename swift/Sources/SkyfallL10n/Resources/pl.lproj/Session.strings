@@ -194,6 +194,9 @@
 "status.qwen3Unavailable" = "rozpoznawanie mowy niedostępne (brakuje biblioteki sherpa-onnx, modelu Qwen3-ASR lub Silero VAD)";
 "status.peelUnavailable" = "rozpoznawanie mowy niedostępne (brakuje biblioteki sherpa-onnx, modelu Peel Listen lub Silero VAD)";
 "status.appleFailed" = "rozpoznawanie mowy Apple niedostępne (%@)";
+"status.speechServerOff" = "Twój serwer mowy nie odpowiada pod adresem %@. Czy jest uruchomiony?";
+"status.speechServerFailed" = "Twój serwer mowy nie zapisał tego, co mówisz (%@)";
+"status.speechServerUnavailable" = "serwer mowy niedostępny (%@)";
 "status.walkFailed" = "nie udało się odczytać ekranu (%@)";
 "status.cascadeFailed" = "przetwarzanie nie powiodło się (%@)";
 "status.planFailed" = "Nie udało się zaplanować kolejnego kroku: %@";
