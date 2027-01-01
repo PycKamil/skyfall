@@ -226,6 +226,9 @@
 "question.unsure" = "“%@” 요청을 어떻게 처리해야 할지 잘 모르겠습니다. 다르게 말씀해 주시겠어요?";
 "question.twins" = "이름이 “%2$@”인 항목이 %1$@개 있습니다. 원하는 항목 옆에 있는 이름을 말씀해 주세요.";
 "question.limit" = "요청 하나에 할 수 있는 동작 %@개를 모두 썼습니다. 새로 요청해 주세요.";
+"question.chooseField" = "어느 필드에 입력할까요? 필드 이름을 알려 주세요.";
+"question.chooseChat" = "어느 채팅에 입력할까요? 해당 채팅을 열고 다시 요청해 주세요.";
+"question.openSearch" = "검색창을 열고 다시 요청해 주세요.";
 "question.changed" = "화면이 바뀌었습니다(%@). 다시 하려면 요청을 다시 말씀해 주세요.";
 "reason.typing" = "직접 입력하는 중입니다";
 "reason.takeover" = "직접 조작하는 중입니다";
@@ -244,6 +247,8 @@
 "reason.noOpinion" = "이 단계를 Skyfall이 다시 검토할 수 없어 직접 확인을 받습니다.";
 "reason.read" = "현재 화면을 읽지 못했습니다";
 "reason.frontChanged" = "맨 앞의 앱이 바뀌었습니다";
+"reason.fieldChanged" = "입력할 필드가 변경되었습니다";
+"reason.fieldFocus" = "입력하려는 필드에 키보드 포커스가 없습니다";
 "reason.menu" = "지금 메뉴에 “%@” 항목이 없습니다";
 "reason.changed" = "그사이 “%@” 항목이 바뀌었습니다";
 "reason.dialog" = "그사이 대화상자가 열렸습니다";
@@ -256,6 +261,7 @@
 "reason.anotherApp" = "다른 앱";
 "reason.offscreen" = "해당 항목이 스크롤되어 보이지 않습니다. 보일 때까지 스크롤한 다음 다시 살펴보세요";
 "reason.command" = "이 명령어는 입력하지 않습니다";
+"reason.typingNotVerified" = "해당 입력란에 텍스트가 입력되었는지 확인하지 못했습니다. 계속하기 전에 내용을 확인해 주세요.";
 "reason.line" = "선이 “%@” 위에서 시작합니다. 그 항목에서 떨어진 곳에 그리세요";
 "reason.lineOther" = "선이 다른 항목 위에서 시작합니다. 그 항목에서 떨어진 곳에 그리세요";
 "reason.open" = "%@ 열기에 실패했습니다";

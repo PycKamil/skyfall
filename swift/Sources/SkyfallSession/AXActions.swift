@@ -128,6 +128,28 @@ public enum AXActions {
         !secure && (before == "" || (before != nil && beforeSelected == before))
     }
 
+    struct TypingState {
+        let value: String
+        var selection: String?
+    }
+
+    /// Read just the field the step targeted. A password or a field without
+    /// a readable value gives us nothing to check against.
+    static func typingState(of field: Element, checkingSelectionOf text: String?) -> TypingState? {
+        guard let hit = field.ref?.element, isTextField(field.role), !isSecretField(field.label) else { return nil }
+        AXUIElementSetMessagingTimeout(hit, messagingTimeout)
+        let subrole = string(hit, kAXSubroleAttribute as String)
+        guard !isSecureField(role: field.role, subrole: subrole),
+            let value = string(hit, kAXValueAttribute as String)
+        else { return nil }
+        // Only replacing an identical selection needs another AX call.
+        var state = TypingState(value: value)
+        if let text, value.contains(text) {
+            state.selection = string(hit, kAXSelectedTextAttribute as String)
+        }
+        return state
+    }
+
     /// Whether an AX insertion of `text` took effect given the field's readable
     /// value (and selection for non-secure fields) before and after the write.
     static func insertionLanded(

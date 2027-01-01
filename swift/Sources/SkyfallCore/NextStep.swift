@@ -34,6 +34,9 @@ public struct PlannedStep: Sendable {
     public var step: NextStep
     /// The model's probability; nil when a rule decided.
     public var p: Double?
+    /// The part carrying free text, even if the planner suggested a body
+    /// field. Nil when the request explicitly named the field.
+    package var typingPart: String?
 }
 
 /// Below this the pick is a guess, not a next step.
@@ -568,15 +571,20 @@ public func planNextStep(
             if let control = creationControl(elements, goal: part, done: done) {
                 return click(control)
             }
-            if !done.contains(where: { $0.hasPrefix("click ") && createsSomething(String($0.dropFirst(6))) }),
-                let step = fileMenuStep(elements, part: part, done: done) {
+            let created = done.contains { $0.hasPrefix("click ") && createsSomething(String($0.dropFirst(6))) }
+            if !created, let step = fileMenuStep(elements, part: part, done: done) {
                 return PlannedStep(step: step)
             }
-            // The cursor is still in the last named field: the text itself
-            // belongs in the large one.
-            let body = done.compactMap(typedText).isEmpty
-                ? nil : elements.first { $0.enabled && $0.role == "AXTextArea" }
-            return PlannedStep(step: .type(payload, into: body))
+            // A new item can start with a title. After typing into a named
+            // field (e.g. the subject), the free text belongs in the body.
+            let suggested: Element?
+            if done.compactMap(typedText).isEmpty {
+                suggested = created ? fieldNamed("title", in: elements) : nil
+            } else {
+                let bodies = elements.filter { $0.enabled && $0.role == "AXTextArea" && !isSearchField($0) }
+                suggested = bodies.count == 1 ? bodies.first : nil
+            }
+            return PlannedStep(step: .type(payload, into: suggested), typingPart: part)
         }
         if let control = creationControl(elements, goal: part, done: done) {
             return click(control)

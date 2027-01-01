@@ -13,6 +13,8 @@ import SkyfallCore
 final class RecordingPoster: InputPosting, @unchecked Sendable {
     private let lock = NSLock()
     private var stored: [String] = []
+    private var lastClick: CGPoint?
+    var clickedPoint: CGPoint? { lock.withLock { lastClick } }
 
     var events: [String] {
         lock.lock()
@@ -42,7 +44,10 @@ final class RecordingPoster: InputPosting, @unchecked Sendable {
         onMove = nil
         hook?()
     }
-    func mouseDown(at point: CGPoint) { add("mouseDown \(Int(point.x)),\(Int(point.y))") }
+    func mouseDown(at point: CGPoint) {
+        lock.withLock { lastClick = point }
+        add("mouseDown \(Int(point.x)),\(Int(point.y))")
+    }
     func mouseDrag(to point: CGPoint) {
         add("drag \(Int(point.x)),\(Int(point.y))")
         let hook = onDrag
@@ -88,6 +93,16 @@ final class ScriptedLiveProbe: LiveScreenProbe, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return freshTreeCountValue
+    }
+
+    func field(at point: CGPoint) -> FocusedField? {
+        let hit = lock.withLock {
+            storedElements.last {
+                isTextField($0.role) && $0.enabled
+                    && CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).contains(point)
+            }
+        }
+        return hit.map { FocusedField(role: $0.role, label: $0.label) }
     }
 
     func setElements(_ elements: [Element]) {
@@ -210,6 +225,10 @@ final class LiveHarness: @unchecked Sendable {
         driver.eventPosterOverride = poster
         driver.eventTapOverride = tap
         driver.screenProbeOverride = probe
+        // The fixture gives keyboard focus to the field that received the click.
+        driver.focusedFieldProvider = { [poster, probe] in
+            poster.clickedPoint.flatMap { probe.field(at: $0) }
+        }
         driver.settleTimeoutMs = 400
         driver.settlePollMs = 4
         driver.confirmationTimeoutMs = 2_000

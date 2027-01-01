@@ -1013,6 +1013,22 @@ private func stateless(_ id: Int, _ method: String, _ params: String = "", clien
         #expect(answer.text.contains("press \u{21A9}"))
     }
 
+    @Test("A failed insertion is neither submitted nor reported to the agent as done")
+    func droppedAgentTyping() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        setup.harness.enableLive()
+        setup.harness.driver.focusedFieldProvider = { FocusedField(role: "AXTextField", label: "Name Field") }
+        setup.harness.driver.readTypingField = { _, _ in .init(value: "private draft") }
+        let id = try await setup.id("Name Field")
+        setup.relay.receive(call(1, "type", "{\"id\":\"\(id)\",\"text\":\"Bob\",\"submit\":true}"))
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError)
+        #expect(!answer.text.contains("Done:"))
+        #expect(!answer.text.contains("private draft"))
+        #expect(setup.harness.poster.events.contains("text Bob"))
+        #expect(!setup.harness.poster.events.contains("keyDown return"))
+    }
+
     /// The Name Field is at 40,120 and 280 x 24 large.
     @Test("Lines are drawn inside the control, with the button held for each")
     func drawing() async throws {

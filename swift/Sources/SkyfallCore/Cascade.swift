@@ -299,22 +299,28 @@ struct InstantPlan {
     /// keeps the first-action check.
     var confirmation: Bool? = nil
     var requiredControl: ControlRequest?
+    /// A choice the planner must leave to the person.
+    var requiresAnswer = false
 }
 
 /// One command -> its steps. Keymap commands decline when the frontmost app
 /// has no entry; session control produces no step at all; a quit produces the
 /// open + ⌘Q pair, or ⌘Q alone when the named app is frontmost. `nil` when the
 /// words alone do not say what to do ("close this popup"): the model decides.
-func instantStep(_ command: Command, elements: [Element], keymap: Keymap?, frontApp: FrontAppInfo?) -> [PlannedAction]? {
+func instantStep(
+    _ command: Command, elements: [Element], keymap: Keymap?, frontApp: FrontAppInfo?,
+    destination: TypingDestination = .text
+) -> [PlannedAction]? {
     switch command {
     case .scroll(let direction, let amount):
         return [.scroll(direction: direction, amount: amount, at: nil)]
     case .press(let combo):
         return [.press(combo)]
     case .type(let text):
-        // A fully quoted payload ("type \"hello world\"") types its inner
-        // text; the quotes are delimiters, not content.
-        return [.type(text: withoutQuotesAround(text), into: fieldTarget(elements, task: ""))]
+        let payload = withoutQuotesAround(text)
+        guard !payload.isEmpty, let field = destination.target(in: elements)
+        else { return [.ask(question: destination.question)] }
+        return [.type(text: payload, into: field)]
     case .closeWindow(let name):
         if let name {
             guard let frontApp,
@@ -455,8 +461,20 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
         elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
         return nil
     }
-    guard let parse = parseRequest(args.task) else {
+    // Resolve a draft before “message” can imply opening the Messages app.
+    let body = TypingDestination.draftBody(args.task)
+    guard let parse = body.map({ InstantParse.single(.type(text: $0)) }) ?? parseRequest(args.task) else {
         return controlPlan(args, elements: elements, frontApp: frontApp, keymap: keymap)
+    }
+    func stepsFor(_ command: Command) -> [PlannedAction]? {
+        if case .type = command {
+            // The model shortlist can hide the destination or a competing field.
+            return instantStep(
+                command, elements: elements + args.overflow, keymap: keymap, frontApp: frontApp,
+                destination: body == nil ? .text : .message
+            )
+        }
+        return instantStep(command, elements: elements, keymap: keymap, frontApp: frontApp)
     }
     switch parse {
     case .single(let command):
@@ -479,8 +497,10 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
         if isKeymapVerbCommand(command), let plan = impliedAppPlan(args.task, elements: elements, frontApp: frontApp) {
             return plan
         }
-        guard let steps = instantStep(command, elements: elements, keymap: keymap, frontApp: frontApp)
-        else { return nil }
+        guard let steps = stepsFor(command) else { return nil }
+        if case .ask? = steps.first {
+            return InstantPlan(steps: steps, continues: false, note: nil, requiresAnswer: true)
+        }
         if !steps.isEmpty {
             return InstantPlan(
                 steps: steps, continues: false, note: nil,
@@ -497,8 +517,10 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
                     steps.append(.open(app: app))
                 }
             } else {
-                guard let more = instantStep(command, elements: elements, keymap: keymap, frontApp: frontApp)
-                else { return nil }
+                guard let more = stepsFor(command) else { return nil }
+                if case .ask? = more.first {
+                    return InstantPlan(steps: more, continues: false, note: nil, requiresAnswer: true)
+                }
                 steps.append(contentsOf: more)
             }
         }
@@ -1398,13 +1420,20 @@ func isAddressBarLabel(_ label: String) -> Bool {
 /// The page's own search box: the first enabled text field that is not the
 /// browser's address bar and whose label reads as a search box.
 public func searchFieldTarget(_ elements: [Element]) -> Element? {
-    elements.first { element in
-        guard element.enabled, isTextField(element.role),
-            !isAddressBarLabel(element.label)
-        else { return false }
-        let labelWords = Set(plainText(element.label).split(separator: " ").map(String.init))
-        return !labelWords.isDisjoint(with: SEARCH_FIELD_WORDS)
+    elements.first(where: isSearchField)
+}
+
+func isSearchField(_ element: Element) -> Bool {
+    guard element.enabled, isTextField(element.role), !isAddressBarLabel(element.label) else { return false }
+    if element.role == "AXSearchField" || element.subrole == "AXSearchField" { return true }
+    let label = plainText(element.label)
+    // A document's accessible label may be its contents. Only accept a
+    // search term on its own for a multi-line box without a search subrole.
+    if element.role == "AXTextArea" {
+        return label == "find" || SEARCH_FIELD_WORDS.contains(label)
     }
+    if label == "find" || label.hasPrefix("find ") { return true }
+    return label.split(separator: " ").contains { SEARCH_FIELD_WORDS.contains(String($0)) }
 }
 
 /// True when the phrase only mentions a field ("the URL box", "address bar",
@@ -1636,6 +1665,9 @@ private func ruleStages(
         )
         decision.actions = plan.steps
         decision.requiredControl = plan.requiredControl
+        if plan.requiresAnswer, case .ask(let question)? = plan.steps.first {
+            decision.askForClarification(question)
+        }
         decision.continues = plan.continues
         if case .click(let element, let x, let y)? = plan.steps.first {
             decision.element = element
@@ -1707,8 +1739,12 @@ private func ruleStages(
     // Stage 1a'': a search request on a page with its own search box types
     // the query there and submits it, whatever the router would pick
     // ("look up X" otherwise drifts to Find).
-    if matches.isEmpty, displayIndex == nil, isSearchRequest(args.task),
-        let field = searchFieldTarget(elements), let payload = typingPayload(args.task) {
+    if matches.isEmpty, displayIndex == nil, isSearchRequest(args.task), let payload = typingPayload(args.task) {
+        guard let field = TypingDestination.search.target(in: elements + args.overflow) else {
+            var decision = Decision(task: args.task, stage: .rule, timings: timings)
+            decision.askForClarification(TypingDestination.search.question)
+            return finish(decision, totalStarted: totalStarted, frontApp: frontApp)
+        }
         var decision = baseDecision(
             task: args.task, stage: .rule, element: field,
             click: Click(x: field.center.x, y: field.center.y), p: 1.0, timings: timings,
@@ -1963,13 +1999,13 @@ func routeTurn(
     skipElementDecide: Bool = false
 ) throws -> Decision {
     var note = note
-    func ask(_ question: String) -> Decision {
+    func ask(_ question: String, requiresAnswer: Bool = false) -> Decision {
         var result = baseDecision(
             task: args.task, stage: .model, element: nil, click: nil, p: nil,
             timings: timings, note: note
         )
         result.route = route.rawValue
-        result.actions = [.ask(question: question)]
+        result.askForClarification(question, requiresAnswer: requiresAnswer)
         return finish(result, totalStarted: totalStarted, frontApp: frontApp)
     }
 
@@ -2140,8 +2176,8 @@ func routeTurn(
         // "Berlin in the city field": the request says which field. Typing
         // into another one is worse than asking.
         if let named = fieldAwareParts(args.task, payload: nil).lazy.compactMap(namedFieldText).first {
-            guard let field = fieldNamed(named.field, in: elements) else {
-                return ask("I don't see one field called \(named.field). Which field did you mean?")
+            guard let field = fieldNamed(named.field, in: elements + args.overflow) else {
+                return ask("I don't see one field called \(named.field). Which field did you mean?", requiresAnswer: true)
             }
             var result = baseDecision(
                 task: args.task, stage: .model, element: field,
@@ -2155,11 +2191,13 @@ func routeTurn(
             // A search types the query into the page's own search box when
             // it has one (Amazon's, not Safari's address bar) and submits it.
             let search = isSearchRequest(args.task)
-            let target = (search ? searchFieldTarget(elements) : nil)
-                ?? fieldTarget(elements, task: args.task)
+            let destination: TypingDestination = search ? .search : .intent(in: args.task, payload: payload)
+            guard let target = destination.target(in: elements + args.overflow) else {
+                return ask(destination.question, requiresAnswer: true)
+            }
             var result = baseDecision(
                 task: args.task, stage: .model, element: target,
-                click: target.map { Click(x: $0.center.x, y: $0.center.y) },
+                click: Click(x: target.center.x, y: target.center.y),
                 p: nil, timings: timings, note: note
             )
             result.route = route.rawValue

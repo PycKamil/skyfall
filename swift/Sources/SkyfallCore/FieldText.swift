@@ -103,6 +103,7 @@ func fieldNamed(_ name: String, in elements: [Element]) -> Element? {
     let recipient = name.lowercased() == "to"
     if recipient { wanted = recipientWords }
     guard !wanted.isEmpty else { return nil }
+    if wanted == ["search"] { return TypingDestination.search.target(in: elements) }
     let scored = elements.filter { $0.enabled && isTextField($0.role) }.map { element in
         let label = Set(words(element.label)).subtracting(genericFieldWords)
         let score = label.intersection(wanted).count
@@ -112,9 +113,6 @@ func fieldNamed(_ name: String, in elements: [Element]) -> Element? {
         return (element: element, score: answers ? score : 0)
     }
     guard let best = scored.map(\.score).max(), best > 0 else { return nil }
-    // "The search box" is the page's own, not the address bar that also says
-    // "search".
-    if wanted == ["search"], let search = searchFieldTarget(elements) { return search }
     let hits = scored.filter { $0.score == best }
     if hits.count == 1 { return hits[0].element }
     let ordinary = hits.filter { $0.element.role != "AXComboBox" }

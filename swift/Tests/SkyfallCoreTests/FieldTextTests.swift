@@ -67,6 +67,33 @@ final class SilentModel: Model, @unchecked Sendable {
         #expect(fieldTarget([bar, city], task: "focus the smart search field")?.label == "smart search field")
     }
 
+    @Test("A channel called search and the message search box are distinct")
+    func messageSearch() {
+        let search = item("Message search", "AXTextField")
+        let channel = item("Message #search", "AXTextField")
+        #expect(TypingDestination.message.target(in: [search]) == nil)
+        #expect(TypingDestination.text.target(in: [search])?.label == search.label)
+        #expect(TypingDestination.message.target(in: [search, channel])?.label == channel.label)
+        #expect(TypingDestination.search.target(in: [channel, search])?.label == search.label)
+        #expect(TypingDestination.search.target(in: [item("Search", "AXTextArea")]) != nil)
+    }
+
+    @Test("The native search subrole works without an English label and outranks a misleading label")
+    func nativeSearch() throws {
+        var native = item("Filter", "AXTextField")
+        native.subrole = "AXSearchField"
+        let editor = item("Search for the invoice", "AXTextArea")
+        #expect(TypingDestination.search.target(in: [editor, native])?.label == "Filter")
+        #expect(TypingDestination.text.target(in: [native, editor])?.label == editor.label)
+        let other = item("Search sites", "AXComboBox")
+        #expect(fieldNamed("search", in: [native, other]) == nil)
+        let chosen = try #require(TypingDestination.search.target(in: [native]))
+        #expect(!TypingDestination.stillMatches(chosen, in: [native, other]))
+        native.subrole = "AXSecureTextField"
+        #expect(TypingDestination.text.target(in: [native]) == nil)
+        #expect(!TypingDestination.stillMatches(chosen, in: [native]))
+    }
+
     @Test("A missing or disabled field cannot be replaced by a partial match", arguments: [
         ("Shipping City", "Billing City"), ("First Name", "Last Name"),
         ("Mobile Phone", "Office Phone"), ("Postal Code", "Product Code"),
