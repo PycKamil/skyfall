@@ -17,7 +17,7 @@ import Foundation
 public struct AgentCall: Codable, Sendable, Equatable {
     /// `connect` and `rename` are the relay's own and no tools an agent can call.
     public enum Tool: String, Codable, Sendable {
-        case look, click, type, press, scroll, drag, open, screenshot, stop, connect, rename
+        case look, click, clickPoint = "click_point", type, press, scroll, drag, open, screenshot, stop, connect, rename
 
         var isForAgents: Bool { self != .connect && self != .rename }
     }
@@ -31,6 +31,12 @@ public struct AgentCall: Codable, Sendable, Equatable {
     public var app: String?
     /// The control to click, type in or scroll, as `look` named it.
     public var id: String?
+    /// Normalized x coordinate (0 left to 1 right) for `click_point`.
+    public var x: Double?
+    /// Normalized y coordinate (0 top to 1 bottom) for `click_point`.
+    public var y: Double?
+    /// Optional human-readable description for `click_point`.
+    public var label: String?
     public var text: String?
     /// Press Return after the text.
     public var submit: Bool?
@@ -42,6 +48,8 @@ public struct AgentCall: Codable, Sendable, Equatable {
     public var lines: [[[Double]]]?
     /// Only the parts of the window that say this.
     public var find: String?
+    /// Overlay `[eXX]` control id badges on `screenshot`.
+    public var annotated: Bool?
     /// The same for all calls of one relay.
     public var session: String?
     /// The folder the agent works in, to tell two of them apart.
