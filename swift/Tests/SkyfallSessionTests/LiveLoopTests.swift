@@ -509,6 +509,52 @@ import Testing
         #expect(harness.poster.events.contains { $0.hasPrefix("scroll down") })
     }
 
+    private final class StandInPointer: ScreenPointer, @unchecked Sendable {
+        var asked: [String] = []
+        func look(image: URL, request: String) throws -> (point: GroundPoint, sure: Double) {
+            asked.append(request)
+            return (GroundPoint(y: 500, x: 500, raw: "(50, 50)"), 1)
+        }
+    }
+
+    private func pointed(_ request: String, route: Route, pick: String?, twice: Bool = false) async throws -> (LiveHarness, StandInPointer) {
+        let more = twice ? [control("Share", "AXButton", y: 300)] : []
+        let (harness, model) = try harness(elements: screen + more)
+        let pointer = StandInPointer()
+        harness.driver.smallPointer = pointer
+        harness.driver.visionImageOverride = SkyfallCore.repoRoot().appendingPathComponent("tests/fixtures/bench-ui.png")
+        model.routeDecision = RouteDecision(route: route, p: 0.99)
+        model.picker = { options, _ in pick.flatMap { pick in options.firstIndex { $0.label == pick } } }
+        harness.driver.submitRequest(request)
+        try await harness.collector.waitUntil(timeout: 15) { $0.lastProposedAction() != nil }
+        return (harness, pointer)
+    }
+
+    @Test("The small pointer looks only when the planner finds nothing, and waits for a yes")
+    func pointerComesLast() async throws {
+        let (harness, pointer) = try await pointed("Frobnicate the gizmo", route: .decline, pick: nil)
+        let action = harness.collector.all.lastProposedAction()
+        #expect(action?.stage == .vision && action?.needsConfirmation == true)
+        #expect(pointer.asked == ["Frobnicate the gizmo"])
+        #expect(!harness.postedAnything())
+        harness.driver.globalStop()
+    }
+
+    @Test("The small pointer does not take the place of the planner's question or step")
+    func plannerComesFirst() async throws {
+        let (asked, first) = try await pointed("Click Share", route: .ask, pick: "Share", twice: true)
+        #expect(twinLabel(inQuestion: asked.collector.all.lastProposedAction()?.question ?? "") == "Share")
+        #expect(first.asked.isEmpty)
+        let (_, second) = try await pointed("Pass this on to someone", route: .ask, pick: "Share")
+        #expect(second.asked.isEmpty)
+    }
+
+    @Test("A request to point at something is never turned into a click by the small pointer")
+    func pointingIsNotClicking() async throws {
+        let (_, pointer) = try await pointed("Point to the gizmo", route: .ask, pick: nil)
+        #expect(pointer.asked.isEmpty)
+    }
+
     private func speculate(_ harness: LiveHarness, _ text: String) async throws -> ResponseStatus? {
         harness.driver.speculativeDecide = true
         harness.driver.handleDecodedPartial(text, decodeMs: 1, started: 0)

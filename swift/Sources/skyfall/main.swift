@@ -163,6 +163,9 @@ struct Act: ParsableCommand {
     @Option(name: .long, help: "Model file.")
     var model: String?
 
+    @Option(name: .long, help: "Folder of the small pointer, to use it (see bench/pointing/README.md).")
+    var pointer: String?
+
     @Option(name: .long, help: "Frontmost app (name or bundle id) for the keymap and the router prompt.")
     var front: String?
 
@@ -187,7 +190,8 @@ struct Act: ParsableCommand {
             model: model.map { resolveRelative($0) ?? URL(fileURLWithPath: $0) },
             front: front,
             noSafetyCheck: noSafetyCheck,
-            routeThreshold: routeThreshold
+            routeThreshold: routeThreshold,
+            pointer: pointer.map { resolveRelative($0) ?? URL(fileURLWithPath: $0) }
         )
     }
 }
@@ -310,6 +314,9 @@ struct BenchPointing: ParsableCommand {
     @Option(name: .long, help: "Another model file (default: the one in models/).")
     var model: String?
 
+    @Option(name: .long, help: "Score the small pointer in this folder instead of the model.")
+    var pointer: String?
+
     @Option(name: .long, help: "Only this set, such as uipad.")
     var set: String?
 
@@ -326,7 +333,7 @@ struct BenchPointing: ParsableCommand {
         try benchPointing(PointingArgs(
             cases: resolveRelative(cases) ?? URL(fileURLWithPath: cases),
             images: resolveRelative(images) ?? URL(fileURLWithPath: images),
-            model: model.map { URL(fileURLWithPath: $0) }, set: set, label: label,
+            model: model.map { URL(fileURLWithPath: $0) }, pointer: pointer.map { URL(fileURLWithPath: $0) }, set: set, label: label,
             out: out.map { URL(fileURLWithPath: $0) }, verbose: verbose
         ))
     }

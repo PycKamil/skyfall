@@ -118,15 +118,18 @@ public struct PointingArgs {
     public var cases: URL
     public var images: URL
     public var model: URL?
+    /// The folder of a small pointer, to score it instead of the model.
+    public var pointer: URL?
     public var set: String?
     public var label: String
     public var out: URL?
     public var verbose: Bool
 
-    public init(cases: URL, images: URL, model: URL?, set: String?, label: String, out: URL?, verbose: Bool) {
+    public init(cases: URL, images: URL, model: URL?, pointer: URL? = nil, set: String?, label: String, out: URL?, verbose: Bool) {
         self.cases = cases
         self.images = images
         self.model = model
+        self.pointer = pointer
         self.set = set
         self.label = label
         self.out = out
@@ -154,9 +157,10 @@ func pictureAsCaptured(_ file: URL, in directory: URL) throws -> (path: URL, wid
     return (path, Double(image.width), Double(image.height))
 }
 
-/// `point` answers for one picture and one target; a throw is a miss.
+/// `point` answers for one picture and one target; a throw is a miss. `words`
+/// makes the target from the request, as the app does for that model.
 func runPointing(
-    _ cases: [PointingCase], images: URL, progress: (PointingCase, PointingResult) -> Void = { _, _ in },
+    _ cases: [PointingCase], images: URL, words: (String) -> String = normalizePhrase, progress: (PointingCase, PointingResult) -> Void = { _, _ in },
     point: (URL, String) throws -> GroundPoint
 ) throws -> [PointingResult] {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("skyfall-pointing-\(UUID().uuidString)")
@@ -164,7 +168,7 @@ func runPointing(
     defer { try? FileManager.default.removeItem(at: directory) }
     return try cases.map { item in
         let picture = try pictureAsCaptured(images.appendingPathComponent(item.image + ".png"), in: directory)
-        let target = normalizePhrase(item.request)
+        let target = words(item.request)
         let started = ContinuousClock.now
         let answer = Result { try point(picture.path, target) }
         let ms = (ContinuousClock.now - started) / .milliseconds(1)
@@ -192,13 +196,23 @@ public func benchPointing(_ args: PointingArgs) throws {
     guard missing.isEmpty else {
         throw SkyfallError("\(missing.count) screenshots are missing: run scripts/fetch_pointing.py first")
     }
-    let model = try spawnModel(model: resolvedPaths(model: args.model), litertLib: nil, dispatchDir: nil)
-    _ = try model.ensureReady()
-    let results = try runPointing(cases, images: args.images, progress: { item, result in
+    let words: (String) -> String
+    let point: (URL, String) throws -> GroundPoint
+    if let folder = args.pointer {
+        let pointer = try SmallPointer(folder: folder)
+        words = { $0 }
+        point = { try pointer.point(image: $0, request: $1).point }
+    } else {
+        let model = try spawnModel(model: resolvedPaths(model: args.model), litertLib: nil, dispatchDir: nil)
+        _ = try model.ensureReady()
+        words = normalizePhrase
+        point = { try model.ground(image: $0, target: $1) }
+    }
+    let results = try runPointing(cases, images: args.images, words: words, progress: { item, result in
         guard args.verbose else { return }
         let place = result.x.flatMap { x in result.y.map { "at \(x), \($0)" } } ?? result.error ?? "no point"
         print("\(result.hit ? "hit " : "MISS") \(item.id)\(item.app.map { " \($0)" } ?? ""): \(result.target) (\(place))")
-    }, point: { try model.ground(image: $0, target: $1) })
+    }, point: point)
     let report = PointingReport(label: args.label, results: results)
     for (set, score) in report.scores.sorted(by: { $0.key < $1.key }) {
         print("\(set): \(score.hits)/\(score.cases) on the control")

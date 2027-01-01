@@ -20,19 +20,27 @@ pixels wide, and the request after `normalizePhrase`.
 Points that landed on the control, on an M4 Pro, one model at a time under
 `scripts/memguard.sh` (2026-12-26):
 
-| set | cases | Gemma 1.0 | Gemma 1.1 |
-|---|---:|---:|---:|
-| `uipad` | 31 | 18 | 17 |
-| `screenspot-v2` | 120 | 62 | 79 |
-| `osworld-g` | 100 | 4 | 10 |
-| `screenspot-pro` | 90 | 0 | 2 |
-| no point given, all sets | 341 | 80 | 9 |
-| median time | | 694 ms | 663 ms |
+| set | cases | Gemma 1.0 | Gemma 1.1 | small pointer (256M) |
+|---|---:|---:|---:|---:|
+| `uipad` | 31 | 18 | 17 | 27 |
+| `screenspot-v2` | 120 | 62 | 79 | 97 |
+| `osworld-g` | 100 | 4 | 10 | 30 |
+| `screenspot-pro` | 90 | 0 | 2 | 16 |
+| no point given, all sets | 341 | 80 | 9 | 0 |
+| median time | | 694 ms | 663 ms | 828 ms |
+
+The small pointer is
+[SmolVLM-256M-GUI-Grounding-CoreML](https://huggingface.co/avinash2468/SmolVLM-256M-GUI-Grounding-CoreML),
+one look for each request. Its author scored it on these datasets before. It
+looks at more of the picture than Gemma (up to 2048 pixels wide, in tiles), which
+is why it is not faster for its size. Its peak memory footprint is 0.7 GB, that
+of Gemma 1.1 is 1.3 GB (`/usr/bin/time -l`).
 
 `osworld-g` and `screenspot-pro` are hard: most of their controls are under 40
 pixels in the picture the model gets. Every answer is in
-[pointing-1.0.json](../results/pointing-1.0.json) and
-[pointing-1.1.json](../results/pointing-1.1.json).
+[pointing-1.0.json](../results/pointing-1.0.json),
+[pointing-1.1.json](../results/pointing-1.1.json) and
+[pointing-small-pointer.json](../results/pointing-small-pointer.json).
 
 ## Cases
 
@@ -57,6 +65,25 @@ into requests ("Reload the page") by fixed rules; `question` keeps the original.
 `kind` is the dataset's own label, `icon` or `text`. ScreenSpot-Pro is the hard
 one: half of its targets are smaller than about 38 by 12 pixels in the picture
 the model gets. The scores are also given by the size of the target.
+
+## The small pointer
+
+```bash
+hf download avinash2468/SmolVLM-256M-GUI-Grounding-CoreML --local-dir small-pointer
+skyfall bench pointing --pointer small-pointer
+```
+
+`--pointer DIR` scores the small pointer (`SmallPointer.swift`) instead of the
+model. It gets the whole request, which it was trained on, where Gemma gets the
+phrase the app makes of it. `skyfall act --pointer DIR` uses it for a request;
+the app uses it when its folder is `small-pointer` in the folder of models
+(`~/Library/Application Support/Skyfall/models`), and is unchanged without it.
+The scores are of its first look: the second look decides whether the app offers
+the point at all.
+
+The pointing part was trained on neither UiPad nor Screen2AX-Tree. The second
+look was trained on Screen2AX-Tree, without the screens that resemble UiPad's;
+at least five apps are in both.
 
 ## Reading the numbers
 

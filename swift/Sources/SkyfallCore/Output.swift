@@ -63,7 +63,8 @@ public func act(
     task: String?, tasksFile: URL?, treeFile: URL?, image: URL?, threshold: Double,
     noVision: Bool, json: Bool, shortlist: Int?, litertLib: URL?,
     dispatchDir: URL?, model: URL?,
-    front: String? = nil, noSafetyCheck: Bool = false, routeThreshold: Double = ROUTE_THRESHOLD
+    front: String? = nil, noSafetyCheck: Bool = false, routeThreshold: Double = ROUTE_THRESHOLD,
+    pointer: URL? = nil
 ) throws {
     // The open route resolves app names; warm the index while the model
     // loads so the first request doesn't pay for the directory walk.
@@ -79,21 +80,19 @@ public func act(
     var model: (any Model)? = try spawnModel(
         model: modelPath, litertLib: litertLib, dispatchDir: dispatchDir
     )
+    let smallPointer = try pointer.map { try SmallPointer(folder: $0) }
     var decisions: [Decision] = []
     for spoken in tasks {
         let task = withoutCorrectedPart(spoken)
-        decisions.append(
-            try cascadeRun(
-                ActArgs(
-                    task: task, treeFile: treeFile, image: image, threshold: threshold,
-                    noVision: noVision, shortlist: shortlist,
-                    model: modelPath,
-                    litertLib: litertLib, dispatchDir: dispatchDir,
-                    front: front, noSafetyCheck: noSafetyCheck, routeThreshold: routeThreshold
-                ),
-                model: &model
-            )
+        var args = ActArgs(
+            task: task, treeFile: treeFile, image: image, threshold: threshold,
+            noVision: noVision, shortlist: shortlist,
+            model: modelPath,
+            litertLib: litertLib, dispatchDir: dispatchDir,
+            front: front, noSafetyCheck: noSafetyCheck, routeThreshold: routeThreshold
         )
+        args.pointer = smallPointer
+        decisions.append(try cascadeRun(args, model: &model))
     }
 
     if json {

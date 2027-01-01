@@ -210,6 +210,8 @@ public struct ActArgs {
     public var routeThreshold: Double
     /// Round 10 phase 3: reuse the grounding of an unchanged screenshot.
     public var visionCache: VisionCache?
+    /// Points instead of the model when it is installed; see `SmallPointer`.
+    public var pointer: (any ScreenPointer)?
     /// Skip grammar/keymap/app-index so a live follow-up cannot replay the
     /// first instant command after the screen has changed.
     public var skipInstant: Bool
@@ -251,6 +253,52 @@ public struct ActArgs {
         self.skipInstant = skipInstant
         self.lastScroll = lastScroll
     }
+}
+
+/// The small pointer's point, if its second look agrees.
+func surePoint(_ pointer: any ScreenPointer, image: URL, request: String) throws -> GroundPoint {
+    let (point, sure) = try pointer.look(image: image, request: request)
+    guard sure > 0 else { throw SkyfallError("the small pointer is not sure of its point") }
+    return point
+}
+
+/// With the small pointer installed, a request that would end in "I'm not
+/// sure", "Which element?" or a refusal of the model gets a look at the
+/// screenshot first. It comes last, after the session's planner. The point
+/// waits for the person's yes. Any other question stays.
+public func pointInstead(of decision: Decision, args: ActArgs, timings: inout Timings) -> Decision? {
+    guard let pointer = args.pointer, !args.noVision, decision.stage == .model,
+        decision.route != Route.answer.rawValue else { return nil }
+    switch decision.actions.first {
+    case .ask(let question)?:
+        guard question == unsureQuestion(args.task) || question == WHICH_ELEMENT else { return nil }
+    case .decline?: break
+    // No action at all: it has looked already and was not sure.
+    default: return nil
+    }
+    // Without the permission it stays out, and the system asks nothing.
+    guard args.image != nil || CGPreflightScreenCaptureAccess() else { return nil }
+    let began = DispatchTime.now()
+    guard let source = try? visionSource(args: args, timings: &timings) else { return nil }
+    defer { if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) } }
+    let started = DispatchTime.now()
+    guard let point = try? surePoint(pointer, image: source.path, request: args.task) else { return nil }
+    timings.groundMs = elapsedMsPublic(started)
+    let local = gridToPoints(y: point.y, x: point.x, width: source.display.0, height: source.display.1)
+    let x = source.origin.0 + local.x, y = source.origin.1 + local.y, phrase = normalizePhrase(args.task)
+    var result = decision
+    result.stage = .vision
+    result.click = Click(x: x, y: y)
+    result.needsConfirmation = true
+    result.vision = VisionInfo(
+        image: source.path, target: phrase, y: point.y, x: point.x, raw: point.raw,
+        displayWidth: source.display.0, displayHeight: source.display.1
+    )
+    result.actions = [.clickPoint(x: x, y: y, target: phrase)]
+    timings.totalMs = decision.timings.totalMs + elapsedMsPublic(began)
+    result.timings = timings
+    noteAppend(&result.note, "the small pointer looked before asking")
+    return result
 }
 
 /// The frontmost app as the instant layer and the router see it.
@@ -922,6 +970,8 @@ func looksAtScreen(_ args: ActArgs, route: Route) -> Bool {
     return args.image != nil || CGPreflightScreenCaptureAccess()
 }
 
+let WHICH_ELEMENT = "Which element did you mean?"
+
 /// Marks a point that is the place of a line the model picked.
 let PICKED_TEXT = "picked: "
 
@@ -1592,10 +1642,11 @@ public func cascadeRun(_ args: ActArgs, model: inout (any Model)?) throws -> Dec
             menus: { closedMenuCommands(pid: pid) }
         ) { return decision }
     }
-    return try cascadeDecide(
+    let decision = try cascadeDecide(
         args, elements: elements, frontApp: frontApp,
         model: &model, timings: &timings, totalStarted: totalStarted
     )
+    return pointInstead(of: decision, args: args, timings: &timings) ?? decision
 }
 
 /// The stages that need no model: instant layer, rule match, display,
@@ -1778,7 +1829,9 @@ public func cascadeDecide(
         args, elements: elements, frontApp: frontApp, model: &model, timings: &timings,
         totalStarted: totalStarted
     )
-    guard decision.stage == .model, case .click(let picked, _, _)? = decision.actions.first else { return decision }
+    guard decision.stage == .model, case .click(let picked, _, _)? = decision.actions.first else {
+        return decision
+    }
     switch settleTwin(picked, in: elements + args.overflow, task: args.task) {
     case .settled(let element):
         decision.follow(element)
@@ -2043,11 +2096,12 @@ func routeTurn(
             } else if !namesVisibleTarget(args.task) {
                 // Only its text was worth a look: a guessed point is not.
                 if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
-                return ask("Which element did you mean?")
+                return ask(WHICH_ELEMENT)
             } else {
                 let groundStarted = DispatchTime.now()
                 do {
-                    point = try model.ground(image: source.path, target: phrase)
+                    point = try args.pointer.map { try surePoint($0, image: source.path, request: args.task) }
+                        ?? model.ground(image: source.path, target: phrase)
                 } catch {
                     // A ground the model refuses to answer is a miss, not a failure.
                     let failure = "vision stage: ground failed (\(error))"
@@ -2078,10 +2132,10 @@ func routeTurn(
             result.actions = [.clickPoint(x: clickX, y: clickY, target: picked ?? phrase)]
             if let dir = source.captureDir { try? FileManager.default.removeItem(at: dir) }
             var found = finish(result, totalStarted: totalStarted, frontApp: frontApp)
-            if picked != nil { found.needsConfirmation = true }
+            if picked != nil || args.pointer != nil { found.needsConfirmation = true }
             return found
         }
-        var missed = ask("Which element did you mean?")
+        var missed = ask(WHICH_ELEMENT)
         missed.visionSkipped = args.noVision && looksAtScreen(args, route: .click)
         return missed
     case .press:
