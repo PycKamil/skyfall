@@ -120,6 +120,7 @@ public struct AppIndex: Sendable {
     /// when macOS names no other.
     static let browserWords: Set<String> = [
         "browser", "web browser", "default browser", "브라우저", "navigateur", "navegador",
+        "webbrowser", "standardbrowser",
         "przeglądarka", "przeglądarkę", "przeglądarki", "przegladarka", "przegladarke", "przegladarki",
     ]
 

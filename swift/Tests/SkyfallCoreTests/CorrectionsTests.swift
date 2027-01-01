@@ -132,6 +132,8 @@ import Testing
         ("kliknij przycisk Zapisz", "zapisz"), ("Kliknij w Ustawienia", "ustawienia"),
         ("haz clic en el botón Guardar", "guardar"), ("pincha en Ajustes", "ajustes"),
         ("clique sur Enregistrer", "enregistrer"), ("cliquez sur le bouton Annuler", "annuler"),
+        ("Klick auf Sichern", "sichern"), ("klicke bitte auf den Button Weiter.", "weiter"), ("tippe auf Senden", "senden"),
+        ("auf Sichern klicken", "sichern"), ("Kannst du den Link Hilfe anklicken?", "hilfe"), ("klick auf Alle ablehnen bitte", "alle ablehnen"),
         ("저장 버튼을 눌러줘", "저장"), ("설정 클릭해 주세요", "설정"),
         ("请点击保存按钮", "保存"), ("點一下設定", "設定"),
     ])
@@ -140,10 +142,47 @@ import Testing
     }
 
     @Test("Other requests ask for no click", arguments: [
-        "press 7", "open Safari", "click", "kliknij", "naciśnij spację", "abre Notas", "눌러줘", "打开备忘录", "what does click mean",
+        "press 7", "open Safari", "click", "kliknij", "naciśnij spację", "abre Notas", "klicken", "tippe Hallo", "drück die Leertaste", "눌러줘", "打开备忘录", "what does click mean",
     ])
     func noClick(_ request: String) {
         #expect(Language.clickTarget(request) == nil)
+    }
+
+    /// The decision made without the model, on a page with these buttons.
+    private func ruleDecision(_ request: String, buttons: [String]) -> Decision? {
+        let elements = buttons.enumerated().map { index, label in
+            Element(id: "e\(index)", role: "AXButton", label: label, x: 0, y: Double(index) * 40, width: 80, height: 30, enabled: true)
+        }
+        var timings = Timings()
+        return cascadeRules(
+            ActArgs(
+                task: request, treeFile: nil, image: nil, threshold: 0.9, noVision: true, shortlist: nil,
+                model: URL(fileURLWithPath: "/usr/bin/true"), litertLib: nil, dispatchDir: nil
+            ),
+            elements: elements, frontApp: nil, timings: &timings, totalStarted: .now()
+        )
+    }
+
+    // Picked by the model instead, the app looked for a next step and typed the request.
+    @Test("A click on the one button with that name needs no model", arguments: [
+        ("Click on the Save button", "Save"), ("Klick auf Sichern", "Sichern"), ("auf Sichern klicken", "Sichern"),
+        ("clique sur Enregistrer", "Enregistrer"), ("haz clic en Guardar", "Guardar"), ("kliknij przycisk Zapisz", "Zapisz"),
+    ])
+    func clickByRule(_ request: String, _ button: String) {
+        let decision = ruleDecision(request, buttons: ["Other", button])
+        #expect(decision?.stage == .rule)
+        #expect(decision?.element?.label == button)
+        #expect(decision?.actions.count == 1)
+        #expect(decision?.needsConfirmation == false)
+        #expect(ruleDecision(request, buttons: [button, button])?.element == nil)
+        #expect(ruleDecision(request, buttons: ["Other"])?.element == nil)
+    }
+
+    @Test("A risky button still asks", arguments: ["Bestellung aufgeben", "Zahlung abschließen", "Datei löschen"])
+    func riskyClickByRule(_ button: String) {
+        let decision = ruleDecision("Klick auf \(button)", buttons: ["Weiter", button])
+        #expect(decision?.element?.label == button)
+        #expect(decision?.needsConfirmation == true)
     }
 
     @Test("Slow work is given up on, and nothing new starts until it ends")

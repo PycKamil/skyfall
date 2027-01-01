@@ -225,7 +225,7 @@ struct SafetyGateTests {
     }
 
     @Test("Return in Mail and Messages asks first whatever macOS calls them", arguments: [
-        ("Почта", "com.apple.mail"), ("メール", "com.apple.mail"), ("Nachrichten", "com.apple.MobileSMS"),
+        ("Почта", "com.apple.mail"), ("メール", "com.apple.mail"), ("Berichten", "com.apple.MobileSMS"),
         ("Messaggi", "com.apple.MobileSMS"),
     ])
     func chatByBundleId(name: String, bundleId: String) {

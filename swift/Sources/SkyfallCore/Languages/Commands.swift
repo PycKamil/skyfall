@@ -22,14 +22,21 @@ struct CommandWords: Sendable {
     /// Each ends in a space.
     private(set) var starts: [(said: String, english: String)] = []
     /// What a request starts and ends with, around something else: "busca …
-    /// en esta página" is "find … on this page".
+    /// en esta página" is "find … on this page". The English may have no end:
+    /// "mach … auf" is "open …".
     private(set) var around: [(start: String, end: String, english: (start: String, end: String))] = []
     /// What starts like a command and is none: "escribe en la barra" names a
     /// field, it is not text to type.
     private var unchanged: [String] = []
-    /// Words for a field. What names one after a command stays as it was
-    /// said too: "escribe hola en el campo de notas" is not all text to type.
-    private var fields: Set<String> = []
+    /// What names a thing to tap or fill in as long as little follows, and
+    /// starts a text otherwise: "tippe das Passwort", "tippe den Knopf an", but
+    /// "tippe das Meeting ist um drei".
+    private var namesThing: [String] = []
+    /// The end of a verb that taps: the "an" of "tippe … an".
+    private var tapEndings: [String] = []
+    /// Words and phrases for a field. What names one after a command stays as it
+    /// was said too: "escribe hola en el campo de notas" is not all text to type.
+    private var fields: [String] = []
     /// "Y": what joins two requests. The rules take them apart at "and" only,
     /// so "abre Safari y busca gatos" stays as it was said.
     private var joiners: Set<String> = []
@@ -61,7 +68,8 @@ struct CommandWords: Sendable {
     init(
         openings: [String], endings: [String], whole: [String: [String]], starts: [String: [String]],
         around: [(english: (start: String, end: String), starts: [String], ends: [String])] = [],
-        unchanged: [String] = [], fields: [String] = [], joiners: [String] = [],
+        unchanged: [String] = [], namesThing: [String] = [], tapEndings: [String] = [],
+        fields: [String] = [], joiners: [String] = [],
         opensThenGoesOn: Bool = false, attaches: Bool = false, otherVerbs: [String] = []
     ) {
         self.openings = openings
@@ -82,7 +90,7 @@ struct CommandWords: Sendable {
         repeated += Dictionary(grouping: startPairs) { $0.said }.filter { $0.value.count > 1 }.keys
         var aroundPairs: [(start: String, end: String, english: (start: String, end: String))] = []
         for entry in around {
-            let english = (start: entry.english.start + " ", end: " " + entry.english.end)
+            let english = (start: entry.english.start + " ", end: entry.english.end.isEmpty ? "" : " " + entry.english.end)
             for start in entry.starts {
                 for end in entry.ends {
                     aroundPairs.append((
@@ -95,7 +103,9 @@ struct CommandWords: Sendable {
         }
         self.around = aroundPairs.sorted { $0.start.count + $0.end.count > $1.start.count + $1.end.count }
         self.unchanged = unchanged.map { attaches ? $0 : $0 + " " }
-        self.fields = Set(fields)
+        self.namesThing = namesThing.map { $0 + " " }
+        self.tapEndings = tapEndings.map { " " + $0 }
+        self.fields = fields
         self.joiners = Set(joiners)
         self.opensThenGoesOn = opensThenGoesOn
         let said = Array(self.whole.keys) + startPairs.map { $0.said } + aroundPairs.map { $0.start }
@@ -138,13 +148,18 @@ struct CommandWords: Sendable {
             if unchanged.contains(where: { plain.hasPrefix($0) }) { return nil }
         } else {
             if let english = whole[plain] { return english }
-            if unchanged.contains(where: (plain + " ").hasPrefix) { return nil }
+            if unchanged.contains(where: (plain + " ").hasPrefix) || onlyNamesThing(plain) { return nil }
         }
         let cleanText = String(text.prefix(plain.count))
         for pair in around where plain.hasPrefix(pair.start) && plain.hasSuffix(pair.end) {
             let middle = cleanText.dropFirst(pair.start.count).prefix(max(0, plain.count - pair.start.count - pair.end.count))
             guard !middle.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            guard !asksForMore(String(middle), afterName: false) else { return nil }
+            // One verb in two pieces: the rest is what follows it, as in `starts`.
+            // Where words attach, this asks where something is, and a field is one.
+            let isStart = pair.english.end.isEmpty
+            guard !asksForMore(String(middle), afterName: isStart && Self.aboutNames.contains(pair.english.start)),
+                !isStart || attaches || !namesField(String(middle))
+            else { return nil }
             return pair.english.start + String(middle) + pair.english.end
         }
         guard let start = starts.first(where: { plain.hasPrefix($0.said) }) else { return nil }
@@ -153,13 +168,23 @@ struct CommandWords: Sendable {
         if opensThenGoesOn, start.english == "open ", let (name, more) = nameAndMore(String(rest)) {
             return "open " + name + " and " + (english(for: more) ?? more)
         }
-        if attaches {
-            guard !fields.contains(where: { rest.contains($0) }) else { return nil }
-        } else {
-            guard fields.isDisjoint(with: words(String(rest))) else { return nil }
-        }
-        guard !asksForMore(String(rest), afterName: Self.aboutNames.contains(start.english)) else { return nil }
+        guard !namesField(String(rest)),
+            !asksForMore(String(rest), afterName: Self.aboutNames.contains(start.english))
+        else { return nil }
         return start.english + String(rest)
+    }
+
+    /// "tippe das Passwort", "tippe den blauen Knopf an".
+    private func onlyNamesThing(_ plain: String) -> Bool {
+        guard let start = namesThing.first(where: (plain + " ").hasPrefix) else { return false }
+        let rest = (plain + " ").dropFirst(start.count).split(separator: " ")
+        return rest.count <= 1 || (rest.count <= 4 && tapEndings.contains(where: plain.hasSuffix))
+    }
+
+    private func namesField(_ text: String) -> Bool {
+        if attaches { return fields.contains(where: text.contains) }
+        let said = " " + words(text).joined(separator: " ") + " "
+        return fields.contains { said.contains(" \($0) ") }
     }
 
     /// True when a second request follows the object of a command: "… y busca

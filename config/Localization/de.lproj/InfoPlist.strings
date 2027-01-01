@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Skyfall hört über die lokale Spracherkennung auf deine gesprochenen Anfragen. Der Ton wird auf diesem Mac verarbeitet und verlässt ihn nie.";
+"NSScreenCaptureUsageDescription" = "Skyfall nimmt ein kleines Vorschaubild des Zielfensters auf, um das Ziel anzuzeigen. Aufnahmen bleiben auf diesem Mac.";
+"NSSpeechRecognitionUsageDescription" = "Skyfall wandelt deine gesprochenen Anfragen mit der lokalen Spracherkennung in Text um. Was du sagst, verlässt diesen Mac nie.";

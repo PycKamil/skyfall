@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **German:** Settings › General › Interface Language has German. Deleting, sending,
+  paying and the like ask for Confirm in German apps too, "ja" or "nein" answers a
+  question, "stopp" stops a running request, and apps are known by their German names.
+  "Öffne Safari", "mach einen neuen Tab auf", "kannst du nach unten scrollen", "zurück"
+  or "suche auf YouTube nach Katzen" work at once, as they do in English. Spoken replies
+  stay in English. The Settings window is a little wider, so that every tab fits.
+- **Fix:** "Click on Save", or a click asked for in another language, clicks the one button
+  with that name at once and stops there. Skyfall could go on and type the request into a field.
 - **Fix:** "Make this window half as wide" says that Skyfall can't resize a window by an
   amount, instead of clicking the zoom button, which made it full screen.
 - **Finds more controls in Finder, Notes, System Settings, Calendar and Freeform:** Skyfall

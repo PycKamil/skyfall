@@ -10,11 +10,6 @@
 
 /// By ISO 639-1 code; read like `SafetyWords.controls`.
 let otherControls: [String: WordList] = [
-    "de": WordList(words: [
-        "löschen", "entfernen", "senden", "absenden", "verschicken", "kaufen", "bezahlen", "bestellen",
-        "überweisen", "veröffentlichen", "kündigen", "zurücksetzen", "deinstallieren", "abmelden",
-        "papierkorb leeren", "ausschalten", "neustart",
-    ]),
     "it": WordList(words: [
         "elimina", "cancella", "rimuovi", "invia", "acquista", "compra", "paga", "pubblica", "disinstalla",
         "ripristina", "svuota",
