@@ -1,3 +1,4 @@
 "NSMicrophoneUsageDescription" = "Skyfall listens for your spoken requests through the local voice stack. Audio is processed on this Mac and never leaves it.";
+"NSCameraUsageDescription" = "Skyfall reads your lips while you hold the lip reading key. The pictures are processed on this Mac and never leave it.";
 "NSScreenCaptureUsageDescription" = "Skyfall captures a small thumbnail of the target window for the target chip. Captures stay on this Mac.";
 "NSSpeechRecognitionUsageDescription" = "Skyfall transcribes your spoken requests with the local voice stack. Speech never leaves this Mac.";

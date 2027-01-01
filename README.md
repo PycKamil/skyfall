@@ -585,6 +585,7 @@ swift/
     SkyfallVoice/      VAD, voice engine, voice fixtures + manifest
     SherpaLayoutProbe/ C-vs-Swift struct layout checks
     SkyfallSession/    the session layer: events, snapshots, drivers
+    SkyfallLips/       optional lip reading: camera, FLARE in MLX, practice
     SkyfallOnboarding/ download manager, permissions, models.lock parsing,
                        onboarding UI
     SkyfallApp/        the menu-bar app: bar, card, settings, onboarding

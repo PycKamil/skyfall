@@ -119,7 +119,8 @@ cp "$root/config/models.lock" "$app/Contents/Resources/models.lock"
 cp "$root/keymap.json" "$app/Contents/Resources/keymap.json"
 
 # SwiftPM resource bundles (e.g. skyfall_SkyfallOnboarding.bundle, which
-# holds the onboarding welcome-screen icon mark). Bundle.module resolves
+# holds the onboarding welcome-screen icon mark, and mlx-swift_Cmlx.bundle,
+# the Metal library lip reading runs on). Bundle.module resolves
 # them from Contents/Resources in the packaged app.
 for bundle in "$root/swift/.build/release/"*.bundle; do
 	[[ -e "$bundle" ]] || continue
@@ -190,6 +191,9 @@ $bundle_localizations
 	<!-- Microphone: local sherpa-onnx transcription of spoken requests. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Skyfall listens for your spoken requests through the local voice stack. Audio is processed on this Mac and never leaves it.</string>
+	<!-- Camera: optional lip reading, only while its key is held. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Skyfall reads your lips while you hold the lip reading key. The pictures are processed on this Mac and never leave it.</string>
 	<!-- Screen capture: window thumbnails and the vision fallback. -->
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Skyfall captures a small thumbnail of the target window for the target chip. Captures stay on this Mac.</string>

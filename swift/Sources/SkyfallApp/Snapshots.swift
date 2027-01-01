@@ -4,6 +4,7 @@ import Foundation
 import SwiftUI
 import SkyfallCore
 import SkyfallL10n
+import SkyfallLips
 import SkyfallOnboarding
 import SkyfallSession
 
@@ -408,6 +409,8 @@ enum Snapshots {
             barAndCard(demo).frame(width: 1440, alignment: .center),
             l10n: l10n, to: dir, name: "composite-1440"
         )
+
+        try renderLips(to: dir, l10n: l10n)
     }
 
     @MainActor
@@ -513,6 +516,57 @@ enum Snapshots {
             )
         }
         try ReadmeDemo.render(to: dir)
+    }
+
+    /// Lip reading: its row in each state, then the pages of practice. It
+    /// works on a folder of its own, with empty files for the model.
+    static func renderLips(to dir: URL, l10n: L10n = .english) throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("skyfall.lips.\(UUID().uuidString)")
+        // A path, not a name, for the reason in renderOnboardingStep.
+        let suite = scratch.appendingPathComponent("defaults").path
+        let defaults = UserDefaults(suiteName: suite)!
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: scratch)
+        }
+        func lips(model: Bool = true, learnt: Bool = false, on: Bool = true) throws -> LipReading {
+            let files = LipFiles(folder: scratch.appendingPathComponent(UUID().uuidString))
+            try FileManager.default.createDirectory(at: files.folder, withIntermediateDirectories: true)
+            if model { try Data().write(to: files.model) }
+            if learnt { try Data().write(to: files.learnt) }
+            defaults.set(on, forKey: LipReading.defaultsKey)
+            return LipReading(files: files, defaults: defaults)
+        }
+        let running = try lips(model: false), failed = try lips(model: false), learning = try lips(), learnt = try lips(learnt: true)
+        running.download = .running(0.43)
+        failed.download = .failed(.noSpace)
+        learning.learning = .running(0.62)
+        learnt.lesson = Lesson(before: 31, after: 59, kept: true)
+        let rows = [
+            ("offer", try lips(model: false)), ("downloading", running), ("failed", failed),
+            ("on", try lips()), ("learned", learnt), ("off", try lips(on: false)),
+        ]
+        let pages: [(String, LipReading, LipPracticeView.Step)] = [
+            ("practice", try lips(), .practice), ("learning", learning, .learn), ("learned", learnt, .learn),
+            ("done", learnt, .done), ("done-skipped", try lips(), .done),
+        ]
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            for (name, lips) in rows {
+                try renderInWindow(
+                    Form { Section { LipReadingRow(lips: lips, l10n: l10n, place: .settings, practise: {}) } }.formStyle(.grouped),
+                    size: NSSize(width: SettingsTab.width, height: 170), dark: dark, l10n: l10n, to: dir, name: "lips-\(name)-\(look)"
+                )
+            }
+            for (name, lips, step) in pages {
+                try renderInWindow(
+                    LipPracticeView(lips: lips, l10n: l10n, step: step, close: {}).background(Color(nsColor: .windowBackgroundColor)),
+                    size: LipPracticeView.size, dark: dark,
+                    l10n: l10n, to: dir, name: "lips-page-\(name)-\(look)"
+                )
+            }
+        }
     }
 
     /// Onboarding: every step in Light and Dark, each on its own scratch

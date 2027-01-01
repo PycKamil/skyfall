@@ -14,6 +14,11 @@
 	         the Mac. AVCaptureDevice.requestAccess needs this under the
 	         hardened runtime.
 
+	     com.apple.security.device.camera
+	         Lip reading, which is off until the person downloads its model.
+	         The camera is on only while the shortcut or, in practice, the
+	         space bar is held; the pictures never leave the Mac.
+
 	     Deliberately NOT granted:
 	       - com.apple.security.cs.disable-library-validation
 	         The bundled runtime dylibs (Contents/Frameworks) are re-signed
@@ -23,6 +28,8 @@
 	         permissions requested at runtime (AXIsProcessTrustedWithOptions,
 	         CGRequestScreenCaptureAccess), not entitlements. -->
 	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.security.device.camera</key>
 	<true/>
 </dict>
 </plist>

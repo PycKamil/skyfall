@@ -22,6 +22,8 @@ let package = Package(
         .package(url: "https://github.com/mxcl/AppUpdater", exact: "4.2.2"),
         // Its arithmetic decides what is heard: exact, so a new version is measured first.
         .package(url: "https://github.com/PycKamil/swift-aec3", exact: "0.1.0"),
+        // Runs the lip reading model: exact, so a new version is measured first.
+        .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.33.1"),
     ],
     targets: [
         .target(name: "SkyfallLiteRT"),
@@ -65,17 +67,24 @@ let package = Package(
             name: "SkyfallL10n",
             resources: [.process("Resources")]
         ),
+        // Lip reading, off until its model is downloaded: the camera, the
+        // model (FLARE) in MLX, practice and learning.
+        .target(
+            name: "SkyfallLips",
+            dependencies: [.product(name: "MLX", package: "mlx-swift")],
+            resources: [.copy("Resources")]
+        ),
         // Round 9: first-run onboarding (model download manager,
         // permissions, prepare step).
         .target(
             name: "SkyfallOnboarding",
-            dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallL10n", "SkyfallVoice"],
+            dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallL10n", "SkyfallVoice", "SkyfallLips"],
             resources: [.copy("Resources/app_icon_mark.png")]
         ),
         // Round 7: the session layer and the agent app.
         .target(name: "SkyfallSession", dependencies: ["SkyfallCore", "SkyfallVoice"]),
         .executableTarget(name: "SkyfallApp", dependencies: [
-            "SkyfallSession", "SkyfallOnboarding", "SkyfallVoice", "SkyfallL10n",
+            "SkyfallSession", "SkyfallOnboarding", "SkyfallVoice", "SkyfallL10n", "SkyfallLips",
             .product(name: "AppUpdater", package: "AppUpdater"),
         ]),
         // Round 12: the test fixture app for live control (buttons, text
@@ -86,6 +95,7 @@ let package = Package(
         .testTarget(name: "SkyfallVoiceTests", dependencies: ["SkyfallVoice", "SherpaLayoutProbe"]),
         .testTarget(name: "SkyfallTaskBenchTests", dependencies: ["SkyfallTaskBench"]),
         .testTarget(name: "SkyfallSessionTests", dependencies: ["SkyfallSession"]),
+        .testTarget(name: "SkyfallLipsTests", dependencies: ["SkyfallLips"]),
         .testTarget(name: "SkyfallAppTests", dependencies: ["SkyfallApp", "SkyfallL10n"]),
     .testTarget(
         name: "SkyfallOnboardingTests",

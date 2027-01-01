@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Ask without a sound:** an optional last step in setup turns on lip reading. Hold ⌃⌥L,
+  mouth your request in English and let go: the text appears in the request field for you
+  to check, and is never sent by itself. Skyfall's own model helps choose the reading, and one
+  it doubts is orange. The camera is on only while you hold the keys, and
+  no picture leaves this Mac. Its model is a separate download (1.6 GB, 0.8 GB kept), and
+  ten minutes of practice teach it your lips. It is off until you download it, there or in
+  Settings under Voice, where you can also delete the model and your recordings.
 - **Fix:** "Make this window half as wide" says that Skyfall can't resize a window by an
   amount, instead of clicking the zoom button, which made it full screen.
 - **Finds more controls in Finder, Notes, System Settings, Calendar and Freeform:** Skyfall

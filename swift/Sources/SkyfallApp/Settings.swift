@@ -750,6 +750,11 @@ private struct SettingsPane: View {
                 engineChanged: onReplyEngineChange, showModels: { showModels(.replies) }
             )
         }
+        if let library {
+            Section {
+                LipReadingRow(lips: library.lipReading, l10n: l10n, place: .settings, practise: library.practiseLips)
+            }
+        }
         SpeechCorrectionsSection()
     }
 
