@@ -30,6 +30,15 @@ struct AXWalkAndElementIdsTests {
         #expect(first == second)
     }
 
+    @Test("Attributes are not asked for one by one when the app hangs or the element is gone")
+    func noSingleReadsWithoutAnAnswer() {
+        #expect(!mayAnswerSingly(after: .cannotComplete))
+        #expect(!mayAnswerSingly(after: .invalidUIElement))
+        for error in [AXError.success, .failure, .illegalArgument, .attributeUnsupported, .notImplemented] {
+            #expect(mayAnswerSingly(after: error))
+        }
+    }
+
     @Test
     func readElementFromAttrsExtractsButtonAndSwitchState() {
         let attrs: [String: CFTypeRef] = [

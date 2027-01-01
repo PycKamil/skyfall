@@ -67,13 +67,22 @@ func axCopyAttribute(_ element: AXUIElement, _ attribute: String) -> (CFTypeRef?
     return (value, error.rawValue)
 }
 
-/// Several attributes in one round trip. Missing attributes are omitted.
+/// Whether to ask for each attribute alone after a batch failed. Not when the
+/// app does not answer or the element is gone: each one would fail the same
+/// way, and for an app that hangs each waits for `axMessagingTimeout` again.
+func mayAnswerSingly(after error: AXError) -> Bool {
+    error != .cannotComplete && error != .invalidUIElement
+}
+
+/// Several attributes in one round trip. Missing attributes are omitted;
+/// empty when the app does not answer.
 func axCopyAttributes(_ element: AXUIElement, _ names: [String]) -> [String: CFTypeRef] {
     var out: CFArray?
     let error = AXUIElementCopyMultipleAttributeValues(
         element, names as CFArray, AXCopyMultipleAttributeOptions(), &out
     )
     guard error == .success, let values = out as? [CFTypeRef], values.count == names.count else {
+        guard mayAnswerSingly(after: error) else { return [:] }
         var fallback: [String: CFTypeRef] = [:]
         for name in names {
             let (value, code) = axCopyAttribute(element, name)
