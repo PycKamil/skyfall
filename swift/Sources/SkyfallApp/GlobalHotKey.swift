@@ -33,15 +33,17 @@ enum TypeShortcut: Hashable {
         }
     }
 
+    /// A shortcut that takes nothing people need in other apps. ⌘C or ⌃C alone
+    /// would be gone everywhere, and ⌥ or ⌥⇧ with a letter types characters.
     static func recorded(code: UInt16, flags: NSEvent.ModifierFlags, key: String) -> Self? {
         let modifiers = flags.intersection([.command, .option, .control, .shift])
-        guard !modifiers.isDisjoint(with: [.command, .option, .control]) else { return nil }
+        guard !modifiers.isDisjoint(with: [.command, .control]) else { return nil }
         if code == kVK_Space {
-            guard modifiers != .option else { return nil }
             return allCases.first { $0.menuModifiers == modifiers }
                 ?? .custom(code: code, flags: modifiers.rawValue, key: " ")
         }
-        guard code < 128, code != kVK_Escape, key.count == 1,
+        guard modifiers.rawValue.nonzeroBitCount >= 2,
+              code < 128, code != kVK_Escape, key.count == 1,
               key.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0)
                   && !CharacterSet.whitespacesAndNewlines.contains($0)
                   && !(0xF700...0xF8FF).contains($0.value) }) else { return nil }

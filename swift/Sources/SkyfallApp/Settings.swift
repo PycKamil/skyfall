@@ -229,6 +229,9 @@ final class SettingsController {
     var onCheckForUpdates: (() -> Void)?
     var onActivationChange: ((VoiceActivation) -> Void)?
     var onTypeShortcutChange: ((TypeShortcut) -> Bool)?
+    /// The current shortcut rests while another one is recorded (true), or the
+    /// system would take its keys before the recorder sees them.
+    var onTypeShortcutRecording: ((Bool) -> Void)?
     var onVoiceEngineChange: ((VoiceEngineKind) -> Void)?
     var onFasterAnswersChange: (() -> Void)?
     var onInputDeviceChange: (() -> Void)?
@@ -244,6 +247,12 @@ final class SettingsController {
     /// Setup and the downloaded models (nil when the app launched without
     /// onboarding, e.g. demo/focus-test).
     var models: OnboardingController?
+
+    func recordTypeShortcut(_ record: () -> TypeShortcut?) -> TypeShortcut? {
+        onTypeShortcutRecording?(true)
+        defer { onTypeShortcutRecording?(false) }
+        return record()
+    }
 
     /// The window a one-time explanation sheet attaches to.
     var sheetWindow: NSWindow? {
@@ -417,6 +426,10 @@ final class SettingsController {
                 self.typeShortcut = $0
                 self.refresh()
             }),
+            recordTypeShortcut: { [weak self] in
+                guard let self else { return nil }
+                return self.recordTypeShortcut { TypeShortcut.record(l10n: self.l10n) }
+            },
             voiceEngine: Binding(get: { self.voiceEngine }, set: {
                 self.voiceEngine = $0
                 self.onVoiceEngineChange?($0)
@@ -490,6 +503,7 @@ private struct SettingsPane: View {
     @Binding var staysAwakeSeconds: Double
     @Binding var idleBar: IdleBar
     @Binding var typeShortcut: TypeShortcut
+    let recordTypeShortcut: () -> TypeShortcut?
     @Binding var voiceEngine: VoiceEngineKind
     @Binding var modelGroup: ModelGroup
     @Binding var fasterAnswers: Bool
@@ -626,7 +640,7 @@ private struct SettingsPane: View {
                     }
                     Divider()
                     Button(l10n.string("shortcuts.custom", table: .settings)) {
-                        if let shortcut = TypeShortcut.record(l10n: l10n) { typeShortcut = shortcut }
+                        if let shortcut = recordTypeShortcut() { typeShortcut = shortcut }
                     }
                 }
                 .fixedSize()

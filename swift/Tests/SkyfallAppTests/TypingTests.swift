@@ -330,6 +330,31 @@ import Testing
         #expect(TypeShortcut.recorded(code: 0, flags: [], key: "a") == nil)
     }
 
+    @Test func recordingRefusesWhatOtherAppsNeed() {
+        let c = UInt16(kVK_ANSI_C)
+        for flags: NSEvent.ModifierFlags in [.command, .control, .option, [.option, .shift]] {
+            #expect(TypeShortcut.recorded(code: c, flags: flags, key: "c") == nil)
+        }
+        for flags: NSEvent.ModifierFlags in [
+            [.command, .shift], [.command, .option], [.control, .option], [.control, .shift], [.control, .command],
+        ] {
+            #expect(TypeShortcut.recorded(code: c, flags: flags, key: "c") != nil)
+        }
+        #expect(TypeShortcut.recorded(code: UInt16(kVK_Space), flags: .command, key: " ") != nil)
+    }
+
+    @Test func theShortcutRestsWhileAnotherIsRecorded() {
+        let settings = SettingsController()
+        var events: [String] = []
+        settings.onTypeShortcutRecording = { events.append($0 ? "rest" : "resume") }
+        let cancelled = settings.recordTypeShortcut {
+            events.append("record")
+            return nil
+        }
+        #expect(cancelled == nil)
+        #expect(events == ["rest", "record", "resume"])
+    }
+
     // MARK: What the field covers
 
     @Test func anErrorUnderTheFieldShowsInItAndOnTheCard() {

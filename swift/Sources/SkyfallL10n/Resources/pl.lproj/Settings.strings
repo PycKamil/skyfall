@@ -493,6 +493,6 @@
 "shortcuts.controlShift" = "⌃⇧Spacja";
 "shortcuts.custom" = "Własny…";
 "shortcuts.record" = "Nagraj skrót wpisywania";
-"shortcuts.instructions" = "Naciśnij literę, cyfrę, znak interpunkcyjny lub spację z ⌃, ⌥ lub ⌘. Możesz dodać ⇧. Skrót ⌥Space jest zarezerwowany dla głosu.";
+"shortcuts.instructions" = "Naciśnij ⌃ lub ⌘, drugi klawisz modyfikujący oraz literę, cyfrę lub znak interpunkcyjny, np. ⌥⌘K. Ze spacją wystarczy ⌃ lub ⌘. Skrót ⌥Space jest zarezerwowany dla głosu.";
 "shortcuts.space" = "Spacja";
 "shortcuts.unavailable" = "Skyfall: skrót do wpisywania poleceń jest niedostępny";

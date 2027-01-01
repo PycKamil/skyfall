@@ -1219,6 +1219,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.renderPanels(snapshot: self.store.snapshot)
         }
         settings.onTypeShortcutChange = { [weak self] in self?.installTypeShortcut($0) ?? false }
+        settings.onTypeShortcutRecording = { [weak self] recording in
+            guard let self else { return }
+            if recording {
+                self.typeHotKey = nil
+            } else {
+                _ = self.installTypeShortcut(self.settings.typeShortcut)
+            }
+        }
         settings.onVoiceEngineChange = { [weak self] _ in
             guard let self, !self.demo else { return }
             self.startSession(demo: false)
