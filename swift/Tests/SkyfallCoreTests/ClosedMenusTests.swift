@@ -189,6 +189,66 @@ import Testing
         guard case .refuse = step else { Issue.record("\(step)"); return }
     }
 
+    private static let windowUndos = [
+        "You made it full screen, can you please undo that?", "you made the window full screen. undo that",
+        "Oops, you resized the window, undo it please", "undo the window change", "undo the full screen",
+        "no, that made my window too big, undo",
+    ]
+
+    private func decide(_ request: String, screen: [Element] = [], menus: [Element]) -> Decision? {
+        menuDecision(
+            request, screen: screen, frontApp: nil, timings: Timings(), totalStarted: .now(), menus: { menus }
+        )
+    }
+
+    @Test("Undoing a window change uses the Window menu (#105)", arguments: windowUndos)
+    func windowUndo(request: String) throws {
+        let back = command("Window > Move & Resize > Return to Previous Size", enabled: false)
+        let exit = command("View > Exit Full Screen")
+        #expect(try #require(decide(request, menus: windowMenus)).element?.label == "Return to Previous Size")
+        // In full screen there is no size to return to.
+        #expect(try #require(decide(request, menus: [back, exit])).element?.label == "Exit Full Screen")
+        #expect(try #require(decide(request, menus: [windowMenus.last!, exit])).element?.label == "Exit Full Screen")
+        // No earlier rule takes the request for something else.
+        var timings = Timings()
+        let args = ActArgs(
+            task: request, treeFile: nil, image: nil, threshold: 0.5, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/none"), litertLib: nil, dispatchDir: nil
+        )
+        #expect(cascadeRules(args, elements: [], frontApp: nil, timings: &timings, totalStarted: .now()) == nil)
+    }
+
+    @Test("With nothing to undo it says so, and clicks nothing", arguments: windowUndos)
+    func windowUndoRefused(request: String) throws {
+        let row = Element(id: "A", role: "AXButton", label: "Screen notes", x: 0, y: 0, width: 9, height: 9, enabled: true)
+        let decision = try #require(decide(request, screen: [row], menus: menus))
+        guard case .decline? = decision.actions.first else { Issue.record("\(decision.actions)"); return }
+        #expect(decision.requiresAnswer)
+        let step = try next(request, [], menus: menus)
+        guard case .refuse = step else { Issue.record("\(step)"); return }
+    }
+
+    @Test("Undoing a window change is one step", arguments: windowUndos)
+    func windowUndoEnds(request: String) throws {
+        let first = try next(request, [], menus: windowMenus)
+        guard case .click(let element) = first else { Issue.record("\(first)"); return }
+        #expect(element.label == "Return to Previous Size")
+        for done in ["click Return to Previous Size", "click Exit Full Screen"] {
+            let end = try next(request, [done], menus: windowMenus)
+            guard case .complete = end else { Issue.record("\(end)"); return }
+        }
+    }
+
+    @Test("Another undo is not about the window", arguments: [
+        "undo", "undo that", "undo typing", "you deleted the wrong line, undo that", "undo the window title",
+        "you made the text too big, undo that", "you closed the window, undo that", "undo close window",
+        "make the window full screen", "you made it full screen", "don't undo the window change",
+        "you made it full screen, undo that and click save", "how do I undo the window resize?",
+    ])
+    func notAWindowUndo(request: String) {
+        #expect(!undoesWindowChange(request))
+    }
+
     @Test("The app's own command and button come before the ones of macOS")
     func ownCommandFirst() {
         let own = windowMenus + [command("Window > Center Window")]

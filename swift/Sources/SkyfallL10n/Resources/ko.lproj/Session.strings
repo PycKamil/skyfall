@@ -62,6 +62,9 @@
 "confirm.summary" = "%3$@에서 %2$@ %1$@";
 "confirm.front" = "맨 앞의 앱";
 "confirm.page" = "페이지";
+"confirm.quiet" = "다시 묻지 않기";
+"confirm.quiet.detail" = "‘다시 묻지 않기’는 에이전트 연결이 끊길 때까지 %@에서 보내기, 삭제, 구매에도 적용됩니다.";
+"confirm.quietIn" = "확인하고 %@에서 다시 묻지 않기";
 "confirm.request" = "요청";
 "confirm.in" = "“%@” 안에";
 "confirm.scrollAmount" = "%@ %@번 스크롤";

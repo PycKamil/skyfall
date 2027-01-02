@@ -33,6 +33,19 @@ import SkyfallSession
         #expect(model.connected.isEmpty)
     }
 
+    @Test("An agent's quiet apps are listed until the person takes them back")
+    func quietApps() {
+        let model = AgentsModel()
+        model.connected = [ConnectedAgent(client: "Claude Code", session: "a"), ConnectedAgent(client: "Claude Code", session: "b")]
+        var known = ["a": ["com.apple.mail": "Mail"]]
+        model.quietApps = { known[$0 ?? ""] ?? [:] }
+        model.endQuiet = { session, app in known[session ?? ""]?[app] = nil }
+        model.refreshQuietApps()
+        #expect(model.connected.map(\.quietApps) == [["com.apple.mail": "Mail"], [:]])
+        model.askAgain(model.connected[0], app: "com.apple.mail")
+        #expect(model.connected.allSatisfy { $0.quietApps.isEmpty })
+    }
+
     @Test("An agent that says its name late is listed under it, on the same connection")
     func lateName() async throws {
         let model = AgentsModel()

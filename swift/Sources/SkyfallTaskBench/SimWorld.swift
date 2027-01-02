@@ -286,7 +286,7 @@ final class SimWorld: LiveScreenProbe, InputPosting, @unchecked Sendable {
             // The walk follows the pid it is given, not what is in front.
             let app = apps.first { $0.pid == frontPid } ?? apps[frontIndex]
             let ids = elementIds()
-            return app.nodes().filter(\.inTree).enumerated().map { index, node in
+            let elements = app.nodes().filter(\.inTree).enumerated().map { index, node in
                 var element = Element(
                     id: index < ids.count ? ids[index] : String(index), role: node.role,
                     label: String(node.label.prefix(labelMaxChars)),
@@ -297,6 +297,7 @@ final class SimWorld: LiveScreenProbe, InputPosting, @unchecked Sendable {
                 element.area = node.area
                 return element
             }
+            return ControlHints.adding(to: elements, bundleId: app.bundleId)
         }
     }
 

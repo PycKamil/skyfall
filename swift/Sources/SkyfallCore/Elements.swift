@@ -53,6 +53,9 @@ public struct Element: Sendable {
     public var on: Bool?
     /// The scrolled area this element is in, when not all of it shows.
     public var area: ScrollArea?
+    /// What the control does, for the ones whose name does not say it. Only
+    /// the decide prompt and the ranking of a large screen use it.
+    public var hint: String?
     /// What the dialog this element is in says, when it is in one.
     public var dialog: String?
     /// The menus that lead to this command of a closed menu. It has no place

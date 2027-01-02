@@ -9,7 +9,9 @@ import SkyfallCore
 // like one of a person's request, with stricter rules: every app needs a
 // click on Allow, risky steps are confirmed even when the person turned
 // confirmations off for themselves, a spoken yes does not count (the agent
-// could make the Mac say it), and some apps are off limits.
+// could make the Mac say it), and some apps are off limits. With a click on
+// "Don't Ask Again" the person ends the questions in one app until the agent
+// disconnects; what may give a permission is asked all the same.
 // ---------------------------------------------------------------------------
 
 public struct AgentSettings: Equatable, Sendable {
@@ -230,6 +232,17 @@ private let promptNotice = """
     """
 
 extension RealSession {
+    /// Apps an agent does its steps in without a question, by bundle
+    /// identifier.
+    public func quietApps(session: String?) -> [String: String] {
+        agentMemories.known(session)?.quietApps ?? [:]
+    }
+
+    /// The person takes "Don't Ask Again" back.
+    public func askAgain(session: String?, app: String) {
+        agentMemories.known(session)?.askAgain(in: app)
+    }
+
     /// Answer one call of a coding agent.
     public func answer(_ call: AgentCall, settings: AgentSettings) async -> AgentReply {
         guard settings.isOn else { return AgentReply("Coding agents are turned off in Skyfall.", isError: true) }

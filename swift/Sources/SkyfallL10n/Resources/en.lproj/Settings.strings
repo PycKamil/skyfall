@@ -298,7 +298,7 @@
 "agents.missing" = "Not found on this Mac";
 "agents.more" = "More for %@";
 "agents.move" = "Move Skyfall to the Applications folder and open it there. Then you can connect agents.";
-"agents.note" = "Agents can’t approve anything: risky steps always wait for your click. Terminals, System Settings and password apps are off limits.";
+"agents.note" = "Agents can’t approve anything: risky steps wait for your click, unless you choose “Don’t Ask Again” for an app. Terminals, System Settings and password apps are off limits.";
 "agents.off" = "Sending, deleting, buying and giving permissions always wait for your click. What an agent reads goes to that agent, often to a hosted model.";
 "agents.open" = "Open %@";
 "agents.other" = "Other agents";
@@ -306,6 +306,10 @@
 "agents.pictures.detail" = "Otherwise they get only text. Pictures often go to a hosted model.";
 "agents.press" = "Press a key";
 "agents.read" = "Read %@";
+"agents.quiet" = "Apps where an agent doesn’t ask";
+"agents.quiet.end" = "Ask Again";
+"agents.quiet.endIn" = "Ask again in %@";
+"agents.quiet.note" = "Until the agent disconnects. Buttons that give a permission still ask.";
 "agents.recent" = "Recent";
 "agents.remove.label" = "Remove Skyfall from %@";
 "agents.request" = "%ld request, last at %@";

@@ -53,6 +53,7 @@ struct ShellAccessTests {
         ("Code", "com.microsoft.VSCode"), ("Cursor", "com.todesktop.230313mzl4w4u92"), ("Zed", "dev.zed.Zed"),
         ("Xcode", "com.apple.dt.Xcode"), ("RStudio", "com.rstudio.desktop"), ("IntelliJ IDEA", "com.jetbrains.intellij"),
         ("Some new IDE", "com.jetbrains.other"), ("Renamed", "com.microsoft.VSCode"), ("Cursor", nil), ("Windsurf", "unknown.id"),
+        ("T3 Code (Beta)", "com.t3tools.t3code"), ("T3 Code", nil),
     ] as [(String, String?)])
     func editors(name: String, bundleId: String?) {
         func asks(_ action: PlannedAction) -> Bool {
@@ -69,7 +70,7 @@ struct ShellAccessTests {
         #expect(!isTerminalApp(name))
     }
 
-    @Test("Names that only look like one", arguments: ["QR Code Reader", "Cursor Pro", "Novation", "Riot Client", "HyperDock", "TextEdit"])
+    @Test("Names that only look like one", arguments: ["QR Code Reader", "Cursor Pro", "Novation", "Riot Client", "HyperDock", "TextEdit", "T3"])
     func otherApps(name: String) {
         #expect(!isOffLimitsForAgents(name: name, bundleId: "com.example.app"))
         #expect(!agentStepNeedsConfirmation(

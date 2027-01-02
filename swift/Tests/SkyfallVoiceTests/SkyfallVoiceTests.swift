@@ -13,12 +13,20 @@ final class SkyfallVoiceTests: XCTestCase {
         XCTAssertEqual(normalized, normalized.lowercased())
     }
 
+    func testNormalizeCompoundNumberWords() {
+        XCTAssertEqual(normalizeText("press twenty one"), "press 21")
+        XCTAssertEqual(normalizeText("press ninety nine"), "press 99")
+        XCTAssertEqual(normalizeText("press twenty"), "press 20")
+        XCTAssertEqual(normalizeText("twenty one pilots"), "21 pilots")
+    }
+
     func testWordErrorRate() {
         XCTAssertEqual(wordErrorRate(reference: "press seven", hypothesis: "press seven"), 0)
         // 1 substitution out of 2 words.
         XCTAssertEqual(wordErrorRate(reference: "press seven", hypothesis: "press eleven"), 0.5, accuracy: 0.001)
         // Number words map to digits on both sides before comparison.
         XCTAssertEqual(wordErrorRate(reference: "press seven", hypothesis: "press 7"), 0)
+        XCTAssertEqual(wordErrorRate(reference: "press twenty one", hypothesis: "press 21"), 0)
         XCTAssertGreaterThan(wordErrorRate(reference: "press seven", hypothesis: "press seventeen"), 0)
         // Empty transcript against a real command: full miss, not a trap.
         XCTAssertEqual(wordErrorRate(reference: "press seven", hypothesis: ""), 1)

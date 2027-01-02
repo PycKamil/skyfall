@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 // ---------------------------------------------------------------------------
@@ -65,6 +66,61 @@ public func agentStepNeedsConfirmation(
     default:
         return false
     }
+}
+
+private func isAboutPermission(_ text: String?) -> Bool {
+    text.map { Language.asks(for: .permission, in: NormalizedText($0)) } ?? false
+}
+
+/// True for a control that may give a permission, change a default or install
+/// something, in any language Skyfall knows, or that answers a dialog about a
+/// permission.
+private func mayGivePermission(_ element: Element) -> Bool {
+    givesPermission(element) || isUnaskedChange(task: "", element: element)
+        || isAboutPermission(element.label) || isAboutPermission(element.dialog)
+}
+
+/// True for a step that keeps its question where the person clicked "Don't
+/// Ask Again": it may give a permission, or what it does is not known.
+public func agentStepKeepsAsking(
+    _ action: PlannedAction, focused: FocusedField?, dialog: @autoclosure () -> String? = nil
+) -> Bool {
+    switch action {
+    case .click(let element, _, _), .drag(_, let element):
+        return mayGivePermission(element)
+    case .clickPoint:
+        return true
+    case .press(let combo) where ["return", "enter", "space"].contains(combo.key):
+        // Presses the button that has the focus, or the one a dialog offers.
+        guard let focused, !isAboutPermission(dialog()) else { return true }
+        if focused.isTextInput { return false }
+        return focused.label.isEmpty || mayGivePermission(Element(
+            id: "", role: focused.role, label: focused.label, x: 0, y: 0, width: 0, height: 0, enabled: true
+        ))
+    case .type(let text, let into) where text.contains(where: { $0.isNewline || $0 == "\t" }):
+        return agentStepKeepsAsking(
+            .press(KeyCombo(modifiers: [], key: "return")), focused: into.map(field(of:)) ?? focused, dialog: dialog()
+        )
+    default:
+        return false
+    }
+}
+
+/// True for an app in which an agent's steps keep their questions: one that
+/// is not known for certain, one that runs code, and a browser, where one
+/// answer would count for every site.
+public func agentAppKeepsAsking(name: String?, bundleId: String?) -> Bool {
+    guard let bundleId, !bundleId.isEmpty, !runsCode(name: name, bundleId: bundleId),
+        !isOffLimitsForAgents(name: name, bundleId: bundleId), let keymap = try? Keymap.load()
+    else { return true }
+    return keymap.isBrowser(bundleId) || opensWebPages(bundleId)
+}
+
+/// Browsers the list in keymap.json does not have.
+private func opensWebPages(_ bundleId: String) -> Bool {
+    guard let page = URL(string: "https://example.com") else { return true }
+    return NSWorkspace.shared.urlsForApplications(toOpen: page)
+        .contains { Bundle(url: $0)?.bundleIdentifier?.lowercased() == bundleId.lowercased() }
 }
 
 /// Why an agent may not press this; nil when it may. These leave the app it

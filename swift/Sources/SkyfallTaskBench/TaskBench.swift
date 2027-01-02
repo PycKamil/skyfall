@@ -55,8 +55,8 @@ final class RecordingModel: Model, @unchecked Sendable {
     }
 
     private func treeChars(_ elements: [ModelElement]) -> Int {
-        let rows = selection(elements, task: "", shortlist: nil).candidates
-        return prefixText(prefixLines(rows)).count
+        let (indices, rows) = selection(elements, task: "", shortlist: nil)
+        return prefixText(prefixLines(rows, hints: indices.map { elements[$0].hint })).count
     }
 
     private func pick(_ decision: ModelDecision, _ elements: [ModelElement]) -> String {

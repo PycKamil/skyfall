@@ -298,7 +298,7 @@
 "agents.missing" = "Nie znaleziono na tym Macu";
 "agents.more" = "Więcej: %@";
 "agents.move" = "Przenieś Skyfall do folderu Aplikacje i otwórz go stamtąd. Wtedy możesz połączyć agentów.";
-"agents.note" = "Agenci nie mogą niczego zatwierdzić: ryzykowne kroki zawsze czekają na Twoje kliknięcie. Terminale, Ustawienia systemowe i aplikacje z hasłami są niedostępne.";
+"agents.note" = "Agenci nie mogą niczego zatwierdzić: ryzykowne kroki czekają na Twoje kliknięcie, chyba że wybierzesz „Nie pytaj ponownie” dla aplikacji. Terminale, Ustawienia systemowe i aplikacje z hasłami są niedostępne.";
 "agents.off" = "Wysyłanie, usuwanie, kupowanie i przyznawanie uprawnień zawsze czeka na Twoje kliknięcie. To, co agent przeczyta, trafia do niego, często do modelu w chmurze.";
 "agents.open" = "Otwórz: %@";
 "agents.other" = "Inni agenci";
@@ -306,6 +306,10 @@
 "agents.pictures.detail" = "Bez tego otrzymują tylko tekst. Obrazy często trafiają do modelu w chmurze.";
 "agents.press" = "Naciśnij klawisz";
 "agents.read" = "Odczytaj: %@";
+"agents.quiet" = "Aplikacje, w których agent nie pyta";
+"agents.quiet.end" = "Pytaj ponownie";
+"agents.quiet.endIn" = "Pytaj ponownie w aplikacji %@";
+"agents.quiet.note" = "Obowiązuje do rozłączenia agenta. O przyciski, które dają uprawnienia, nadal pyta.";
 "agents.recent" = "Ostatnie";
 "agents.remove.label" = "Usuń Skyfall z ustawień: %@";
 "agents.request" = "Polecenia: %ld, ostatnie o %@";

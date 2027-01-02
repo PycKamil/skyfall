@@ -115,6 +115,9 @@ final class ActiveRequest: @unchecked Sendable {
     /// The app the pending confirmation asks permission for; nil when it
     /// confirms an action.
     var permissionApp: AppPermissionRequest?
+    /// The app the pending confirmation of an agent's step can end the
+    /// questions in; nil where each step is asked.
+    var quietApp: AppPermissionRequest?
     /// Apps allowed until this request ends (`AppPermissionRequest.key`).
     var allowedApps: Set<String> = []
 
@@ -1045,6 +1048,18 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return accept(active, byClick: true)
     }
 
+    /// "Don't Ask Again". Only for what the card offered it for, and with the
+    /// same proof: an agent must not free itself.
+    @discardableResult
+    public func confirmAndStopAsking() -> Bool {
+        guard let active = withLock({ request }), let agent = active.agent,
+            let app = active.withLock({ $0.pendingConfirm ? $0.quietApp : nil }), let bundleId = app.bundleId,
+            hasHardwareProof(active)
+        else { return false }
+        agent.memory.stopAsking(in: bundleId, name: app.name)
+        return accept(active, byClick: true)
+    }
+
     /// Answer "Let Skyfall click and type in …?". Allowing takes the same
     /// proof as a risky action: software must not grant itself an app.
     @discardableResult
@@ -1107,6 +1122,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private func accept(_ active: ActiveRequest, byClick: Bool) -> Bool {
         active.withLock {
             $0.pendingConfirm = false
+            $0.quietApp = nil
             $0.confirmationTask?.cancel()
             $0.confirmationTask = nil
             if let app = $0.permissionApp {
@@ -1920,7 +1936,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let model = modelOverride ?? withLock({ warmedModel })
         else { return }
         modelWork.withLock {
-            _ = try? model.prepare(elements.map { ModelElement(role: $0.role, label: $0.label) })
+            _ = try? model.prepare(elements.map { ModelElement($0) })
             _ = try? model.prepareRouter(
                 appName: frontAppInfo(for: target)?.name, summary: routerSummary(elements)
             )
@@ -3356,6 +3372,22 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         return app.bundleId.map { liveSettings.allowedApps[$0] != nil } ?? false
     }
 
+    /// The app in which the person can end, or has ended, the questions about
+    /// steps like this one; nil when it is asked about each time.
+    private func quietApp(
+        for action: PlannedAction, active: ActiveRequest, expectedName: String, expectedPid: Int32
+    ) -> AppPermissionRequest? {
+        guard let agent = active.agent, agent.memory.connected,
+            let app = permissionApp(for: action, expectedName: expectedName, expectedPid: expectedPid),
+            !agentAppKeepsAsking(name: app.name, bundleId: app.bundleId),
+            !agentStepKeepsAsking(
+                action, focused: focusedFieldProvider.map { $0() } ?? SkyfallCore.focusedField(),
+                dialog: focusedFieldProvider == nil ? SkyfallCore.openDialogText() : nil
+            )
+        else { return nil }
+        return app
+    }
+
     private func livePrefRequiresConfirmation(_ action: PlannedAction) -> Bool {
         switch action {
         case .open, .openURL:
@@ -3507,8 +3539,12 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let prefConfirm = flagged.needs || livePrefRequiresConfirmation(action)
             let approved = active.withLock { $0.approvedIndex == index }
             let confirmed = approved ? active.withLock { $0.approvedBy } : nil
+            let quietApp = approved ? nil : self.quietApp(
+                for: action, active: active, expectedName: expectedName, expectedPid: expectedPid
+            )
+            let isQuiet = quietApp.map { active.agent?.memory.quietApps[$0.key] != nil } ?? false
             var doubt: String?
-            if !approved, !irreversible, !prefConfirm, let agent = active.agent, agent.asksSecondOpinion {
+            if !approved, !isQuiet, !irreversible, !prefConfirm, let agent = active.agent, agent.asksSecondOpinion {
                 doubt = await self.doubt(about: action, agent: agent, appName: expectedName, pid: expectedPid)
                 // Loading the model can take a while.
                 let after = active.withLock {
@@ -3521,12 +3557,13 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                     return .blocked(refusal)
                 }
             }
-            if confirms(active), !approved, irreversible || prefConfirm || doubt != nil {
+            if confirms(active), !approved, !isQuiet, irreversible || prefConfirm || doubt != nil {
                 var details = liveConfirmationDetails(
                     action, appName: expectedName,
                     showsText: showsTypedText(active, app: expectedName, pid: expectedPid)
                 )
                 details.doubt = doubt
+                details.quietApp = quietApp?.name
                 let screen = screenToConfirm(action, expectedPid: expectedPid)
                 // The walk takes time too.
                 let after = active.withLock {
@@ -3537,6 +3574,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 if after.paused { return .paused }
                 active.withLock {
                     $0.pendingConfirm = true
+                    $0.quietApp = quietApp
                     $0.screenAtConfirm = screen
                     $0.confirmationIrreversible = irreversible || doubt != nil
                     $0.hardwareProof = nil
@@ -3557,6 +3595,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 !isAllowed(app, active: active) {
                 active.withLock {
                     $0.pendingConfirm = true
+                    $0.quietApp = nil
                     $0.permissionApp = app
                     $0.confirmationIrreversible = false
                     $0.hardwareProof = nil

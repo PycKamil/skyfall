@@ -62,6 +62,9 @@
 "confirm.summary" = "在“%3$@”中%1$@%2$@";
 "confirm.front" = "最前方的 App";
 "confirm.page" = "页面";
+"confirm.quiet" = "不再询问";
+"confirm.quiet.detail" = "“不再询问”也适用于在“%@”中发送、删除和购买，直到智能体断开连接。";
+"confirm.quietIn" = "确认，并且在“%@”中不再询问";
 "confirm.request" = "请求";
 "confirm.in" = "在“%@”中";
 "confirm.scrollAmount" = "%@滚动 %@ 次";
