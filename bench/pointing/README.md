@@ -29,6 +29,17 @@ Points that landed on the control, on an M4 Pro, one model at a time under
 | no point given, all sets | 341 | 80 | 9 |
 | median time | | 694 ms | 663 ms |
 
+Two of the sets say whether a target is an icon or text. The app looks for text
+on the screen before it asks the model to point, so the icons are closer to what
+is left for the model:
+
+| set | kind | cases | Gemma 1.0 | Gemma 1.1 |
+|---|---|---:|---:|---:|
+| `screenspot-v2` | icon | 51 | 17 | 27 |
+| `screenspot-v2` | text | 69 | 45 | 52 |
+| `screenspot-pro` | icon | 28 | 0 | 0 |
+| `screenspot-pro` | text | 62 | 0 | 2 |
+
 `osworld-g` and `screenspot-pro` are hard: most of their controls are under 40
 pixels in the picture the model gets. Every answer is in
 [pointing-1.0.json](../results/pointing-1.0.json) and

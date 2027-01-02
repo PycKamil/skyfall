@@ -18,6 +18,8 @@ public struct PointingCase: Codable, Sendable {
     /// nil when the dataset does not say.
     public var app: String?
     public var request: String
+    /// `icon` or `text`, the dataset's own label; nil when it has none.
+    public var kind: String?
     /// Left, top, right, bottom as a share of the picture.
     public var box: [Double]
     /// SHA-256 of the screenshot, also its file name.
@@ -55,6 +57,7 @@ public struct PointingResult: Codable, Sendable {
     public var set: String
     public var target: String
     public var size: String
+    public var kind: String?
     public var hit: Bool
     /// 0–1000 from the left and from the top; nil when the answer held no point.
     public var x: Int64?
@@ -75,6 +78,8 @@ struct PointingReport: Codable {
     var medianMs: Double
     var scores: [String: Score]
     var bySize: [String: [String: Score]]
+    /// Only the sets with labels.
+    var byKind: [String: [String: Score]]
     var results: [PointingResult]
 
     init(label: String, results: [PointingResult]) {
@@ -88,6 +93,8 @@ struct PointingReport: Codable {
         medianMs = times.isEmpty ? results.first?.ms ?? 0 : times[times.count / 2]
         scores = sets.mapValues(score)
         bySize = sets.mapValues { Dictionary(grouping: $0, by: \.size).mapValues(score) }
+        byKind = Dictionary(grouping: results.filter { $0.kind != nil }, by: \.set)
+            .mapValues { Dictionary(grouping: $0, by: { $0.kind! }).mapValues(score) }
         self.results = results
     }
 
@@ -105,6 +112,7 @@ struct PointingReport: Codable {
               "median_ms": \(try line(medianMs)),
               "scores": \(try line(scores)),
               "by_size": \(try line(bySize)),
+              "by_kind": \(try line(byKind)),
               "results": [
             \(cases)
               ]
@@ -174,7 +182,7 @@ func runPointing(
         if case .failure(let error) = answer { problem = "\(error)".split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         let result = PointingResult(
             id: item.id, set: item.set, target: target,
-            size: TargetSize(box: item.box, width: picture.width, height: picture.height).rawValue,
+            size: TargetSize(box: item.box, width: picture.width, height: picture.height).rawValue, kind: item.kind,
             hit: place.map(item.isHit) ?? false, x: place?.x, y: place?.y, ms: ms.rounded(), error: problem
         )
         progress(item, result)
@@ -205,6 +213,9 @@ public func benchPointing(_ args: PointingArgs) throws {
         for size in TargetSize.allCases {
             guard let part = report.bySize[set]?[size.rawValue] else { continue }
             print("  \(size.rawValue): \(part.hits)/\(part.cases)")
+        }
+        for (kind, part) in (report.byKind[set] ?? [:]).sorted(by: { $0.key < $1.key }) {
+            print("  \(kind): \(part.hits)/\(part.cases)")
         }
     }
     print(String(format: "median %.0f ms", report.medianMs))

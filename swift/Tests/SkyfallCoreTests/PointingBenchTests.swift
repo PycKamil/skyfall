@@ -6,8 +6,8 @@ import UniformTypeIdentifiers
 @testable import SkyfallCore
 
 @Suite struct PointingBenchTests {
-    private func item(_ id: String = "a", set: String = "s", request: String = "Click the Save button", box: [Double] = [0.1, 0.2, 0.3, 0.4], image: String = "p") -> PointingCase {
-        PointingCase(id: id, set: set, app: "App", request: request, box: box, image: image)
+    private func item(_ id: String = "a", set: String = "s", request: String = "Click the Save button", box: [Double] = [0.1, 0.2, 0.3, 0.4], image: String = "p", kind: String? = nil) -> PointingCase {
+        PointingCase(id: id, set: set, app: "App", request: request, kind: kind, box: box, image: image)
     }
 
     @Test("A point counts on the control and on its edge, with x and y the right way round")
@@ -42,22 +42,24 @@ import UniformTypeIdentifiers
             #expect(CGImageDestinationFinalize(output))
         }
         var seen: [(Double, String)] = []
-        let results = try runPointing([item("a", image: "wide"), item("b", image: "narrow")], images: folder) { picture, target in
+        let results = try runPointing([item("a", image: "wide", kind: "icon"), item("b", image: "narrow", kind: "text"), item("c", set: "plain", image: "wide")], images: folder) { picture, target in
             seen.append((try imagePixelSize(picture).0, target))
             if seen.count == 2 { throw SkyfallError("unparseable ground output: \n[]") }
             return GroundPoint(y: 300, x: 200)
         }
-        #expect(seen.map(\.0) == [1440, 700])
+        #expect(seen.map(\.0) == [1440, 700, 1440])
         #expect(seen.allSatisfy { $0.1 == normalizePhrase("Click the Save button") })
-        #expect(results.map(\.hit) == [true, false])
+        #expect(results.map(\.hit) == [true, false, true])
         #expect(results[1].x == nil && results[1].error == "unparseable ground output: []" && results[0].error == nil)
         let report = PointingReport(label: "test", results: results)
-        #expect(report.scores == ["s": .init(hits: 1, cases: 2)])
+        #expect(report.scores == ["s": .init(hits: 1, cases: 2), "plain": .init(hits: 1, cases: 1)])
+        // A set without labels is left out.
+        #expect(report.byKind == ["s": ["icon": .init(hits: 1, cases: 1), "text": .init(hits: 0, cases: 1)]])
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let saved = try decoder.decode(PointingReport.self, from: report.json())
-        #expect(saved.scores == report.scores && saved.bySize == report.bySize)
-        #expect(saved.results.map(\.id) == ["a", "b"])
+        #expect(saved.scores == report.scores && saved.bySize == report.bySize && saved.byKind == report.byKind)
+        #expect(saved.results.map(\.id) == ["a", "b", "c"])
     }
 
     @Test("Every case has a box inside its picture, a target to name and a pinned download")
@@ -70,6 +72,7 @@ import UniformTypeIdentifiers
             #expect(item.box.count == 4 && item.box[0] < item.box[2] && item.box[1] < item.box[3], "\(item.id)")
             #expect(item.box.allSatisfy { $0 >= 0 && $0 <= 1.01 }, "\(item.id)")
             #expect(!normalizePhrase(item.request).isEmpty, "\(item.id)")
+            #expect([nil, "icon", "text"].contains(item.kind), "\(item.id)")
         }
         for image in all.images { #expect(image.url.contains(/\/[0-9a-f]{40}\//), "\(image.url)") }
     }
