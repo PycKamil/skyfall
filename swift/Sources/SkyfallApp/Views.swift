@@ -715,6 +715,8 @@ public struct SkyfallCardView: View {
         typing && !snapshot.isActionDone ? snapshot.statusText : nil
     }
 
+    private var pointCompletion: String? { SessionDisplay(l10n).pointCompletion(snapshot) }
+
     /// Changes when a part comes or goes.
     private var parts: [String] {
         [
@@ -723,6 +725,7 @@ public struct SkyfallCardView: View {
             snapshot.permission == nil ? "" : "permission",
             coveredStatus ?? "",
             "\(snapshot.confirming) \(snapshot.shownOnly) \(snapshot.steps.isEmpty)",
+            pointCompletion ?? "",
         ]
     }
 
@@ -781,6 +784,8 @@ public struct SkyfallCardView: View {
                         action: snapshot.proposedAction, details: snapshot.confirmDetails,
                         confirm: confirm, confirmQuietly: confirmQuietly, cancel: cancel
                     )
+                } else if let pointCompletion {
+                    ActionBodyRow(icon: "checkmark.circle", text: pointCompletion)
                 } else if snapshot.shownOnly {
                     ActionBodyRow(
                         icon: "eye",

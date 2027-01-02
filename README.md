@@ -249,6 +249,12 @@ layer, a router, and the route's turn:
    as PDF") is answered here too: the items of closed menus are read through
    Accessibility and pressed without opening the menu (`ClosedMenus.swift`).
    "Put this window on the left half" chooses the macOS window command the same way.
+   For a pointing request ("Where is Share?"), one matching label gets a
+   mark and a tie stays a question. If no label matches, the English, Polish,
+   Spanish and Chinese pointing commands can ask the picker once using the
+   original request and any control descriptions. French "montre-moi"
+   requests keep their label-only behavior. A lookup may wait for the model
+   to load. It can only mark a control or ask a question, never click it.
 2. **Router (one short model call).** The cascade builds a screen summary
    (app name plus a capped element list) and the model scores eight routes —
    click, press, type, scroll, open, answer, decline, ask. The best route
