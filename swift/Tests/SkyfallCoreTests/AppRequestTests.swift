@@ -61,6 +61,7 @@ import Testing
         for said in ["browser", "my browser", "my default browser", "the web browser", "브라우저", "navigateur", "navegador", "przeglądarkę"] {
             #expect(other.resolve(said).singleApp?.name == "Other", "\(said)")
         }
+        #expect(other.resolve("TARAYICI").singleApp?.name == "Other")
         #expect(other.resolveSaid("browser").singleApp?.name == "Other")
         #expect(other.resolve("safari").singleApp?.name == "Safari")
         // Not installed, or not known: as before.
@@ -134,6 +135,36 @@ import Testing
         element.on = true
         #expect(steps("캘린더 꺼줘", elements: [element]).isEmpty)
         #expect(steps("캘린더 꺼줘") == ["open Calendar", "cmd+q"])
+    }
+
+    @Test("Turkish case endings keep the whole app name", arguments: [
+        ("Slack'i aç", "Slack"), ("Spotify'ı aç", "Spotify"), ("Chrome'u kapat", "Google Chrome"),
+        ("Takvimi aç", "Calendar"), ("Safari'yi açar mısın?", "Safari"), ("lütfen Safari'yi aç", "Safari"),
+        ("Safari’yi aç", "Safari"), ("Safari aç", "Safari"), ("TAKVİMİ AÇ", "Calendar"),
+    ])
+    func turkishApps(task: String, app: String) throws {
+        let apps = ["Slack", "Spotify", "Google Chrome", "Calendar", "Safari"]
+        let index = AppIndex(scanDirs: [], running: apps.map { AppRef(bundleId: "test." + $0, name: $0, url: nil) })
+        let request = try #require(Language.appRequest(in: task))
+        #expect(request.names.compactMap(index.namedOrBegins).first?.name == app)
+        #expect(request.verb == (task.hasSuffix("kapat") ? .turnOff : .turnOn))
+    }
+
+    @Test func turkishCommands() {
+        #expect(AppIndex.joined("İLETİŞİM") == AppIndex.joined("iletişim"))
+        #expect(AppIndex.joined("ANIMSATICILAR") == AppIndex.joined("anımsatıcılar"))
+        #expect(steps("Safari aç") == ["open Safari"])
+        #expect(steps("Safari'yi açar mısın?") == ["open Safari"])
+        #expect(steps("Lütfen, Safari’yi aç.") == ["open Safari"])
+        #expect(steps("Takvimi aç") == ["open Calendar"])
+        #expect(steps("Takvimi kapat", front: "calendar") == ["cmd+q"])
+        #expect(steps("Bluetooth'u kapat").isEmpty)
+        #expect(steps("Safari'yi yeniden başlat").isEmpty)
+        #expect(Language.appRequest(in: "Safari'yi yeniden başlat") == nil)
+        #expect(Language.namesRiskyAct("Safari'yi yeniden başlat"))
+        var toggle = Element(id: "1", role: "AXSwitch", label: "Takvim", x: 0, y: 100, width: 40, height: 20, enabled: true)
+        toggle.on = true
+        #expect(steps("Takvimi kapat", elements: [toggle]).isEmpty)
     }
 
     /// A folder of apps, each with its Korean name if it has one.

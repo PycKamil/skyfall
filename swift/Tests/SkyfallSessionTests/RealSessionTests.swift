@@ -714,6 +714,17 @@ final class FakeModel: Model, @unchecked Sendable {
         // No filler opens it: the speaker's text passes through unchanged.
         #expect(RequestGate.stripPreamble("Press 7") == "Press 7")
         #expect(RequestGate.stripPreamble("Okay. Press 7") == "Press 7")
+        for text in ["İptal", "İPTAL!", "İptal".decomposedStringWithCanonicalMapping, "BIRAK"] {
+            #expect(RequestGate.isStop(text), "\(text)")
+            #expect(parseRequest(text) == .single(.sessionControl(verb: "stop")), "\(text)")
+        }
+        for text in ["İptal", "HAYIR", "Hayır", "İstemiyorum"] {
+            #expect(RequestGate.isAnswer(text), "\(text)")
+            #expect(RequestGate.isNegative(text), "\(text)")
+        }
+        #expect(RequestGate.isNegative("Evet, HAYIR"))
+        #expect(!RequestGate.isStop("Siparişi iptal et"))
+        #expect(RequestGate.isAnswer("ONAYLIYORUM"))
         #expect(RequestGate.isAnswer("yes"))
         #expect(RequestGate.isAnswer("Yeah."))
         #expect(RequestGate.isAnswer("No"))

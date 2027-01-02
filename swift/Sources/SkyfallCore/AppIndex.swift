@@ -118,10 +118,11 @@ public struct AppIndex: Sendable {
 
     /// Said for whichever browser the person uses. Safari, by the aliases, only
     /// when macOS names no other.
-    static let browserWords: Set<String> = [
+    static let browserWords = Set([
         "browser", "web browser", "default browser", "브라우저", "navigateur", "navegador",
         "przeglądarka", "przeglądarkę", "przeglądarki", "przegladarka", "przegladarke", "przegladarki",
-    ]
+        "tarayıcı", "tarayıcıyı", "web tarayıcısı", "varsayılan tarayıcı",
+    ].map(Language.caseKey))
 
     /// The bundle id of the app macOS opens web links with.
     private let defaultBrowser: String?
@@ -134,7 +135,7 @@ public struct AppIndex: Sendable {
 
     /// The person's browser, when "browser" is all that was said.
     private func browser(for query: String) -> AppRef? {
-        guard AppIndex.browserWords.contains(query), let defaultBrowser else { return nil }
+        guard AppIndex.browserWords.contains(Language.caseKey(query)), let defaultBrowser else { return nil }
         return apps.first { $0.bundleId == defaultBrowser }
     }
 
@@ -457,7 +458,7 @@ public struct AppIndex: Sendable {
 
     /// Letters and digits only: "What's App" and "WhatsApp" are one name.
     static func joined(_ name: String) -> String {
-        String(name.lowercased().filter { $0.isLetter || $0.isNumber })
+        String(Language.caseKey(name).filter { $0.isLetter || $0.isNumber })
     }
 
     /// True when the name is an app's in another language or a nickname, and no

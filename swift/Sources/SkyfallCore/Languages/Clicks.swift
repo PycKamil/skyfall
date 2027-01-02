@@ -25,8 +25,8 @@ struct ClickWords: Sendable {
     var spaced = true
 
     /// What the request asks to click, or nil when it does not ask for one.
-    func target(in request: String) -> String? {
-        var text = request.precomposedStringWithCanonicalMapping.lowercased()
+    func target(in request: String, locale: Locale? = nil) -> String? {
+        var text = request.precomposedStringWithCanonicalMapping.lowercased(with: locale)
             .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".!?¡¿。！？")))
         for opening in openings where text.hasPrefix(opening) {
             text = trimmed(text.dropFirst(opening.count))
@@ -55,6 +55,6 @@ struct ClickWords: Sendable {
 extension Language {
     /// What a request in any language asks to click: "저장 버튼을 눌러줘" is "저장".
     static func clickTarget(_ request: String) -> String? {
-        all.lazy.compactMap { $0.clicks.target(in: request) }.first
+        all.lazy.compactMap { $0.clicks.target(in: request, locale: Locale(identifier: $0.code)) }.first
     }
 }

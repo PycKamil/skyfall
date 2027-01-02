@@ -454,9 +454,9 @@ func instantPlan(_ args: ActArgs, elements: [Element], keymap: Keymap?, frontApp
         return InstantPlan(steps: [.ask(question: question)], continues: false, note: "unclear address")
     }
     // "Turn off Calendar" with a switch called that on screen means the switch.
-    if let request = Language.appRequest(in: args.task), request.verb == .turnOn || request.verb == .turnOff,
-        elements.contains(where: { $0.on != nil && AppIndex.joined($0.label) == AppIndex.joined(request.name) }) {
-        return nil
+    if let request = Language.appRequest(in: args.task), request.verb == .turnOn || request.verb == .turnOff {
+        let names = request.names.map(AppIndex.joined)
+        if elements.contains(where: { $0.on != nil && names.contains(AppIndex.joined($0.label)) }) { return nil }
     }
     guard let parse = parseRequest(args.task) else {
         return controlPlan(args, elements: elements, frontApp: frontApp, keymap: keymap)

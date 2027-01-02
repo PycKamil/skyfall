@@ -43,6 +43,8 @@ private func isStuck(_ step: NextStep) -> Bool { if case .stuck = step { return 
 @Suite struct SwitchTests {
     @Test("The wanted state is read from the request")
     func requests() {
+        #expect(switchRequest("Bluetooth'u kapat")?.on == false)
+        #expect(switchRequest("Bluetooth’u aç")?.on == true)
         #expect(switchRequest("Turn off Bluetooth") == SwitchRequest(name: ["bluetooth"], on: false))
         #expect(switchRequest("turn the startup sound off") == SwitchRequest(name: ["startup", "sound"], on: false))
         #expect(switchRequest("Enable tap to click")?.on == true)
@@ -84,7 +86,7 @@ private func isStuck(_ step: NextStep) -> Bool { if case .stuck = step { return 
 
     @Test("Without a model: one click, or the news that nothing is to be done")
     func cascade() throws {
-        func decide(_ on: Bool, _ task: String = "Turn off mute") throws -> PlannedAction? {
+        func decide(_ on: Bool, _ task: String = "Turn off mute", label: String = "Mute") throws -> PlannedAction? {
             var model: (any Model)? = nil
             var timings = Timings()
             let args = ActArgs(
@@ -92,10 +94,12 @@ private func isStuck(_ step: NextStep) -> Bool { if case .stuck = step { return 
                 model: URL(fileURLWithPath: "/model"), litertLib: nil, dispatchDir: nil
             )
             return try cascadeDecide(
-                args, elements: [toggle("Mute", on)], frontApp: nil, model: &model, timings: &timings,
+                args, elements: [toggle(label, on)], frontApp: nil, model: &model, timings: &timings,
                 totalStarted: DispatchTime.now()
             ).actions.first
         }
+        guard case .click? = try decide(true, "Bluetooth'u kapat", label: "Bluetooth") else { Issue.record("no click"); return }
+        guard case .answer? = try decide(false, "Bluetooth'u kapat", label: "Bluetooth") else { Issue.record("no answer"); return }
         guard case .click? = try decide(true) else { Issue.record("no click"); return }
         guard case .answer("Mute is already off.")? = try decide(false) else { Issue.record("no answer"); return }
     }
