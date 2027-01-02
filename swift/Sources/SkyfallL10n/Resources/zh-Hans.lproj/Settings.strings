@@ -163,6 +163,7 @@
 "voice.parakeet.detail" = "支持 25 种欧洲语言，包括英语、西班牙语、德语、法语和波兰语 · 听不懂中文";
 "voice.qwen3ASR.detail" = "支持中英文及混说";
 "voice.peelListen.detail" = "仅支持英语 · 体积小、速度快";
+"voice.fluid.detail" = "本地 FluidAudio 模型 · 通过 skyfall-setup-voice 安装";
 "voice.replies" = "回复";
 "voice.speak" = "朗读回复";
 "voice.speak.detail" = "Skyfall 会读出回答。";
@@ -246,6 +247,9 @@
 "voice.default" = "系统默认";
 "voice.disconnected" = "未连接";
 "voice.disconnected.detail" = "麦克风未连接。重新连接前，Skyfall 会使用系统默认麦克风。";
+"voice.hint" = "语言提示";
+"voice.hint.detail" = "优先使用此语言的书写系统。混用多种文字时请选择“无”。";
+"voice.hint.none" = "无";
 "voice.language" = "识别语言";
 "voice.language.parakeet" = "Parakeet 会自动检测语言，听不懂中文、日语和韩语。";
 "voice.language.qwen3ASR" = "Qwen3-ASR 自动识别中文、英文及中英混说。";

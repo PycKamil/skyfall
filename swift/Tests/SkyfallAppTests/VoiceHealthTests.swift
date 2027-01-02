@@ -1,4 +1,5 @@
 import Foundation
+import SkyfallL10n
 import SkyfallSession
 import Testing
 @testable import SkyfallApp
@@ -31,6 +32,53 @@ import Testing
         #expect(snapshot.isAttending(wakes: true))
         VoiceHealth.clearMissing(&snapshot)
         #expect(!snapshot.isAttending(wakes: true))
+    }
+
+    @Test("A missing FluidAudio model names the setup command, in every language", arguments: UILanguage.available.map(L10n.init))
+    func missingFluidModel(_ l10n: L10n) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("none-\(UUID().uuidString)")
+        let failed = SessionEvent.voiceFailed(
+            "voice stack unavailable (sherpa-onnx dylib, FluidAudio model or Silero VAD missing)")
+        var snapshot = SessionSnapshot()
+        snapshot.apply(failed)
+        #expect(snapshot.isVoiceMissingError)
+        if l10n.language != .english {
+            #expect(SessionDisplay(l10n).status(snapshot) != snapshot.statusText)
+        }
+        VoiceHealth(l10n: l10n, hasFluidModel: { _ in false })
+            .process(failed, snapshot: &snapshot, modelsRoot: root, engine: .ultra)
+        #expect(snapshot.statusText?.contains("Parakeet Ultra") == true)
+        #expect(snapshot.statusText?.contains("skyfall-setup-voice ultra") == true)
+        VoiceHealth.clearMissing(&snapshot)
+        #expect(snapshot.statusText == nil && !snapshot.statusIsError)
+    }
+
+    @Test("A FluidAudio model that does not load keeps its reason until the next try")
+    func fluidLoadFailure() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        // Everything is there, so nothing can be called missing.
+        for path in ["voice/sherpa-onnx/runtime/lib/libsherpa-onnx-c-api.dylib", "voice/silero_vad_v5.onnx"] {
+            let file = root.appendingPathComponent(path)
+            try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([1]).write(to: file)
+        }
+        let present: (VoiceEngineKind) -> Bool = { _ in true }
+        try #require(VoiceHealth.missingVoiceParts(modelsRoot: root, engine: .redux, hasFluidModel: present).isEmpty)
+
+        let message = "FluidAudio speech model failed to load (cache does not match: /models/redux)"
+        let failed = SessionEvent.voiceFailed(message)
+        var snapshot = SessionSnapshot()
+        snapshot.apply(failed)
+        VoiceHealth(hasFluidModel: present).process(failed, snapshot: &snapshot, modelsRoot: root, engine: .redux)
+        #expect(snapshot.statusText == message && snapshot.statusIsError)
+        for l10n in UILanguage.available.map(L10n.init) where l10n.language != .english {
+            let shown = SessionDisplay(l10n).status(snapshot)
+            #expect(shown != message && shown?.contains("/models/redux") == true)
+        }
+        VoiceHealth.clearMissing(&snapshot)
+        #expect(snapshot.statusText == nil && !snapshot.statusIsError)
     }
 
     @Test("A dead microphone is reported after a failed request, once its card has gone")

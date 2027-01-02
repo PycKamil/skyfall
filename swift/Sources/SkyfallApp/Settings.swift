@@ -738,7 +738,11 @@ private struct SettingsPane: View {
                 engine: $voiceEngine, library: library, state: library?.state ?? OnboardingState(),
                 showModels: { showModels(.speech) }
             )
-            SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
+            if voiceEngine == .ultra || voiceEngine == .redux {
+                FluidLanguageRow(onChange: onSpeechLanguageChange)
+            } else if voiceEngine != .phonon2 {
+                SpeechLanguageRow(engine: voiceEngine, onChange: onSpeechLanguageChange)
+            }
         }
         Section(l10n.string("voice.replies", table: .settings)) {
             Toggle(isOn: $speakReplies) {
@@ -945,19 +949,21 @@ private struct ModelUpdateRow: View {
 extension VoiceEngineKind {
     /// Its short name and what it is good at, the same in Voice and Models.
     func title(l10n: L10n) -> String {
-        let key = switch self {
+        let key: String? = switch self {
         case .parakeet: "models.parakeet"
         case .qwen3ASR: "models.qwen3"
+        case .ultra, .redux, .phonon2: nil
         case .peelListen: "models.peel"
         case .appleSpeechAnalyzer: "voice.apple"
         }
-        return l10n.string(key, table: .settings)
+        return key.map { l10n.string($0, table: .settings) } ?? displayName
     }
 
     func detail(l10n: L10n) -> String {
         let key = switch self {
         case .parakeet: "voice.parakeet.detail"
         case .qwen3ASR: "voice.qwen3ASR.detail"
+        case .ultra, .redux, .phonon2: "voice.fluid.detail"
         case .peelListen: "voice.peelListen.detail"
         case .appleSpeechAnalyzer: "voice.apple.detail"
         }
@@ -975,11 +981,14 @@ struct SpeechEngineRows: View {
     @ObservedObject var state: OnboardingState
     let showModels: () -> Void
 
+    @State private var usableFluidEngines: Set<VoiceEngineKind> = []
+
     var body: some View {
-        let missing = VoiceEngineKind.allCases.filter { library?.isReady($0) == false }
+        let missing = VoiceEngineKind.allCases.filter { !$0.isFluid && library?.isReady($0) == false }
+        let offered = VoiceEngineKind.offered(usable: usableFluidEngines, selected: engine)
         Picker(selection: $engine) {
             // The chosen one stays listed when its files are gone.
-            ForEach(VoiceEngineKind.allCases.filter { !missing.contains($0) || $0 == engine }, id: \.self) { kind in
+            ForEach(offered.filter { !missing.contains($0) || $0 == engine }, id: \.self) { kind in
                 Text(kind.title(l10n: l10n)).tag(kind)
             }
         } label: {
@@ -992,6 +1001,10 @@ struct SpeechEngineRows: View {
             }
         }
         .pickerStyle(.menu)
+        .task {
+            let root = SkyfallCore.modelRoot()
+            usableFluidEngines = await Task.detached { VoiceEngineKind.usableFluidEngines(modelsRoot: root) }.value
+        }
         if !missing.isEmpty {
             LabeledContent {
                 Button(l10n.string("reply.get", table: .settings), action: showModels)

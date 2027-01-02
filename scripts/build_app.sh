@@ -106,6 +106,13 @@ fi
 	exit 1
 }
 
+# Check the pinned dependency's notices before replacing a working bundle.
+fluid="$root/swift/.build/checkouts/FluidAudio"
+for notice in "$fluid/LICENSE" "$fluid/ThirdPartyLicenses/fastcluster-LICENSE.md" \
+    "$root/THIRD_PARTY_NOTICES.md" "$root/licenses/Phonon-2-NOTICE.txt"; do
+	[[ -s "$notice" ]] || { echo "missing required notice: $notice" >&2; exit 1; }
+done
+
 echo "==> assembling $app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
@@ -117,6 +124,14 @@ cp "$onnxruntime_dylib" "$app/Contents/Frameworks/libonnxruntime.dylib"
 cp "$icon" "$app/Contents/Resources/AppIcon.icns"
 cp "$root/config/models.lock" "$app/Contents/Resources/models.lock"
 cp "$root/keymap.json" "$app/Contents/Resources/keymap.json"
+
+# Preserve relative links from the notice index, outside the model cache.
+resources="$app/Contents/Resources"
+mkdir -p "$resources/licenses"
+cp "$root/THIRD_PARTY_NOTICES.md" "$resources/"
+cp "$root/licenses/Phonon-2-NOTICE.txt" "$resources/licenses/"
+cp "$fluid/LICENSE" "$resources/licenses/FluidAudio-LICENSE.txt"
+cp -R "$fluid/ThirdPartyLicenses" "$resources/licenses/FluidAudio-ThirdPartyLicenses"
 
 # SwiftPM resource bundles (e.g. skyfall_SkyfallOnboarding.bundle, which
 # holds the onboarding welcome-screen icon mark). Bundle.module resolves

@@ -17,6 +17,7 @@ let package = Package(
         .executable(name: "SkyfallFixtureApp", targets: ["SkyfallFixtureApp"]),
     ],
     dependencies: [
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.7", traits: []),
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.5.0"),
         // Replaces the installed app: exact, so a new version is read first.
         .package(url: "https://github.com/mxcl/AppUpdater", exact: "4.2.2"),
@@ -24,6 +25,7 @@ let package = Package(
         .package(url: "https://github.com/PycKamil/swift-aec3", exact: "0.1.0"),
     ],
     targets: [
+        .executableTarget(name: "skyfall-setup-voice", dependencies: ["SkyfallCore", "SkyfallSession", "SkyfallOnboarding"]),
         .target(name: "SkyfallLiteRT"),
         .target(name: "SkyfallCore", dependencies: ["SkyfallLiteRT"]),
         // Pinned sherpa-onnx c-api.h (v2.0.4) as an imported C target: the
@@ -73,7 +75,7 @@ let package = Package(
             resources: [.copy("Resources/app_icon_mark.png")]
         ),
         // Round 7: the session layer and the agent app.
-        .target(name: "SkyfallSession", dependencies: ["SkyfallCore", "SkyfallVoice"]),
+        .target(name: "SkyfallSession", dependencies: ["SkyfallCore", "SkyfallVoice", "FluidAudio"]),
         .executableTarget(name: "SkyfallApp", dependencies: [
             "SkyfallSession", "SkyfallOnboarding", "SkyfallVoice", "SkyfallL10n",
             .product(name: "AppUpdater", package: "AppUpdater"),

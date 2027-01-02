@@ -29,6 +29,7 @@
 "voice.peelListen" = "Peel Listen 음성 모델";
 "voice.detector" = "음성 감지기";
 "voice.missing" = "음성 꺼짐: %@ 설치 안 됨. 설정 › 모델에서 다운로드하세요";
+"voice.fluid.missing" = "음성 꺼짐: %@ 설치 안 됨. skyfall-setup-voice %@ 명령을 실행하세요";
 "voice.microphone" = "마이크";
 "voice.lidClosed" = "소리 없음: 덮개를 닫아 꺼진 마이크입니다(%@). 설정 › 음성에서 다른 마이크를 선택하세요.";
 "voice.silence" = "%@에서 소리가 들어오지 않습니다. 설정 › 음성에서 확인하세요.";

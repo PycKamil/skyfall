@@ -20,11 +20,16 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
     case qwen3ASR
     /// Peel Listen 1 (71 MB) via sherpa-onnx, English only.
     case peelListen
+    /// Parakeet Ultra, Parakeet Redux and Phonon-2 (English) via FluidAudio.
+    case ultra, redux, phonon2
     /// Apple's on-device SpeechAnalyzer + DictationTranscriber.
     case appleSpeechAnalyzer
 
     public var displayName: String {
         switch self {
+        case .ultra: return "Parakeet Ultra"
+        case .redux: return "Parakeet Redux"
+        case .phonon2: return "Phonon-2 (English)"
         case .parakeet: return "Parakeet TDT 0.6B int8"
         case .qwen3ASR: return "Qwen3-ASR 0.6B int8"
         case .peelListen: return "Peel Listen 1 int8"
@@ -34,6 +39,7 @@ public enum VoiceEngineKind: String, Sendable, CaseIterable {
 
     public var detail: String {
         switch self {
+        case .ultra, .redux, .phonon2: return "FluidAudio · requires a local Core ML model"
         case .parakeet: return "Recommended · 25 European languages, needs a download"
         case .qwen3ASR: return "Mandarin, English and mixed speech · needs a download"
         case .peelListen: return "English only · small and fast, needs a download"
@@ -135,6 +141,16 @@ public struct VoiceSettings {
     public var speechLanguage: String {
         get { defaults.string(forKey: Self.speechLanguageKey) ?? Self.defaultSpeechLanguage }
         nonmutating set { defaults.set(newValue, forKey: Self.speechLanguageKey) }
+    }
+
+    /// Separate from Apple's locale. An empty code disables script filtering.
+    public var fluidLanguage: String {
+        get {
+            if let saved = defaults.string(forKey: "skyfall.fluidLanguage"),
+               saved.isEmpty || Self.hintLanguages.contains(saved) { return saved }
+            return Self.defaultFluidLanguage
+        }
+        nonmutating set { defaults.set(newValue, forKey: "skyfall.fluidLanguage") }
     }
 
     public var replyEngine: ReplyVoiceEngine {

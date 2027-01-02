@@ -163,6 +163,7 @@
 "voice.parakeet.detail" = "영어, 스페인어, 독일어, 프랑스어, 폴란드어 등 유럽 언어 25개 · 한국어를 지원하지 않으므로 한국어로 말하려면 Apple SpeechAnalyzer 선택";
 "voice.qwen3ASR.detail" = "중국어(표준어), 영어, 두 언어를 섞은 말";
 "voice.peelListen.detail" = "영어 전용 · 작고 빠름";
+"voice.fluid.detail" = "로컬 FluidAudio 모델 · skyfall-setup-voice로 설치";
 "voice.replies" = "답변";
 "voice.speak" = "답변 읽어주기";
 "voice.speak.detail" = "Skyfall이 답변을 소리 내어 읽습니다.";
@@ -246,6 +247,9 @@
 "voice.default" = "시스템 기본값";
 "voice.disconnected" = "연결 안 됨";
 "voice.disconnected.detail" = "연결되어 있지 않습니다. 다시 연결될 때까지 시스템 기본값을 사용합니다.";
+"voice.hint" = "언어 힌트";
+"voice.hint.detail" = "이 언어의 문자 체계를 우선합니다. 여러 문자 체계를 함께 사용할 때는 없음을 선택하세요.";
+"voice.hint.none" = "없음";
 "voice.language" = "언어";
 "voice.language.parakeet" = "Parakeet은 언어를 자동으로 감지합니다. 한국어, 중국어, 일본어는 인식하지 못합니다.";
 "voice.language.qwen3ASR" = "Qwen3-ASR은 중국어(표준어), 영어, 두 언어를 섞은 말을 자동으로 감지합니다.";
