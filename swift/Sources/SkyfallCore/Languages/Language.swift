@@ -39,7 +39,7 @@ public struct Language: Sendable {
     /// (Commands.swift); empty for English itself.
     var commands = CommandWords()
 
-    public static let all: [Language] = [.english, .korean, .chinese, .spanish, .polish, .french]
+    public static let all: [Language] = [.english, .korean, .chinese, .spanish, .polish, .french, .vietnamese]
     /// The codes of all but English, which the names in an app itself are in.
     static let translated = all.map(\.code).filter { $0 != "en" }
 }
@@ -75,8 +75,14 @@ struct UseApp: Sendable {
     /// What the label names between them.
     func appName(in label: [String]) -> String? {
         guard label.count > 1 else { return nil }
-        if before.contains(label[0]) { return label.dropFirst().joined(separator: " ") }
-        if after.contains(label[label.count - 1]) { return label.dropLast().joined(separator: " ") }
+        let said = label.joined(separator: " ")
+        // "Sử dụng Safari": the word before the name may be two words.
+        if let word = before.filter({ said.hasPrefix($0 + " ") }).max(by: { $0.count < $1.count }) {
+            return String(said.dropFirst(word.count + 1))
+        }
+        if let word = after.filter({ said.hasSuffix(" " + $0) }).max(by: { $0.count < $1.count }) {
+            return String(said.dropLast(word.count + 1))
+        }
         return nil
     }
 }

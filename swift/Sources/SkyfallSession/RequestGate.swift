@@ -27,11 +27,14 @@ enum RequestGate {
         // "Right, delete it") - see `acknowledgedRight`.
     ].map { tokens($0.joined(separator: " ")) }
 
-    /// A yes/no answer to a pending confirmation or ask.
-    /// Single-word affirmations and negations only — multi-word phrases like
-    /// "go ahead" are handled separately in the confirmation path.
+    /// A yes/no answer to a pending confirmation or ask. English multi-word
+    /// phrases like "go ahead" are handled separately in the confirmation
+    /// path; a language whose yes is two words ("đồng ý") brings it here.
     static let answerWords = Language.all.reduce(into: Set<String>()) {
-        $0.formUnion($1.answers.yes.union($1.answers.no))
+        $0.formUnion($1.answers.yes.union($1.answers.no).filter { !$0.contains(" ") })
+    }
+    static let answerPhrases: [[String]] = Language.all.flatMap {
+        $0.answers.yes.union($0.answers.no).filter { $0.contains(" ") }.map { tokens($0) }
     }
 
     /// Words a final can end on and still be mid-phrase ("Show me", "And
@@ -143,10 +146,21 @@ enum RequestGate {
         return kept.isEmpty ? toks[index...].joined(separator: " ") : String(kept)
     }
 
-    /// A yes/no answer: every word is an answer word.
+    /// A yes/no answer: every word is an answer word or part of one.
     static func isAnswer(_ text: String) -> Bool {
         let toks = tokens(text)
-        return !toks.isEmpty && toks.allSatisfy { answerWords.contains($0) }
+        guard !toks.isEmpty else { return false }
+        var index = 0
+        while index < toks.count {
+            if let phrase = answerPhrases.first(where: { toks[index...].starts(with: $0) }) {
+                index += phrase.count
+            } else if answerWords.contains(toks[index]) {
+                index += 1
+            } else {
+                return false
+            }
+        }
+        return true
     }
 
     /// A yes of more than one word.
@@ -155,7 +169,12 @@ enum RequestGate {
             .contains(text.lowercased().trimmingCharacters(in: .punctuationCharacters))
     }
 
-    private static let negativeWords = Language.all.reduce(into: Set(["cancel", "dont"])) { $0.formUnion($1.answers.no) }
+    private static let negativeWords = Language.all.reduce(into: Set(["cancel", "dont"])) {
+        $0.formUnion($1.answers.no.filter { !$0.contains(" ") })
+    }
+    private static let negativePhrases: [[String]] = Language.all.flatMap {
+        $0.answers.no.filter { $0.contains(" ") }.map { tokens($0) }
+    }
     /// Tokens of "don't", "do not", "never mind" and "not now".
     private static let negativePairs = [["don", "t"], ["do", "not"], ["never", "mind"], ["not", "now"]]
 
@@ -165,6 +184,9 @@ enum RequestGate {
         let toks = tokens(text)
         return toks.contains(where: negativeWords.contains)
             || zip(toks, toks.dropFirst()).contains { negativePairs.contains([$0, $1]) }
+            || toks.indices.contains { index in
+                negativePhrases.contains { toks[index...].starts(with: $0) }
+            }
     }
 
     private static let stopPhrases = SkyfallVoice.STOP_WORDS.map { [$0] }

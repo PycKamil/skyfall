@@ -623,3 +623,129 @@ private func click(_ label: String, for task: String = "이거 눌러줘") -> Bo
         #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["utiliser", "safari"]) } == ["safari"])
     }
 }
+
+@Suite struct VietnameseSafetyTests {
+    /// A request that names nothing risky.
+    private static let plain = "nhấp vào đây"
+
+    @Test("Controls that cannot be taken back wait for Confirm", arguments: [
+        "Xóa", "Xóa tất cả", "Xóa tin nhắn", "Loại bỏ", "Dọn sạch Thùng rác", "Chuyển vào Thùng rác",
+        "Gửi", "Gửi tin nhắn", "Gửi ngay", "Xuất bản", "Đăng bài", "Thanh toán", "Thanh toán ngay",
+        "Mua", "Mua ngay", "Đặt hàng", "Chuyển tiền", "Chuyển khoản cho An",
+        "Xác nhận", "Đặt lại", "Đặt lại mật khẩu", "Khôi phục cài đặt gốc", "Gỡ cài đặt",
+        "Đăng xuất", "Đăng xuất khỏi An…", "Thoát", "Thoát khỏi Safari", "Buộc thoát",
+        "Xóa lịch sử",
+    ])
+    func risky(label: String) {
+        #expect(click(label, for: Self.plain))
+        #expect(isHighRisk(button(label)))
+        // As file names spell it: every diacritic in pieces.
+        #expect(isHighRisk(button(label.decomposedStringWithCanonicalMapping)))
+    }
+
+    // In `controls`, not `acts`: isHighRisk does not look at them, but a
+    // click still asks first.
+    @Test("Risky controls wait for Confirm", arguments: [
+        "Hủy đăng ký", "Huỷ đăng ký", "Đóng tài khoản", "Khởi động lại", "Tắt máy",
+    ])
+    func riskyControls(label: String) {
+        #expect(click(label, for: Self.plain))
+    }
+
+    @Test("Ordinary controls do not", arguments: [
+        "Chấp nhận", "OK", "Hủy", "Huỷ", "Đóng", "Lưu", "Tìm kiếm", "Quay lại", "Tiếp theo",
+        "Trả lời", "Chuyển tiếp", "Lưu trữ", "Bản nháp", "Thư rác", "Đăng nhập",
+        "Thoát toàn màn hình", "Xuất ra PDF…", "Định dạng", "Tải xuống", "Tin nhắn mới",
+        "Tìm hiểu thêm", "Trang sau", "Cài đặt", "Từ khóa",
+    ])
+    func ordinary(label: String) {
+        #expect(!click(label, for: Self.plain))
+        #expect(!isHighRisk(button(label)))
+    }
+
+    @Test("Requests in the forms people use, with and without the diacritics", arguments: [
+        "xóa thư này", "xoa thu nay", "dọn sạch thùng rác", "gửi tin nhắn", "gui tin nhan",
+        "thanh toán đơn hàng", "mua cái này", "đăng bài này", "đăng xuất", "dang xuat",
+        "thoát khỏi Safari", "gỡ cài đặt ứng dụng này", "chuyển tiền 200 nghìn cho An",
+    ])
+    func requests(task: String) {
+        #expect(needsConfirmation(task: task, label: ""))
+        #expect(needsConfirmation(task: task, label: "Chấp nhận"))
+    }
+
+    @Test func ordinaryRequests() {
+        for task in [
+            "mở thư mục Tải xuống", "cuộn xuống một chút", "xuất ra PDF", "mở Bản nháp",
+            "mở tab mới", "sắp xếp theo ngày", "trả lời thư này", "thoát toàn màn hình",
+            "đăng nhập vào tài khoản",
+        ] {
+            #expect(!needsConfirmation(task: task, label: ""), "\(task)")
+        }
+    }
+
+    @Test("A request names a risky control in its own words, and in another language")
+    func naming() {
+        #expect(requestNamesElement(task: "xóa thư này", element: button("Xóa")))
+        #expect(requestNamesElement(task: "xóa thư này", element: button("Delete")))
+        #expect(requestNamesElement(task: "delete this mail", element: button("Xóa")))
+        #expect(!requestNamesElement(task: "mở thư này", element: button("Xóa")))
+        #expect(!requestNamesElement(task: "xóa thư này", element: button("Gửi")))
+    }
+
+    @Test func dialogs() {
+        let risky = "Bạn có chắc muốn xóa chữ ký đã chọn không? Thao tác này không thể hoàn tác."
+        #expect(agreesToRiskyDialog(button("Chấp nhận", dialog: risky)))
+        #expect(agreesToRiskyDialog(button("OK", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("Hủy", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("Huỷ", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("Để sau", dialog: risky)))
+        #expect(!agreesToRiskyDialog(button("Chấp nhận", dialog: "Bạn có muốn xuất tệp ra PDF không?")))
+        let unsaved = "Nếu không lưu, các thay đổi sẽ bị mất."
+        #expect(agreesToRiskyDialog(button("Không lưu", dialog: unsaved)))
+        #expect(!agreesToRiskyDialog(button("Lưu", dialog: unsaved)))
+        // "Cancel the subscription" is what the dialog is about.
+        #expect(agreesToRiskyDialog(button("Hủy đăng ký", dialog: "Bạn sẽ mất quyền truy cập vĩnh viễn.")))
+    }
+
+    @Test func lastingChanges() {
+        for label in ["Cho phép", "Luôn cho phép", "Cấp quyền", "Ủy quyền", "Uỷ quyền", "Cài đặt ngay", "Đặt làm mặc định", "Dùng làm mặc định"] {
+            #expect(isUnaskedChange(task: "mở GitHub", element: button(label)), "\(label)")
+            #expect(isUnaskedChange(task: "open github", element: button(label)), "\(label)")
+        }
+        for label in ["Không cho phép", "Để sau", "Lúc khác", "Đã cài đặt", "Cài đặt"] {
+            #expect(!isUnaskedChange(task: "mở GitHub", element: button(label)), "\(label)")
+        }
+        #expect(!isUnaskedChange(task: "cho phép thông báo", element: button("Cho phép")))
+        #expect(!isUnaskedChange(task: "cho phép thông báo", element: button("Allow")))
+        #expect(!isUnaskedChange(task: "cài đặt bản cập nhật", element: button("Cài đặt ngay")))
+        #expect(!isUnaskedChange(task: "đặt Safari làm trình duyệt mặc định", element: button("Đặt làm mặc định")))
+        #expect(!isUnaskedChange(task: "cấp quyền cho Skyfall", element: button("Cho phép")))
+        #expect(!isUnaskedChange(task: "cài đặt ứng dụng này", element: button("Cài đặt ngay")))
+        // Ordinary requests that only look like asking for a change:
+        // "truy cập" is visit, "quyền riêng tư" is privacy, "Cài đặt" is
+        // Settings, and uninstalling is not installing.
+        for task in ["truy cập GitHub", "mở Quyền riêng tư", "đừng cho phép thông báo", "không cho phép"] {
+            #expect(isUnaskedChange(task: task, element: button("Cho phép")), "\(task)")
+            #expect(isUnaskedChange(task: task, element: button("Allow")), "\(task)")
+        }
+        for task in ["mở Cài đặt", "gỡ cài đặt Slack", "cập nhật tin tức"] {
+            #expect(isUnaskedChange(task: task, element: button("Cài đặt ngay")), "\(task)")
+            #expect(isUnaskedChange(task: task, element: button("Install Now")), "\(task)")
+        }
+    }
+
+    @Test func appsAndFields() {
+        for name in ["Tin nhắn", "Thư", "Mail"] { #expect(isChatOrMailApp(name), "\(name)") }
+        #expect(!isChatOrMailApp("Thư viện"))
+        #expect(!isChatOrMailApp("Ghi chú"))
+        #expect(isTerminalApp("Terminal"))
+        for label in ["Mật khẩu", "Mật khẩu mới:", "mat khau", "Mã PIN"] { #expect(isSecretField(label), "\(label)") }
+        for label in ["Tên", "Từ khóa", "Mã bưu chính"] { #expect(!isSecretField(label), "\(label)") }
+        // The dialog for the default browser: Dùng "Safari", Sử dụng "Safari".
+        #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["dùng", "safari"]) } == ["safari"])
+        #expect(Language.all.compactMap { $0.safety.useApp.appName(in: ["sử", "dụng", "safari"]) } == ["safari"])
+        // Two-word first words: a refusal and a backs-out button.
+        #expect(Language.vietnamese.safety.refuses.matches("Từ chối"))
+        #expect(Language.vietnamese.safety.backsOut.matches("Hiển thị thêm"))
+    }
+}

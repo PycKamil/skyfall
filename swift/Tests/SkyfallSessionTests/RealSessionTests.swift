@@ -736,6 +736,13 @@ final class FakeModel: Model, @unchecked Sendable {
         }
         // "si" is also "if": a yes only when it is all that was said.
         for text in ["si abres el correo", "sí, abre Mail"] { #expect(!RequestGate.isAnswer(text), "\(text)") }
+        for text in ["đồng ý", "xác nhận", "chắc chắn", "đúng rồi", "làm đi", "tiếp tục"] {
+            #expect(RequestGate.isAnswer(text), "\(text)")
+            #expect(!RequestGate.isNegative(text), "\(text)")
+        }
+        #expect(!RequestGate.isAnswer("đồng ý mở thư"))
+        #expect(RequestGate.isNegative("không đâu"))
+        #expect(RequestGate.isNegative("hủy bỏ"))
         #expect(RequestGate.isNegative("sí, no, cancela"))
         #expect(!RequestGate.isNegative("sí, claro"))
         for text in ["para", "¡Para ya!", "No, detente por favor.", "Alto ahí", "cancela eso", "espera", "no importa"] {

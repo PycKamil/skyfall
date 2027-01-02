@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Vietnamese:** Settings › General › Interface Language has Vietnamese, and Skyfall
+  follows macOS there. Requests, instant commands and the check for risky buttons
+  know Vietnamese too.
 - **Connect T3 Code in Settings › Agents:** Skyfall detects T3 Code on this Mac and adds or
   removes its `mcpServers.skyfall` stdio entry in `~/.t3/userdata/settings.json` (respecting
   `T3CODE_HOME`), keeping unrelated settings and permissions untouched.

@@ -10,7 +10,7 @@ import Foundation
 struct WordList: Sendable {
     /// The whole text.
     var exact: [String] = []
-    /// The first word of the text.
+    /// The first word or phrase of the text.
     var first: [String] = []
     /// Whole words or phrases the text begins with.
     var openings: [String] = []
@@ -28,11 +28,17 @@ struct WordList: Sendable {
     /// digits: "don t save".
     func matches(_ text: NormalizedText) -> Bool {
         let text = text.value
-        if exact.contains(text) { return true }
-        if !first.isEmpty, let word = text.split(separator: " ").first, first.contains(String(word)) { return true }
-        if openings.contains(where: { "\(text) ".hasPrefix("\($0) ") }) { return true }
+        // An excepted phrase ("don't allow") is taken out whole before the
+        // words in it are looked for; `parts` below keeps its own removal,
+        // inside longer words too.
+        var rest = " \(text) "
+        for phrase in except { rest = rest.replacingOccurrences(of: " \(phrase) ", with: " ") }
+        let whole = rest.trimmingCharacters(in: .whitespaces)
+        if exact.contains(whole) { return true }
+        if first.contains(where: { "\(whole) ".hasPrefix("\($0) ") }) { return true }
+        if openings.contains(where: { "\(whole) ".hasPrefix("\($0) ") }) { return true }
         if !words.isEmpty {
-            let padded = " \(text) "
+            let padded = " \(whole) "
             if words.contains(where: { padded.contains(" \($0) ") }) { return true }
         }
         guard parts.contains(where: text.contains) else { return false }
