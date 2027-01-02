@@ -1,0 +1,16 @@
+"appName" = "Skyfall";
+"ok" = "Tamam";
+"cancel" = "Vazgeç";
+"confirm" = "Onayla";
+"close" = "Kapat";
+"stop" = "Durdur";
+"resume" = "Sürdür";
+"undo" = "Geri Al";
+"yes" = "Evet";
+"no" = "Hayır";
+"allow" = "İzin Ver";
+"mute" = "Mikrofonu kapat";
+"unmute" = "Mikrofonu aç";
+"request" = "İstek";
+"typeRequest" = "Bir istek yazın…";
+"voiceInput" = "Sesli giriş";
