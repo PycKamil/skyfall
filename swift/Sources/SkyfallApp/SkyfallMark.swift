@@ -28,6 +28,8 @@ struct SkyfallMarkView: View {
     var activity: Activity
     /// Raw microphone RMS (the `inputLevel` event).
     var rms: Double = 0
+    /// The live level, in place of `rms`. Not observed: each frame reads it.
+    var meter: MicMeter?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var motion = MarkMotion()
@@ -40,7 +42,7 @@ struct SkyfallMarkView: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !animates)) { timeline in
             let frame = motion.step(
                 to: timeline.date,
-                target: activity == .listening ? MicLevel.display(rms: rms) : 0,
+                target: activity == .listening ? MicLevel.display(rms: meter?.rms ?? rms) : 0,
                 activity: activity,
                 drift: !reduceMotion
             )

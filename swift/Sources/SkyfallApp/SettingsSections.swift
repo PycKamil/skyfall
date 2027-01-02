@@ -254,6 +254,13 @@ struct IgnoreMacSoundRow: View {
     }
 }
 
+/// Observes the level by itself, so that the rows around it are left alone.
+private struct MicLevelBar: View {
+    @ObservedObject var meter: MicMeter
+
+    var body: some View { ProgressView(value: MicLevel.display(rms: meter.rms)) }
+}
+
 struct MicrophoneRows: View {
     @Environment(\.l10n) private var l10n
     @ObservedObject var store: SnapshotStore
@@ -280,7 +287,7 @@ struct MicrophoneRows: View {
         }
         LabeledContent(l10n.string("voice.level", table: .settings)) {
             if store.snapshot.micEnabled {
-                ProgressView(value: MicLevel.display(rms: store.snapshot.inputLevel))
+                MicLevelBar(meter: store.meter)
                     .frame(width: 180)
                     .accessibilityLabel(l10n.string("voice.level", table: .settings))
             } else {

@@ -32,6 +32,35 @@ import SkyfallSession
 @MainActor
 final class SnapshotStore: ObservableObject {
     @Published var snapshot = SessionSnapshot()
+    let meter = MicMeter()
+
+    /// Folds `event` into the snapshot. The microphone's level goes to `meter`
+    /// alone: each change of the snapshot lays out every panel again, and a
+    /// level comes many times a second for as long as Skyfall listens.
+    func apply(_ event: SessionEvent) {
+        if case let .inputLevel(level) = event {
+            meter.rms = level
+        } else {
+            snapshot.apply(event)
+        }
+    }
+
+    /// Lets `change` adjust the status line; publishes only when it did.
+    func adjustStatus(_ change: (inout SessionSnapshot) -> Void) {
+        var changed = snapshot
+        change(&changed)
+        guard changed.statusText != snapshot.statusText || changed.statusIsError != snapshot.statusIsError
+            || changed.isVoiceMissingError != snapshot.isVoiceMissingError
+        else { return }
+        snapshot = changed
+    }
+}
+
+/// The microphone's latest level, for the views that show it.
+@MainActor
+final class MicMeter: ObservableObject {
+    /// Raw RMS (the `inputLevel` event).
+    @Published var rms = 0.0
 }
 
 // MARK: - Panels
@@ -158,6 +187,8 @@ final class PanelController {
     private let barSizer: NSHostingView<PanelRoot<SkyfallBarView>>
     /// The bar as last unfolded; it keeps its content while it folds.
     private var bar: SkyfallBarView
+    /// The bar of the last update: shown once the fold is over.
+    private var newestBar: SkyfallBarView
     private var barExpanded = false
     /// Folding: the panel keeps the bar's size until the orb is all that is left.
     private var foldTask: Task<Void, Never>?
@@ -236,6 +267,7 @@ final class PanelController {
             onStop: { PanelController.stopRequested?() }
         )
         bar = barView
+        newestBar = barView
         barSizer = NSHostingView(rootView: root(barView))
         let folded = FoldingBarView(
             bar: barView, expanded: false,
@@ -304,6 +336,7 @@ final class PanelController {
         bar: SkyfallBarView, card: SkyfallCardView, pointer: PointerPreviewView?,
         targetPid: Int32, hasPointer: Bool
     ) {
+        newestBar = bar
         if bar.isExpanded {
             foldTask?.cancel()
             foldTask = nil
@@ -314,6 +347,8 @@ final class PanelController {
                 try? await Task.sleep(for: Self.foldTime)
                 guard !Task.isCancelled, let self else { return }
                 self.foldTask = nil
+                // Nothing else may come to replace the bar that was kept.
+                self.bar = self.newestBar
                 self.relayout()
                 if self.hidesFolded { self.barPanel.orderOut(nil) }
                 self.releaseCardSpace()
@@ -459,6 +494,9 @@ final class PanelController {
         ripplePanel.orderFrontRegardless()
         rippleStore.addRipple(at: CGPoint(x: point.x - screen.origin.x, y: point.y - screen.origin.y))
     }
+
+    /// The bar that is on screen, folded or not.
+    var shownBar: SkyfallBarView { barHost.rootView.content.bar }
 
     var isBarUnfolded: Bool { barExpanded && barPanel.isVisible }
 
@@ -1409,12 +1447,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if demo { initialSnapshot.micEnabled = true }
         initialSnapshot.policy = liveSettings.policy
         store.snapshot = initialSnapshot
+        store.meter.rms = 0
         voiceHealth.reset()
         let checkVoice = !demo
         eventTask = Task { [weak self] in
             for await event in newSession.events {
                 guard !Task.isCancelled else { return }
-                self?.store.snapshot.apply(event)
+                self?.store.apply(event)
                 // A microphone that was still starting when typing began.
                 if case .state(.listening) = event, let self, self.typing.isOn, !self.settings.holdToTalk {
                     self.muteForTyping()
@@ -1437,12 +1476,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if checkVoice, let self {
                     // Missing voice models / a silent microphone: say so on
                     // the bar, with the fix.
-                    self.voiceHealth.process(
-                        event, snapshot: &self.store.snapshot,
-                        modelsRoot: SkyfallCore.modelRoot(),
-                        engine: self.settings.voiceEngine,
-                        holdToTalk: self.settings.holdToTalk
-                    )
+                    self.store.adjustStatus {
+                        self.voiceHealth.process(
+                            event, snapshot: &$0,
+                            modelsRoot: SkyfallCore.modelRoot(),
+                            engine: self.settings.voiceEngine,
+                            holdToTalk: self.settings.holdToTalk
+                        )
+                    }
                 }
                 if self?.logEvents == true {
                     // stderr: unbuffered, so the log keeps its order even
@@ -1632,6 +1673,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onResetPosition: { [weak self] in self?.panels.resetHUDPosition() },
             onToggleMic: { [weak self] in self?.toggleMute() }
         )
+        bar.meter = store.meter
         bar.typing = typing.takesStatusLine(snapshot)
         bar.onType = { [weak self] in self?.typeFromBar() }
         bar.idle = settings.idleBar
@@ -1913,8 +1955,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var showsIdleBar: Bool?
 
     @objc private func toggleBar() {
-        // Kept: the next update, 30 times a second while Skyfall listens,
-        // would bring it back.
+        // Kept: the next update would bring it back.
         showsIdleBar = !panels.barPanel.isVisible
         if showsIdleBar == false {
             endTyping()

@@ -18,6 +18,8 @@
 - **Fix:** "Schedule a meeting" in Calendar clicks Add Event, not Inbox.
 - **Fix:** An app that hangs holds Skyfall up for less time: it no longer asks again for each
   detail of a control when the app does not answer.
+- **Less work while listening:** the microphone's level only redraws the meter, not the bar
+  and the card with it.
 
 ## 0.4.1 — 2026-12-29
 
