@@ -280,6 +280,14 @@ public final class UnifiedVoiceSession {
         appleEngine?.updateScreenHints(terms)
     }
 
+    /// The words of a finished recording, beside what the microphone hears.
+    public func transcribe(_ samples: [Float]) async throws -> String {
+        guard let engine = parakeetEngine else { throw UnifiedVoiceSessionError.notStarted }
+        // A model may lose the last word when the sound ends with it.
+        let padded = samples + [Float](repeating: 0, count: 4800)
+        return try await Task.detached(priority: .userInitiated) { try await engine.transcribe(padded) }.value
+    }
+
     /// Flush buffered audio and emit any remaining utterance.
     public func flush() async {
         await feeder.drain()

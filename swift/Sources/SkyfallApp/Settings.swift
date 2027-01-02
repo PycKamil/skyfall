@@ -229,6 +229,7 @@ final class SettingsController {
     var onCheckForUpdates: (() -> Void)?
     var onActivationChange: ((VoiceActivation) -> Void)?
     var onTypeShortcutChange: ((TypeShortcut) -> Void)?
+    var onDictationKeys: ((_ recording: Bool) -> Void)?
     var onVoiceEngineChange: ((VoiceEngineKind) -> Void)?
     var onFasterAnswersChange: (() -> Void)?
     var onInputDeviceChange: (() -> Void)?
@@ -438,7 +439,8 @@ final class SettingsController {
             onReplyEngineChange: { [weak self] in self?.onReplyEngineChange?() },
             showModels: { [weak self] in self?.showModels($0) },
             onMicrophoneAllowed: { [weak self] in self?.onMicrophoneAllowed?() },
-            onOpenHistory: { [weak self] in self?.onOpenHistory?() }
+            onOpenHistory: { [weak self] in self?.onOpenHistory?() },
+            onDictationKeys: { [weak self] in self?.onDictationKeys?($0) }
         )
         .skyfallLocalization(l10n)
     }
@@ -501,6 +503,7 @@ private struct SettingsPane: View {
     let showModels: (ModelGroup) -> Void
     let onMicrophoneAllowed: () -> Void
     let onOpenHistory: () -> Void
+    let onDictationKeys: (_ recording: Bool) -> Void
 
     @State private var advancedThreshold = false
     @State private var languagePreference = UILanguagePreference.load()
@@ -733,6 +736,7 @@ private struct SettingsPane: View {
             activation: $activation, nameAlone: $wakesOnNameAlone, staysAwakeSeconds: $staysAwakeSeconds
         )
         .disabled(!micEnabled)
+        DictationSection(voiceEngine: voiceEngine, onKeys: onDictationKeys) { DictationCleanupRow() }
         Section(l10n.string("voice.speech", table: .settings)) {
             SpeechEngineRows(
                 engine: $voiceEngine, library: library, state: library?.state ?? OnboardingState(),

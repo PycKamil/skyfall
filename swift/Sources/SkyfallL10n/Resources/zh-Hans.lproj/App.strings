@@ -68,3 +68,8 @@
 "sample.searchWeb" = "搜索网页";
 "sample.newFolder" = "新建文件夹";
 "sample.share" = "共享";
+"dictation.menu.start" = "开始听写";
+"dictation.menu.stop" = "停止并输入";
+"dictation.menu.type" = "再次输入上次听写";
+"dictation.menu.copy" = "点按以拷贝";
+"dictation.menu.clear" = "清除这些内容";

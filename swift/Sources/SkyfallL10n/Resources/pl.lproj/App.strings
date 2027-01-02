@@ -68,3 +68,8 @@
 "sample.searchWeb" = "Szukaj w Internecie";
 "sample.newFolder" = "Nowy folder";
 "sample.share" = "Udostępnij";
+"dictation.menu.start" = "Zacznij dyktować";
+"dictation.menu.stop" = "Zakończ i wpisz";
+"dictation.menu.type" = "Wpisz ponownie ostatnie dyktowanie";
+"dictation.menu.copy" = "Kliknij, aby skopiować";
+"dictation.menu.clear" = "Wyczyść listę";

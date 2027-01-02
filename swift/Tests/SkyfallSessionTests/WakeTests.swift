@@ -57,6 +57,18 @@ import SkyfallCore
         #expect(requests(harness).count == 1)
     }
 
+    @Test("\"Dictate\" starts a dictation, never a request, and only with the name")
+    func dictate() async throws {
+        let harness = try makeHarness()
+        say("Dictate.", to: harness)
+        say("Skyfall, dictate.", to: harness)
+        say("Hey Skyfall, dictate, dear Anna.", to: harness)
+        try await harness.collector.waitUntil {
+            $0.compactMap { if case .dictate(let words) = $0 { words } else { nil } } == ["", "Dear Anna."]
+        }
+        #expect(requests(harness).isEmpty)
+    }
+
     @Test("The phrase, a pause, then the request; the wait ends by itself")
     func apart() async throws {
         let harness = try makeHarness()

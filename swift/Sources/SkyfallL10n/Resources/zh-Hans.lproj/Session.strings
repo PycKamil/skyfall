@@ -275,3 +275,19 @@
 "reason.noChange" = "我执行了“%@”，但屏幕没有变化。";
 "reason.noNext" = "我执行了“%@”，但不确定下一步该做什么。请检查操作是否已完成。";
 "reason.lookAgain" = "%@。请再查看一次。";
+// Dictation
+"dictation.recording.hold" = "正在听写。松开即可输入。";
+"dictation.recording.tap" = "正在听写。再按一次按键即可输入。按 Esc 取消。";
+"dictation.recording.voice" = "正在听写。停顿一下即可输入。按 Esc 取消。";
+"dictation.noWords" = "我没有听到任何内容。";
+"dictation.otherApp" = "另一个 App 来到了前台。你的话已复制：请按 ⌘V。";
+"dictation.passwordField" = "密码输入框已不在最前面。没有输入或复制任何内容。";
+"dictation.noCleanup" = "未经整理便已输入。Skyfall 的语言模型尚未就绪。";
+"dictation.error.busy" = "Skyfall 正在处理请求。请等它完成后再听写。";
+"dictation.error.noMicrophone" = "Skyfall 无法使用麦克风。请在“系统设置”›“隐私与安全性”›“麦克风”中允许。";
+"dictation.error.noSpeechModel" = "语音模型尚未就绪。请查看“设置”›“模型”。";
+"dictation.error.appleSpeech" = "听写不适用于 Apple 的语音模型。请在“设置”›“模型”中选择其他模型。";
+"dictation.error.blocked" = "Skyfall 已设为不在 %@ 中操作。你可以在“设置”›“操作”中更改。";
+"dictation.nothingYet" = "还没有可输入的听写内容。";
+"dictation.recording.ending" = "即将输入。继续说话则不会结束。";
+"dictation.typed" = "已输入。停顿会结束听写。";

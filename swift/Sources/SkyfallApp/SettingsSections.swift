@@ -29,6 +29,20 @@ private struct Footnote: View {
     }
 }
 
+// MARK: - Dictation
+
+struct DictationCleanupRow: View {
+    @Environment(\.l10n) private var l10n
+    @AppStorage(VoiceSettings.dictationCleanupKey) private var cleans = true
+
+    var body: some View {
+        Toggle(isOn: $cleans) {
+            Text(l10n.string("dictation.cleanup", table: .settings))
+            Text(l10n.string("dictation.cleanup.detail", table: .settings))
+        }
+    }
+}
+
 // MARK: - General
 
 struct StartAtLoginSection: View {

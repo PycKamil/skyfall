@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Dictate into any app:** record a key of your own in Settings › Voice, hold it and talk, or
+  say "Hey Skyfall, dictate". The bar shows your words; let go or pause, and they are typed
+  where your cursor is. You choose how long a pause is: 0.5, 1.5 or 3 seconds. Skyfall's
+  language model can take out ums and repeats first. The menu bar has your last ten
+  dictations, to type or copy again, until Skyfall quits. Names it gets wrong go in your own
+  word list.
 - **Connect T3 Code in Settings › Agents:** Skyfall detects T3 Code on this Mac and adds or
   removes its `mcpServers.skyfall` stdio entry in `~/.t3/userdata/settings.json` (respecting
   `T3CODE_HOME`), keeping unrelated settings and permissions untouched.

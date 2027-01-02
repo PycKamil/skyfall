@@ -139,7 +139,8 @@ public struct SkyfallBarView: View {
         AppIconView(
             actsEverywhere: snapshot.policy.actsEverywhere,
             level: snapshot.inputLevel,
-            muted: !snapshot.micEnabled,
+            // Dictation listens also when the microphone is off for requests.
+            muted: !snapshot.micEnabled && snapshot.dictating == nil,
             working: snapshot.state == .acting || snapshot.state == .stopping,
             folded: folded,
             awaitsPhrase: snapshot.awaitsPhrase,
@@ -257,13 +258,21 @@ public struct SkyfallBarView: View {
             if snapshot.state == .acting || snapshot.state == .stopping {
                 SpinnerView()
             }
-            Text(statusWords)
-                .font(.callout)
-                .foregroundStyle(snapshot.statusIsError ? Color.red : .primary)
-                // Errors can contain recovery instructions. Keep them readable
-                // even when the microphone disables hit testing and tooltips.
-                .lineLimit(snapshot.statusIsError ? nil : 3)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(statusWords)
+                    .font(.callout)
+                    .foregroundStyle(snapshot.statusIsError ? Color.red : .primary)
+                    // Errors can contain recovery instructions. Keep them readable
+                    // even when the microphone disables hit testing and tooltips.
+                    .lineLimit(snapshot.statusIsError ? nil : 3)
+                    .fixedSize(horizontal: false, vertical: true)
+                // Under the words: what ends the dictation.
+                if snapshot.dictating?.isEmpty == false {
+                    Text(dictationHint(l10n: l10n))
+                        .font(.caption)
+                        .foregroundStyle(snapshot.dictationEnding ? Color.orange : .secondary)
+                }
+            }
         }
         .accessibilityElement()
         .accessibilityLabel(statusWords)
@@ -271,13 +280,32 @@ public struct SkyfallBarView: View {
     }
 
     private func statusWords(l10n: L10n) -> String {
+        if let words = snapshot.dictating {
+            return words.isEmpty ? dictationHint(l10n: l10n) : Self.end(of: words)
+        }
         if let text = SessionDisplay(l10n).status(snapshot) { return text }
         let key = shownState == .listening && snapshot.awaitsPhrase ? "bar.wake" : "state." + shownState.rawValue
         return l10n.string(key, table: .session)
     }
 
+    private func dictationHint(l10n: L10n) -> String {
+        let key = snapshot.dictationEnding ? "ending" : snapshot.dictationWay.rawValue
+        return l10n.string("dictation.recording." + key, table: .session)
+    }
+
     private var shownState: SessionState {
         snapshot.state == .micMuted && snapshot.micEnabled ? .listening : snapshot.state
+    }
+
+    /// The last words, as many as fit on the bar's three lines.
+    static func end(of words: String, limit: Int = 150) -> String {
+        var room = limit
+        // Chinese and Korean letters are about twice as wide.
+        let count = words.reversed().prefix { room -= $0.isASCII ? 1 : 2; return room >= 0 }.count
+        guard count < words.count else { return words }
+        let end = words.suffix(count)
+        // Not from the middle of a word, where there are spaces.
+        return "\u{2026} " + (end.firstIndex(of: " ").map { end[$0...].dropFirst() } ?? end)
     }
 
     static func timerString(_ elapsed: TimeInterval, l10n: L10n = .english) -> String {

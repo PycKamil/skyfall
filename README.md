@@ -128,8 +128,13 @@ General also has start at login and the state of the three permissions. Actions 
 a list of apps Skyfall never opens, clicks or types in, whatever the policy; it can
 still read them. Voice picks when Skyfall listens (always, after "Hey Skyfall", or
 while ⌥Space is held), the microphone (with its level), whether to ignore sound from this Mac, the language
-for Apple SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
-history off, limits how long it is kept, and clears it.
+for Apple SpeechAnalyzer, and the voice and speed of spoken replies. Voice also has a Dictation
+section: record a key, hold it and talk, and the bar shows your words; let go and they are typed at your
+cursor, in any app. A tap can start and stop it too. Or say "Hey Skyfall, dictate" and talk: a pause (0.5,
+1.5 or 3 seconds, as you choose) or "stop dictating" types it, and Esc types nothing. Skyfall's model can take out ums and repeats first. The
+menu bar keeps the last ten, in memory only, to type or copy again. Your words, in the same place, is a
+list of names and words it gets wrong and how to write them.
+Privacy turns the action history off, limits how long it is kept, and clears it.
 It also has the update check: at launch and once a day Skyfall asks GitHub for a
 newer release, and installs it only after a click on Update and Relaunch. It asks Hugging
 Face for a newer language model too: a blue dot on the menu bar icon and Settings › Models

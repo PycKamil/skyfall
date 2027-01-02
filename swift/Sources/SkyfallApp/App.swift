@@ -1111,7 +1111,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Esc while acting, and the global stop hotkey.
     private var globalMonitor: Any?
     private var localMonitor: Any?
+    private var globalMouseMonitor: Any?
+    private var localMouseMonitor: Any?
     private var lastEsc: Date?
+    private var dictation: DictationHost?
 
     init(
         demo: Bool, focusTest: Bool, logEvents: Bool = false, requestText: String? = nil,
@@ -1222,6 +1225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.renderPanels(snapshot: self.store.snapshot)
         }
         settings.onTypeShortcutChange = { [weak self] _ in self?.installTypeShortcut() }
+        settings.onDictationKeys = { [weak self] in self?.dictation?.updateKeys(recording: $0) }
         settings.onVoiceEngineChange = { [weak self] _ in
             guard let self, !self.demo else { return }
             self.startSession(demo: false)
@@ -1245,6 +1249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Entries may have become too old while Skyfall was not running.
         Task.detached(priority: .utility) { ActionLog.shared.expire() }
 
+        installDictation()
         installGlobalMonitor()
         // --focus-test is --demo plus assertions (the mock timeline).
         if demo && !focusTest {
@@ -1355,6 +1360,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startSession(demo: Bool) {
+        // The old session has the microphone of a dictation.
+        dictation?.controller.giveUp()
         (driver as? RealSession)?.stopAgentTask()
         eventTask?.cancel()
         voicePreview?.cancel()
@@ -1415,6 +1422,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for await event in newSession.events {
                 guard !Task.isCancelled else { return }
                 self?.store.snapshot.apply(event)
+                self?.dictation?.handle(event)
                 // A microphone that was still starting when typing began.
                 if case .state(.listening) = event, let self, self.typing.isOn, !self.settings.holdToTalk {
                     self.muteForTyping()
@@ -1543,6 +1551,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stopRequest() {
+        dictation?.controller.giveUp()
         replySpeaker.stop()
         session?.globalStop()
     }
@@ -1632,7 +1641,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onResetPosition: { [weak self] in self?.panels.resetHUDPosition() },
             onToggleMic: { [weak self] in self?.toggleMute() }
         )
-        bar.typing = typing.takesStatusLine(snapshot)
+        // The words take the place of the text field, and the app gets the keyboard back.
+        bar.typing = typing.takesStatusLine(snapshot) && snapshot.dictating == nil
         bar.onType = { [weak self] in self?.typeFromBar() }
         bar.idle = settings.idleBar
         bar.wakes = settings.activation == .wakePhrase
@@ -1759,6 +1769,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             MainActor.assumeIsolated {
                 self?.endHoldToTalk(event)
+                self?.dictation?.handle(event)
                 // Esc. Held down it is still one press: the first may have
                 // closed the text field, and the rest must not stop the request.
                 guard event.type == .keyDown, event.keyCode == 53, !event.isARepeat else { return }
@@ -1770,10 +1781,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 self?.endHoldToTalk(event)
+                self?.dictation?.handle(event)
                 guard event.type == .keyDown, event.keyCode == 53, !event.isARepeat else { return false }
                 return self?.handleEscapeKey(modifiers: event.modifierFlags) ?? false
             }
             return consumed ? nil : event
+        }
+        // On their own: a mouse event has no key code, and asking for one throws.
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dictation?.handleClick() }
+        }
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+            MainActor.assumeIsolated { self?.dictation?.handleClick() }
+            return event
         }
     }
 
@@ -1793,6 +1814,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             stopRequest()
             return true
         }
+        if dictation?.controller.giveUp() == true { return true }
         // Esc in the request field belongs to the field.
         if field.isKey { return false }
         if store.snapshot.policy != .showOnly && store.snapshot.isActive() {
@@ -1807,6 +1829,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lastEsc = now
         }
         return false
+    }
+
+    // MARK: Dictation
+
+    private func installDictation() {
+        dictation = DictationHost(
+            l10n: l10n,
+            session: { [weak self] in self?.driver as? RealSession },
+            apply: { [weak self] in self?.store.snapshot.apply($0) },
+            button: { [weak self] in self?.statusItem?.button }
+        )
     }
 
     // MARK: Menu bar extra
@@ -1853,6 +1886,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         // installTypeShortcut adds its shortcut.
         typeMenuItem = add(l10n.string("typeRequest", table: .common), #selector(openRequestField))
+        menu.addItem(withTitle: l10n.string("dictation.title", table: .settings), action: nil, keyEquivalent: "")
+            .submenu = dictation?.menu
         menu.addItem(.separator())
         add(l10n.string("menu.settings", table: .app), #selector(openSettings), key: ",")
         updateMenuItem = add(l10n.string("menu.checkUpdates", table: .app), #selector(checkForUpdates))
@@ -2117,7 +2152,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             released: { [weak self] in
                 (self?.driver as? RealSession)?.setHoldToTalkPressed(false)
             },
-            pressed: { [weak self] in (self?.driver as? RealSession)?.setHoldToTalkPressed(true) }
+            pressed: { [weak self] in
+                // The Option of ⌥Space may be the dictation key.
+                self?.dictation?.controller.giveUpRecording()
+                (self?.driver as? RealSession)?.setHoldToTalkPressed(true)
+            }
         )
     }
 

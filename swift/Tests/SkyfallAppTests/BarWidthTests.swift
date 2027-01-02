@@ -53,4 +53,22 @@ import SkyfallSession
         #expect(long > short)
         #expect(height(80) > long)
     }
+
+    @MainActor
+    @Test("A long dictation shows its last words, and all of them fit")
+    func dictation() {
+        #expect(SkyfallBarView.end(of: "hello there") == "hello there")
+        #expect(SkyfallBarView.end(of: "one two three", limit: 9) == "\u{2026} three")
+        #expect(SkyfallBarView.end(of: "\u{4F60}\u{597D}\u{4F60}\u{597D}", limit: 4) == "\u{2026} \u{4F60}\u{597D}")
+        // The bar gives the words three lines of 420 points.
+        let font = NSFont.preferredFont(forTextStyle: .callout)
+        func height(_ words: String) -> CGFloat {
+            words.boundingRect(
+                with: NSSize(width: 420, height: 0), options: .usesLineFragmentOrigin, attributes: [.font: font]
+            ).height
+        }
+        for word in ["wonderful ", "WONDERFUL ", "\u{4F60}\u{597D}", "\u{C548}\u{B155} "] {
+            #expect(height(SkyfallBarView.end(of: String(repeating: word, count: 200))) <= height("a\nb\nc") + 1)
+        }
+    }
 }

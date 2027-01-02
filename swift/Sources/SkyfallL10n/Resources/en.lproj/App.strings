@@ -68,3 +68,8 @@
 "sample.searchWeb" = "Search the web";
 "sample.newFolder" = "New Folder";
 "sample.share" = "Share";
+"dictation.menu.start" = "Start Dictating";
+"dictation.menu.stop" = "Stop and Type";
+"dictation.menu.type" = "Type Last Dictation Again";
+"dictation.menu.copy" = "Click to copy";
+"dictation.menu.clear" = "Clear These";

@@ -275,3 +275,19 @@
 "reason.noChange" = "I did “%@”, but the screen did not change.";
 "reason.noNext" = "I did “%@” and can't tell what comes next. Check whether it is finished.";
 "reason.lookAgain" = "%@. Look again.";
+// Dictation
+"dictation.recording.hold" = "Dictating. Let go to type it.";
+"dictation.recording.tap" = "Dictating. Tap the key again to type it. Esc cancels.";
+"dictation.recording.voice" = "Dictating. Pause to type it. Esc cancels.";
+"dictation.noWords" = "I didn’t hear any words.";
+"dictation.otherApp" = "Another app came to the front. Your words are copied: press ⌘V.";
+"dictation.passwordField" = "The password field is no longer in front. Nothing was typed or copied.";
+"dictation.noCleanup" = "Typed without cleanup. Skyfall’s language model isn’t ready.";
+"dictation.error.busy" = "Skyfall is busy with a request. Dictate when it is done.";
+"dictation.error.noMicrophone" = "Skyfall can’t use the microphone. Allow it in System Settings › Privacy & Security › Microphone.";
+"dictation.error.noSpeechModel" = "The speech model isn’t ready. Look in Settings › Models.";
+"dictation.error.appleSpeech" = "Dictation doesn’t work with Apple’s speech model. Choose another one in Settings › Models.";
+"dictation.error.blocked" = "Skyfall is set to never act in %@. You can change that in Settings › Actions.";
+"dictation.nothingYet" = "There is no dictation to type yet.";
+"dictation.recording.ending" = "Typing it soon. Keep talking to go on.";
+"dictation.typed" = "Typed. A pause ends dictation.";

@@ -275,3 +275,19 @@
 "reason.noChange" = "“%@” 동작을 했지만 화면이 바뀌지 않았습니다.";
 "reason.noNext" = "“%@” 동작을 했는데 다음에 무엇을 해야 할지 모르겠습니다. 끝났는지 확인해 주세요.";
 "reason.lookAgain" = "%@. 다시 살펴보세요.";
+// Dictation
+"dictation.recording.hold" = "받아쓰는 중입니다. 손을 떼면 입력됩니다.";
+"dictation.recording.tap" = "받아쓰는 중입니다. 키를 다시 누르면 입력됩니다. Esc는 취소입니다.";
+"dictation.recording.voice" = "받아쓰는 중입니다. 잠시 멈추면 입력됩니다. Esc는 취소입니다.";
+"dictation.noWords" = "아무 말도 들리지 않았습니다.";
+"dictation.otherApp" = "다른 앱이 앞으로 나왔습니다. 말한 내용을 복사했습니다. ⌘V를 누르세요.";
+"dictation.passwordField" = "비밀번호 입력란이 더 이상 앞에 있지 않습니다. 아무것도 입력하거나 복사하지 않았습니다.";
+"dictation.noCleanup" = "정리하지 않고 입력했습니다. Skyfall의 언어 모델이 준비되지 않았습니다.";
+"dictation.error.busy" = "Skyfall이 요청을 처리 중입니다. 끝나면 받아쓰세요.";
+"dictation.error.noMicrophone" = "Skyfall이 마이크를 사용할 수 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 허용하세요.";
+"dictation.error.noSpeechModel" = "음성 모델이 준비되지 않았습니다. 설정 › 모델을 확인하세요.";
+"dictation.error.appleSpeech" = "받아쓰기는 Apple 음성 모델에서 작동하지 않습니다. 설정 › 모델에서 다른 모델을 선택하세요.";
+"dictation.error.blocked" = "Skyfall이 %@에서는 동작하지 않도록 설정되어 있습니다. 설정 › 동작에서 바꿀 수 있습니다.";
+"dictation.nothingYet" = "아직 입력할 받아쓰기가 없습니다.";
+"dictation.recording.ending" = "곧 입력합니다. 계속 말하면 이어집니다.";
+"dictation.typed" = "입력했습니다. 잠시 멈추면 받아쓰기가 끝납니다.";
