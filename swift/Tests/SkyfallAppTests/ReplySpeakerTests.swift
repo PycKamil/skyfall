@@ -195,6 +195,25 @@ import Testing
         }
     }
 
+    @Test(arguments: [false, true])
+    func exactPointConfirmation(preview: Bool) throws {
+        let player = Player()
+        let speaker = ReplySpeaker(settings: try settings(), system: { _ in player })
+        var snapshot = SessionSnapshot()
+        let action = ProposedAction(kind: .point, label: "Share", p: nil, needsConfirmation: false, stage: .rule)
+        let events: [SessionEvent] = [
+            .requestStarted(id: "1", text: "Where is Share"), .proposedAction(action),
+            preview ? .shownOnly : .statusText("Done"), .responseDone(.completed), .state(.micMuted),
+        ]
+        for event in events {
+            snapshot.apply(event)
+            AppDelegate.speakEvent(event, snapshot: snapshot, replySpeaker: speaker)
+        }
+        let expected = preview ? nil : "Done — pointed at Share"
+        #expect(SessionDisplay(.english).pointCompletion(snapshot) == expected)
+        #expect(player.text == expected)
+    }
+
     @Test func disablingRepliesWhileIgnoringMacSoundStopsOnlySpeech() throws {
         let prefs = try settings()
         prefs.ignoresMacSound = true

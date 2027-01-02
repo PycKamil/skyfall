@@ -8,10 +8,12 @@ import Testing
         let loadMs = 0.0
         var result: ModelDecision? = ModelDecision(index: 0, p: 0.95)
         var tasks: [String] = []
+        var options: [ModelElement] = []
         func ensureReady() throws -> Double { 0 }
         func prepare(_ elements: [ModelElement]) throws -> Double { 0 }
         func decide(_ elements: [ModelElement], task: String, shortlist: Int?) throws -> ModelDecision {
             tasks.append(task)
+            options = elements
             guard let result else { throw SkyfallError("unavailable") }
             return result
         }
@@ -32,7 +34,7 @@ import Testing
         var model: (any Model)? = picker
         var timings = Timings()
         var args = ActArgs(
-            task: task, treeFile: nil, image: nil, threshold: 0.8, noVision: true,
+            task: task, treeFile: nil, image: nil, threshold: 0.5, noVision: true,
             shortlist: nil, model: URL(fileURLWithPath: "/unused"), litertLib: nil, dispatchDir: nil
         )
         args.overflow = overflow
@@ -54,6 +56,42 @@ import Testing
         #expect(element?.label == "Eject" && label == "Eject")
         #expect(x == 60 && y == 52)
         #expect(answer.click == nil && !answer.needsConfirmation)
+    }
+
+    @Test func pickerUsesDescriptionsWithoutRenamingTheControlOrRetrying() throws {
+        let picker = Picker()
+        let controls = ControlHints.adding(
+            to: [button("Wi-Fi"), button("Network", x: 140)], bundleId: "com.apple.systempreferences"
+        )
+        picker.result = ModelDecision(index: 0, p: 0.5)
+        let answer = try run(picker, controls, task: "Where is the setting for joining a wireless network?")
+        #expect(picker.tasks.count == 1)
+        #expect(picker.options.map(\.label) == ["Wi-Fi", "Network"])
+        #expect(picker.options.map(\.hint) == controls.map(\.hint))
+        #expect(picker.options.first?.hint != nil)
+        #expect(answer.element?.label == "Wi-Fi")
+    }
+
+    @Test(arguments: [
+        ("Gdzie jest przycisk do wysunięcia dysku", "Wskaż Wysuń", "Wysuń"),
+        ("¿Dónde está el botón para expulsar el disco?", "Señala Expulsar", "Expulsar"),
+        ("弹出磁盘的按钮在哪里", "指出弹出", "弹出"),
+        ("指給我看卸除磁碟的按鈕", "指出退出", "退出"),
+    ])
+    func translatedCommandsKeepTheOriginalQuestion(description: String, literal: String, label: String) throws {
+        let picker = Picker()
+        let controls = [button(label)]
+        let answer = try run(picker, controls, task: description)
+        guard case .point(_, _, _, let name)? = answer.actions.first else {
+            Issue.record("Expected a point for \(description)")
+            return
+        }
+        #expect(name == label && answer.click == nil)
+        let exact = try run(picker, controls, task: literal)
+        #expect(exact.note == "point")
+        let tie = try run(picker, controls + [button(label, x: 140)], task: literal)
+        #expect(tie.note == "point ambiguous")
+        #expect(picker.tasks == [description])
     }
 
     @Test func rulesStillFinishWithoutGemma() throws {
@@ -78,7 +116,7 @@ import Testing
         let picker = Picker()
         for result: ModelDecision? in [
             nil, ModelDecision(index: nil, p: 1), ModelDecision(index: -1, p: 1),
-            ModelDecision(index: 1, p: 1), ModelDecision(index: 0, p: 0.79),
+            ModelDecision(index: 1, p: 1), ModelDecision(index: 0, p: 0.49),
         ] {
             picker.result = result
             let answer = try run(picker, [button("Eject")])

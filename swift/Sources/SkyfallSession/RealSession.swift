@@ -1735,6 +1735,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 args, elements: screen.top, frontApp: frontAppInfo(for: result.target),
                 timings: &timings, totalStarted: DispatchTime.now()
             ) {
+                // A rule miss on the new screen still needs its one lookup.
+                // Let the final transcript take the ordinary decision path.
+                if again.needsPointLookup { return nil }
                 decision = again
             } else if decision.stage == .rule {
                 return nil
@@ -2741,8 +2744,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         send(.progress(0.75))
         send(.statusText(actionSummary(first)))
 
-        // A model-picked point is the whole answer. The live loop would
-        // otherwise ask the planner for another step after showing it.
+        // Showing the mark completes a live location request. Finish its step
+        // and let the normal "Done" speech run without entering the action loop.
+        if canAct, !active.previewOnly, guidanceOnly, case .point = first {
+            steps[steps.count - 1].status = .completed
+            finish(active, .completed, seal: "point", events: [
+                .stepsUpdated(steps), .progress(1.0), .statusText("Done"),
+            ])
+            return
+        }
         if canAct, !active.previewOnly, !guidanceOnly,
            let first = decision.actions.first, !isConversational(first) {
             // No question about an app that is off limits anyway.

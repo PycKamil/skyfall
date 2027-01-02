@@ -678,7 +678,8 @@ package func resolvePointMiss(
     if model == nil {
         model = try? spawnModel(model: args.model, litertLib: args.litertLib, dispatchDir: args.dispatchDir)
     }
-    let options = elements.map { ModelElement(role: $0.role, label: $0.label) }
+    // Use the same descriptions as clicks, but never retry a mark by name.
+    let options = elements.map { ModelElement($0) }
     let pick = try? model?.decide(options, task: decision.task, shortlist: args.shortlist)
     timings.prepareMs = pick?.prefillMs
     timings.decideMs = pick?.decideMs
@@ -1683,7 +1684,8 @@ private func ruleStages(
         )
         decision.actions = plan.steps
         decision.requiredControl = plan.requiredControl
-        // Keep localized, label-only commands on their existing path.
+        // Polish, Spanish and Chinese point commands share the English grammar.
+        // Pass the original request to the picker. French PointWords stay label-only.
         decision.needsPointLookup = plan.pointMiss && !elements.isEmpty && asksOnlyWhere(args.task)
             && Language.pointTarget(withoutPoliteOpening(args.task)) == nil
         decision.continues = plan.continues

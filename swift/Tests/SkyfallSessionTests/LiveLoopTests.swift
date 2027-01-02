@@ -472,15 +472,44 @@ import Testing
         #expect(!harness.postedAnything())
     }
 
-    @Test("A descriptive point goes straight to the picker once and posts no input")
-    func pointByDescription() async throws {
+    @Test("A live exact point finishes its step without input or a preview disclaimer")
+    func exactPointDone() async throws {
+        let (harness, model) = try harness()
+        #expect(try await run(harness, "Where is Share") == .completed)
+        let snapshot = harness.session.snapshot
+        #expect(snapshot.proposedAction?.kind == .point)
+        #expect(snapshot.proposedAction?.label == "Share")
+        // The idle state clears transient status text after responseDone.
+        #expect(statuses(harness).last == "Done")
+        #expect(!snapshot.shownOnly)
+        #expect(snapshot.steps.last == Step(title: "Point at Share", status: .completed))
+        #expect(model.tasks.isEmpty && !harness.postedAnything())
+    }
+
+    @Test("An explicit preview still ends as shown only")
+    func exactPointPreview() async throws {
+        let (harness, _) = try harness()
+        harness.driver.submitRequest("Where is Share", previewOnly: true)
+        try await harness.collector.waitUntil { $0.lastResponse() != nil }
+        #expect(harness.session.snapshot.shownOnly)
+        #expect(!harness.postedAnything())
+    }
+
+    @Test("A descriptive point goes straight to the picker once and posts no input", arguments: [
+        "Point to the button for sending someone a copy",
+        "Señala el botón para enviarle una copia a alguien",
+        "Wskaż przycisk do wysłania komuś kopii",
+        "圈出将副本发给别人的按钮",
+    ])
+    func pointByDescription(_ task: String) async throws {
         let (harness, model) = try harness(first: "Share")
-        let task = "Point to the button for sending someone a copy"
         _ = try await run(harness, task)
         let action = harness.collector.all.lastProposedAction()
         #expect(action?.kind == .point)
         #expect(action?.label == "Share")
         #expect(model.tasks == [task])
+        #expect(!harness.session.snapshot.shownOnly)
+        #expect(statuses(harness).last == "Done")
         #expect(model.verifiedLabels.isEmpty && model.generatedPrompts.isEmpty)
         #expect(!harness.postedAnything())
     }
@@ -527,6 +556,43 @@ import Testing
         harness.driver.handleDecodedPartial(text, decodeMs: 1, started: 0)
         harness.driver.handleDecodedPartial(text, decodeMs: 1, started: 1)
         return try await run(harness, text)
+    }
+
+    @Test("A matching screen reuses a speculative point without another lookup")
+    func reusePointSpeculation() async throws {
+        let (harness, model) = try harness(first: "Share")
+        let task = "Point to the button for sending someone a copy"
+        #expect(try await speculate(harness, task) == .completed)
+        #expect(speculation(harness) == "hit")
+        #expect(model.tasks == [task])
+        #expect(harness.session.snapshot.proposedAction?.kind == .point)
+        #expect(!harness.postedAnything())
+    }
+
+    @Test("A changed screen drops a speculative point and picks on the new tree")
+    func changedPointSpeculation() async throws {
+        let (harness, model) = try harness()
+        harness.driver.treeFileOverride = nil
+        let updated = [control("Send a Copy", "AXButton", y: 300)]
+        let probe = harness.probe
+        model.picker = { options, _ in
+            if let share = options.firstIndex(where: { $0.label == "Share" }) {
+                probe.setElements(updated)
+                return share
+            }
+            return options.firstIndex { $0.label == "Send a Copy" }
+        }
+        let task = "Point to the button for sending someone a copy"
+        #expect(try await speculate(harness, task) == .completed)
+        #expect(speculation(harness) == "miss")
+        #expect(model.tasks == [task, task])
+        let proposals = harness.collector.all.compactMap { event -> ProposedAction? in
+            if case .proposedAction(let action) = event { return action }
+            return nil
+        }
+        #expect(proposals.count == 1 && proposals.first?.kind == .point)
+        #expect(proposals.first?.label == "Send a Copy")
+        #expect(!harness.postedAnything())
     }
 
     @Test("A speculative decision on a large screen is reused without a false confirmation")

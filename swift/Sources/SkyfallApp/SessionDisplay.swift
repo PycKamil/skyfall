@@ -204,6 +204,13 @@ struct SessionDisplay {
         return words.joined(separator: " ")
     }
 
+    /// A finished point stays on the card after the bar returns to idle.
+    func pointCompletion(_ snapshot: SessionSnapshot) -> String? {
+        guard snapshot.response == .completed, !snapshot.shownOnly,
+              let action = snapshot.proposedAction, action.kind == .point else { return nil }
+        return spokenConfirmation(action)
+    }
+
     /// Never read typed text or URLs aloud — those can be secrets.
     func spokenConfirmation(_ action: ProposedAction) -> String {
         func word(_ key: String) -> String { l10n.string(key, table: .session) }
