@@ -495,4 +495,8 @@
 "shortcuts.commandShift" = "⇧⌘空格键";
 "shortcuts.control" = "⌃空格键";
 "shortcuts.controlShift" = "⌃⇧空格键";
+"shortcuts.custom" = "自定义…";
+"shortcuts.record" = "录制输入快捷键";
+"shortcuts.instructions" = "按住 ⌃ 或 ⌘ 和另一个修饰键，再按字母、数字或标点符号，例如 ⌥⌘K。搭配空格键时，只需 ⌃ 或 ⌘。⌥Space 已保留给语音输入。";
+"shortcuts.space" = "空格";
 "shortcuts.unavailable" = "Skyfall 无法使用输入请求的快捷键";

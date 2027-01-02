@@ -495,4 +495,8 @@
 "shortcuts.commandShift" = "⇧⌘Space";
 "shortcuts.control" = "⌃Space";
 "shortcuts.controlShift" = "⌃⇧Space";
+"shortcuts.custom" = "Custom…";
+"shortcuts.record" = "Record typing shortcut";
+"shortcuts.instructions" = "Press ⌃ or ⌘, another modifier, and a letter, number or punctuation key, such as ⌥⌘K. With Space, ⌃ or ⌘ is enough. ⌥Space is reserved for voice input.";
+"shortcuts.space" = "Space";
 "shortcuts.unavailable" = "Skyfall: the shortcut for typing a request is not available";

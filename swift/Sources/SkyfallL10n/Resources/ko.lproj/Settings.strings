@@ -495,4 +495,8 @@
 "shortcuts.commandShift" = "⇧⌘Space";
 "shortcuts.control" = "⌃Space";
 "shortcuts.controlShift" = "⌃⇧Space";
+"shortcuts.custom" = "사용자 설정…";
+"shortcuts.record" = "입력 단축키 기록";
+"shortcuts.instructions" = "⌃ 또는 ⌘에 다른 보조 키를 더해 문자, 숫자 또는 문장 부호를 누르세요(예: ⌥⌘K). 스페이스 바는 ⌃ 또는 ⌘만으로도 됩니다. ⌥Space는 음성 입력에 사용됩니다.";
+"shortcuts.space" = "Space";
 "shortcuts.unavailable" = "Skyfall: 요청 입력 단축키를 사용할 수 없습니다";
