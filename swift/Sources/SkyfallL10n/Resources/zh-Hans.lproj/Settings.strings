@@ -384,25 +384,26 @@
 "listening.alwaysSay" = "每次都说";
 "listening.followUp" = "请求后多久内可省略唤醒词";
 "listening.followUp.detail" = "方便紧接着发出指令，例如“now click it”。";
-"listening.hey" = "Hey";
+"listening.hey" = "Hey %@";
 "listening.hold" = "按住 ⌥空格键";
 "listening.hold.detail" = "按住时才会聆听。";
 "listening.ignored" = "忽略";
-"listening.name" = "只说“Skyfall”即可唤醒";
-"listening.name.detail" = "可以直接说“Skyfall, open Safari”，省去“hey”。谈到 Skyfall 时也可能将它唤醒。";
+"listening.name" = "只说“%@”即可唤醒";
+"listening.name.detail" = "可以直接说“%@, open Safari”，省去“hey”。谈到 %@ 时也可能将它唤醒。";
 "listening.note" = "说“Stop”或用“yes”“no”回答问题时无需唤醒词。麦克风会保持开启以听取唤醒词。语音只在这台 Mac 上处理，不会保存。";
 "listening.open" = "Open Safari";
 "listening.openByKey" = "⌥空格键 + “Open Safari”";
-"listening.openByName" = "Skyfall, open Safari";
-"listening.openByPhrase" = "Hey Skyfall, open Safari";
+"listening.openByName" = "%@, open Safari";
+"listening.openByPhrase" = "Hey %@, open Safari";
 "listening.opens" = "打开 Safari 浏览器";
 "listening.option" = "⌥";
-"listening.phrase" = "“Hey Skyfall”";
+"listening.phrase" = "“Hey %@”";
 "listening.phrase.detail" = "先说唤醒词，其他对话会被忽略。";
 "listening.request" = "也会被当作请求";
 "listening.seconds" = "%ld 秒";
 "listening.space" = "空格键";
 "listening.title" = "聆听时机";
+"listening.wakeWord" = "唤醒词";
 "listening.window" = "Can you open the window?";
 
 /* Pointing */

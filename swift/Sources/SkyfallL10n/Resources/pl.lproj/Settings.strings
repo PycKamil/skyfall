@@ -384,25 +384,26 @@
 "listening.alwaysSay" = "Zawsze ją mów";
 "listening.followUp" = "Pomijaj frazę po poleceniu";
 "listening.followUp.detail" = "Do kolejnego polecenia zaraz po poprzednim, na przykład „now click it”.";
-"listening.hey" = "Hey";
+"listening.hey" = "Hey %@";
 "listening.hold" = "Przytrzymaj ⌥Spacja";
 "listening.hold.detail" = "Słyszy Cię, gdy przytrzymujesz klawisze.";
 "listening.ignored" = "Zignorowano";
-"listening.name" = "Wystarczy samo „Skyfall”";
-"listening.name.detail" = "„Skyfall, open Safari” działa bez „hey”. Skyfall może też zareagować, gdy o nim mówisz.";
+"listening.name" = "Wystarczy samo „%@”";
+"listening.name.detail" = "„%@, open Safari” działa bez „hey”. Może też zareagować, gdy mówisz o %@.";
 "listening.note" = "„Stop” oraz „tak” lub „nie” w odpowiedzi na pytanie nie wymagają frazy. Mikrofon pozostaje włączony, aby ją usłyszeć; to, co mówisz, zostaje na tym Macu i nie jest przechowywane.";
 "listening.open" = "Open Safari";
 "listening.openByKey" = "⌥Spacja + „Open Safari”";
-"listening.openByName" = "Skyfall, open Safari";
-"listening.openByPhrase" = "Hey Skyfall, open Safari";
+"listening.openByName" = "%@, open Safari";
+"listening.openByPhrase" = "Hey %@, open Safari";
 "listening.opens" = "Otwiera Safari";
 "listening.option" = "⌥";
-"listening.phrase" = "„Hey Skyfall”";
+"listening.phrase" = "„Hey %@”";
 "listening.phrase.detail" = "Powiedz to najpierw. Inne rozmowy są ignorowane.";
 "listening.request" = "Też uznawane za polecenie";
 "listening.seconds" = "%ld s";
 "listening.space" = "spacja";
 "listening.title" = "Kiedy słuchać";
+"listening.wakeWord" = "Słowo wybudzające";
 "listening.window" = "Can you open the window?";
 
 /* Pointing */

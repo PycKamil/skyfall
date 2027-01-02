@@ -106,7 +106,8 @@ enum Snapshots {
                     Form {
                         Section { Toggle(l10n.string("voiceInput", table: .common), isOn: .constant(true)) }
                         ListeningSections(
-                            activation: .constant(mode), nameAlone: .constant(dark), staysAwakeSeconds: .constant(0)
+                            activation: .constant(mode), wakeWord: .constant("Skyfall"),
+                            nameAlone: .constant(dark), staysAwakeSeconds: .constant(0)
                         )
                     }.formStyle(.grouped),
                     size: NSSize(width: SettingsTab.width, height: 520), dark: dark,

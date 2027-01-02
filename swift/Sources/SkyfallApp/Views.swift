@@ -30,6 +30,7 @@ struct AppIconView: View {
     /// stands still, in full color.
     var folded: Bool = false
     var awaitsPhrase = false
+    var wakeWord = VoiceSettings().wakeWord
     var side: CGFloat = BarMorph.markSide
 
     var body: some View {
@@ -62,7 +63,9 @@ struct AppIconView: View {
         if muted {
             label += l10n.string("icon.muted", table: .session)
         } else if folded {
-            label += l10n.string(awaitsPhrase ? "icon.waiting" : "icon.listening", table: .session)
+            label += awaitsPhrase
+                ? l10n.format("icon.waiting", table: .session, wakeWord)
+                : l10n.string("icon.listening", table: .session)
         }
         return label
     }
@@ -143,19 +146,24 @@ public struct SkyfallBarView: View {
             working: snapshot.state == .acting || snapshot.state == .stopping,
             folded: folded,
             awaitsPhrase: snapshot.awaitsPhrase,
+            wakeWord: VoiceSettings().wakeWord,
             side: side
         )
         // The folded bar opens on the first click; waiting for a second one
         // would make it feel slow.
         .onTapGesture(count: folded ? 1 : 2, perform: folded ? onType : onResetPosition)
-        .help(l10n.string(folded ? foldedHelp : "bar.drag", table: .session))
+        .help(helpText(folded: folded, l10n: l10n))
         .accessibilityAddTraits(folded ? .isButton : [])
         .accessibilityAction { if folded { onType() } }
     }
 
-    private var foldedHelp: String {
-        guard snapshot.micEnabled else { return "bar.type.muted" }
-        return snapshot.awaitsPhrase ? "bar.type.waiting" : "bar.type.listening"
+    private func helpText(folded: Bool, l10n: L10n) -> String {
+        guard folded else { return l10n.string("bar.drag", table: .session) }
+        guard snapshot.micEnabled else { return l10n.string("bar.type.muted", table: .session) }
+        if snapshot.awaitsPhrase {
+            return l10n.format("bar.type.waiting", table: .session, VoiceSettings().wakeWord)
+        }
+        return l10n.string("bar.type.listening", table: .session)
     }
 
     /// The microphone is off and no request is running.
@@ -273,6 +281,9 @@ public struct SkyfallBarView: View {
     private func statusWords(l10n: L10n) -> String {
         if let text = SessionDisplay(l10n).status(snapshot) { return text }
         let key = shownState == .listening && snapshot.awaitsPhrase ? "bar.wake" : "state." + shownState.rawValue
+        if key == "bar.wake" {
+            return l10n.format(key, table: .session, VoiceSettings().wakeWord)
+        }
         return l10n.string(key, table: .session)
     }
 

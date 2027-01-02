@@ -48,6 +48,18 @@ import Testing
         #expect(read.inputDevice == nil)
     }
 
+    @Test("Custom wake words use one normalized word")
+    func customWakeWord() {
+        let defaults = makeDefaults()
+        let settings = VoiceSettings(defaults: defaults)
+        settings.wakeWord = " Computer "
+        #expect(settings.wakeWord == "Computer")
+        settings.wakeWord = "Hey Jude"
+        #expect(settings.wakeWord == "Hey")
+        settings.wakeWord = "123!"
+        #expect(settings.wakeWord == "Skyfall")
+    }
+
     @Test("Faster answers are on until turned off")
     func fasterAnswers() {
         let defaults = makeDefaults()

@@ -10,6 +10,7 @@ import SwiftUI
 struct ListeningSections: View {
     @Environment(\.l10n) private var l10n
     @Binding var activation: VoiceActivation
+    @Binding var wakeWord: String
     @Binding var nameAlone: Bool
     @Binding var staysAwakeSeconds: Double
 
@@ -29,9 +30,10 @@ struct ListeningSections: View {
                 }
             }
             if activation == .wakePhrase {
+                TextField(l10n.string("listening.wakeWord", table: .settings), text: $wakeWord)
                 Toggle(isOn: $nameAlone) {
-                    Text(l10n.string("listening.name", table: .settings))
-                    Text(l10n.string("listening.name.detail", table: .settings))
+                    Text(l10n.format("listening.name", table: .settings, wakeWord))
+                    Text(l10n.format("listening.name.detail", table: .settings, wakeWord, wakeWord))
                 }
                 Picker(selection: $staysAwakeSeconds) {
                     ForEach(VoiceSettings.staysAwakeChoices, id: \.self) { seconds in
@@ -63,7 +65,7 @@ struct ListeningSections: View {
     private func title(_ mode: VoiceActivation) -> String {
         switch mode {
         case .handsFree: l10n.string("listening.always", table: .settings)
-        case .wakePhrase: l10n.string("listening.phrase", table: .settings)
+        case .wakePhrase: l10n.format("listening.phrase", table: .settings, wakeWord)
         case .holdToTalk: l10n.string("listening.hold", table: .settings)
         }
     }
@@ -82,7 +84,7 @@ struct ListeningSections: View {
             activation = mode
         } label: {
             VStack(spacing: 8) {
-                ListeningPicture(mode: mode, selected: selected).frame(height: 44)
+                ListeningPicture(mode: mode, selected: selected, wakeWord: wakeWord).frame(height: 44)
                 VStack(spacing: 2) {
                     Text(title(mode)).fontWeight(.semibold)
                     Text(detail(mode))
@@ -122,7 +124,7 @@ struct ListeningSections: View {
             return [Example(said: l10n.string("listening.open", table: .settings), does: opens),
                     Example(said: window, does: l10n.string("listening.request", table: .settings))]
         case .wakePhrase:
-            let command = l10n.string(nameAlone ? "listening.openByName" : "listening.openByPhrase", table: .settings)
+            let command = l10n.format(nameAlone ? "listening.openByName" : "listening.openByPhrase", table: .settings, wakeWord)
             return [Example(said: command, does: opens), Example(said: window, does: nil)]
         case .holdToTalk:
             return [Example(said: l10n.string("listening.openByKey", table: .settings), does: opens),
@@ -150,6 +152,7 @@ private struct ListeningPicture: View {
     @Environment(\.l10n) private var l10n
     let mode: VoiceActivation
     let selected: Bool
+    let wakeWord: String
 
     var body: some View {
         let tint = selected ? Color.accentColor : .secondary
@@ -163,7 +166,7 @@ private struct ListeningPicture: View {
                 }
             case .wakePhrase:
                 HStack(spacing: 7) {
-                    Text(l10n.string("listening.hey", table: .settings))
+                    Text(l10n.format("listening.hey", table: .settings, wakeWord))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(tint)
                         .padding(.horizontal, 8)

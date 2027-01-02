@@ -63,6 +63,7 @@ public struct VoiceSettings {
     /// Times the system's own speaking rate.
     public static let replySpeeds: ClosedRange<Double> = 0.6...1.4
     public static let defaultReplySpeed = 0.95
+    public static let wakeWordKey = "skyfall.wakeWord"
     static let nameAloneKey = "skyfall.wakeNameAlone"
     static let staysAwakeKey = "skyfall.wakeStaysAwake"
     /// The choices for `staysAwakeSeconds`.
@@ -82,6 +83,27 @@ public struct VoiceSettings {
     }
 
     public var holdToTalk: Bool { activation == .holdToTalk }
+
+    /// The word used after "hey" to wake Skyfall.
+    public var wakeWord: String {
+        get {
+            let stored = defaults.string(forKey: Self.wakeWordKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return Self.normalizedWakeWord(stored)
+        }
+        nonmutating set {
+            defaults.set(Self.normalizedWakeWord(newValue), forKey: Self.wakeWordKey)
+        }
+    }
+
+    private static func normalizedWakeWord(_ value: String) -> String {
+        let firstWord = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .first
+            .map(String.init) ?? ""
+        let letters = firstWord.filter(\.isLetter)
+        return letters.isEmpty ? "Skyfall" : String(letters)
+    }
 
     /// "Skyfall, open Safari" wakes it too, without a "hey".
     public var wakesOnNameAlone: Bool {

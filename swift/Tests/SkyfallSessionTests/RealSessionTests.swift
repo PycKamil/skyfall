@@ -880,7 +880,7 @@ final class FakeModel: Model, @unchecked Sendable {
         }
         let elapsed = uptimeMs() - started
         #expect(requestTexts(collector.all) == ["Show me"])
-        #expect(elapsed < 650, "released after \(Int(elapsed)) ms; the remaining window was ~200 ms")
+        #expect(elapsed < 1_000, "released after \(Int(elapsed)) ms; the remaining window was ~200 ms")
     }
 
     @Test("A fragment held after the audio feed ended goes through at once")

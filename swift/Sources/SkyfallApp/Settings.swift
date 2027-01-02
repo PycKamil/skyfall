@@ -393,6 +393,10 @@ final class SettingsController {
                 self.onActivationChange?($0)
                 self.refresh()
             }),
+            wakeWord: Binding(get: { VoiceSettings().wakeWord }, set: {
+                VoiceSettings().wakeWord = $0
+                self.refresh()
+            }),
             wakesOnNameAlone: Binding(get: { VoiceSettings().wakesOnNameAlone }, set: {
                 VoiceSettings().wakesOnNameAlone = $0
                 self.refresh()
@@ -480,6 +484,7 @@ private struct SettingsPane: View {
     @Binding var checksForUpdates: Bool
     let onCheckForUpdates: () -> Void
     @Binding var activation: VoiceActivation
+    @Binding var wakeWord: String
     @Binding var wakesOnNameAlone: Bool
     @Binding var staysAwakeSeconds: Double
     @Binding var idleBar: IdleBar
@@ -730,7 +735,7 @@ private struct SettingsPane: View {
             IgnoreMacSoundRow(store: store, speakReplies: speakReplies, isOn: $ignoresMacSound)
         }
         ListeningSections(
-            activation: $activation, nameAlone: $wakesOnNameAlone, staysAwakeSeconds: $staysAwakeSeconds
+            activation: $activation, wakeWord: $wakeWord, nameAlone: $wakesOnNameAlone, staysAwakeSeconds: $staysAwakeSeconds
         )
         .disabled(!micEnabled)
         Section(l10n.string("voice.speech", table: .settings)) {

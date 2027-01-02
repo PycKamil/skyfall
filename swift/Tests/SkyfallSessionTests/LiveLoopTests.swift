@@ -532,6 +532,7 @@ import Testing
     @Test("A target that appears a moment later is still used")
     func lateTargetIsAwaited() async throws {
         let (harness, _) = try harness()
+        harness.driver.targetWaitMs = 2_000
         harness.probe.setElements([])
         let elements = screen
         Task {

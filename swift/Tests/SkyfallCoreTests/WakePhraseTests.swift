@@ -24,6 +24,17 @@ import Testing
         #expect(afterWakePhrase(text) == nil)
     }
 
+    @Test("A chosen wake word replaces Skyfall")
+    func customWakeWord() {
+        #expect(afterWakePhrase("Hey Custom, open Safari", wakeWord: "Custom") == "open Safari")
+        #expect(afterWakePhrase("Custom, open Safari", nameAlone: true, wakeWord: "Custom") == "open Safari")
+        #expect(afterWakePhrase("Hey Skyfall, open Safari", wakeWord: "Custom") == nil)
+        #expect(afterWakePhrase("Hey Milo, open Safari", wakeWord: "Milo") == "open Safari")
+        #expect(afterWakePhrase("Hey malt, open Safari", wakeWord: "Milo") == nil)
+        #expect(afterWakePhrase("Hey A, open Safari", wakeWord: "A") == "open Safari")
+        #expect(afterWakePhrase("Hey B, open Safari", wakeWord: "A") == nil)
+    }
+
     @Test("The name alone counts only when that is on, and only at the start")
     func nameAlone() {
         #expect(afterWakePhrase("Skyfall, open Safari.", nameAlone: true) == "open Safari.")

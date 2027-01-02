@@ -16,11 +16,9 @@ private let wakeGreetings: Set<String> = ["hey", "hay", "hi", "hello", "ok", "ok
 private let nearGreetings: Set<String> = ["they", "pay", "day"]
 /// Said before getting to the point.
 private let wakeHesitations: Set<String> = ["um", "uh", "so", "well", "oh"]
-private let wakeName = "skyfall"
-
 /// What was said after the wake phrase, "" when nothing was; nil when `text`
 /// does not begin with it. `nameAlone`: "Skyfall, open Safari" counts as well.
-public func afterWakePhrase(_ text: String, nameAlone: Bool = false) -> String? {
+public func afterWakePhrase(_ text: String, nameAlone: Bool = false, wakeWord: String = "Skyfall") -> String? {
     var words: [(word: String, start: String.Index, end: String.Index)] = []
     var index = text.startIndex
     while index < text.endIndex, words.count < 5 {
@@ -32,6 +30,8 @@ public func afterWakePhrase(_ text: String, nameAlone: Bool = false) -> String? 
         words.append((text[index..<end].lowercased(), index, end))
         index = end
     }
+    let wakeName = wakeWord.lowercased().filter(\.isLetter)
+    guard !wakeName.isEmpty else { return nil }
     var at = 0
     while at < words.count, wakeHesitations.contains(words[at].word) { at += 1 }
     var greeted = false
@@ -47,9 +47,9 @@ public func afterWakePhrase(_ text: String, nameAlone: Bool = false) -> String? 
     // "Hey Sky, call Mom" is for someone else.
     let isOneName = greeted && at + 1 < words.count
         && text[words[at].end..<words[at + 1].start].allSatisfy(\.isWhitespace)
-    if soundsLikeName(words[at].word, greeted: greeted) {
+    if soundsLikeName(words[at].word, wakeName: wakeName) {
         end = words[at].end
-    } else if isOneName, soundsLikeName(words[at].word + words[at + 1].word, greeted: true) {
+    } else if isOneName, soundsLikeName(words[at].word + words[at + 1].word, wakeName: wakeName) {
         end = words[at + 1].end
     } else {
         return nil
@@ -57,8 +57,9 @@ public func afterWakePhrase(_ text: String, nameAlone: Bool = false) -> String? 
     return String(text[end...].drop { !$0.isLetter && !$0.isNumber })
 }
 
-private func soundsLikeName(_ word: String, greeted: Bool) -> Bool {
-    word == wakeName || (
-        word.hasPrefix(greeted ? "s" : "sk") && word.count >= 6 && editDistance(word, wakeName) <= 2
-    )
+private func soundsLikeName(_ word: String, wakeName: String) -> Bool {
+    guard word != wakeName else { return true }
+    guard wakeName.count >= 4 else { return false }
+    let allowedDistance = wakeName.count >= 6 ? 2 : 1
+    return word.count >= wakeName.count - 1 && editDistance(word, wakeName) <= allowedDistance
 }

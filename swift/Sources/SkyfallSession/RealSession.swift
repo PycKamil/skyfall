@@ -865,7 +865,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// rest of a sentence, and what follows shortly after the phrase.
     private func addressed(_ text: String) -> String? {
         guard voiceSettings.activation == .wakePhrase else { return text }
-        if let rest = afterWakePhrase(text, nameAlone: voiceSettings.wakesOnNameAlone) { return rest }
+        if let rest = afterWakePhrase(text, nameAlone: voiceSettings.wakesOnNameAlone, wakeWord: voiceSettings.wakeWord) { return rest }
         let now = uptimeMs()
         let (awake, joining, active, asked, choosing) = withLock {
             // It counts when they began: a long request may outlast the time.

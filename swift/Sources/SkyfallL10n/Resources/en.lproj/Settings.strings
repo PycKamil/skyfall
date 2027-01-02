@@ -384,25 +384,26 @@
 "listening.alwaysSay" = "Always say it";
 "listening.followUp" = "Skip the phrase after a request";
 "listening.followUp.detail" = "For a follow-up right away, such as “now click it”.";
-"listening.hey" = "Hey";
+"listening.hey" = "Hey %@";
 "listening.hold" = "Hold ⌥Space";
 "listening.hold.detail" = "Hears you while you hold it.";
 "listening.ignored" = "Ignored";
-"listening.name" = "“Skyfall” alone is enough";
-"listening.name.detail" = "“Skyfall, open Safari” works without “hey”. It may also react when you talk about Skyfall.";
+"listening.name" = "“%@” alone is enough";
+"listening.name.detail" = "“%@, open Safari” works without “hey”. It may also react when you talk about %@.";
 "listening.note" = "“Stop”, and yes or no to a question, need no phrase. The microphone stays on to hear it; what is said stays on this Mac and is not kept.";
 "listening.open" = "Open Safari";
 "listening.openByKey" = "⌥Space + “Open Safari”";
-"listening.openByName" = "Skyfall, open Safari";
-"listening.openByPhrase" = "Hey Skyfall, open Safari";
+"listening.openByName" = "%@, open Safari";
+"listening.openByPhrase" = "Hey %@, open Safari";
 "listening.opens" = "Opens Safari";
 "listening.option" = "⌥";
-"listening.phrase" = "“Hey Skyfall”";
+"listening.phrase" = "“Hey %@”";
 "listening.phrase.detail" = "Say it first. Other talk is ignored.";
 "listening.request" = "Taken as a request, too";
 "listening.seconds" = "%ld seconds";
 "listening.space" = "space";
 "listening.title" = "When to listen";
+"listening.wakeWord" = "Wake word";
 "listening.window" = "Can you open the window?";
 
 /* Pointing */
